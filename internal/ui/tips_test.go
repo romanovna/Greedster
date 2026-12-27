@@ -261,7 +261,7 @@ func TestE2ENewRelease(t *testing.T) {
 		t.Errorf("the settings say version %q, want 0.3.1", got)
 	}
 	row("О программе").onTap()
-	d.want(texts(d.u.view), "Версия 0.3.1")
+	d.want(texts(d.u.view), "Версия 0.3.1", "© 2026 romanovna")
 	if got := row("Вышла версия 0.4.0").value.Text; got != "Скачать" {
 		t.Errorf("the row of the new version says %q of what a tap does, want Скачать", got)
 	}
