@@ -53,10 +53,16 @@ tasks:
       - go test ./internal/...
 
   lint:
-    desc: golangci-lint over internal/ (.golangci.yml), and whether the Android build's patches still fit the Fyne of go.mod
+    desc: golangci-lint over internal/ (.golangci.yml), whether the Android build's patches still fit the Fyne of go.mod, and whether internal/ui/licenses.txt is up to date
     cmds:
       - go run {{.GOLANGCI_LINT}} run ./internal/...
       - patches=$PWD/packaging/android && cd "$(go list -m -f '{{`{{.Dir}}`}}' fyne.io/fyne/v2)" && git apply --check "$patches/fyne.patch" && cd internal/driver/mobile/app && git apply --check "$patches/back.patch"
+      - sh packaging/licenses.sh | diff internal/ui/licenses.txt - || { echo "internal/ui/licenses.txt is out of date, run task licenses" >&2; exit 1; }
+
+  licenses:
+    desc: Write internal/ui/licenses.txt, the licenses that go with every copy of the app, from the modules it links and packaging/licenses/
+    cmds:
+      - sh packaging/licenses.sh >internal/ui/licenses.txt
 
   arch:
     desc: Check layer imports - ledger and importer without Fyne, ui without the app driver (.go-arch-lint.yml)

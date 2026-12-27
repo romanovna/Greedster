@@ -229,7 +229,7 @@ func (g *gitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // TestE2ENewRelease: a new version of the app is told on the entries, a month without any too, and stays there with the
 // link to its file until it is installed or closed; closed, it is still in "О программе", by the version installed and
-// the links to the source and the license. GitHub is asked once a day, however often the app starts.
+// the link to the source and the licenses. GitHub is asked once a day, however often the app starts.
 func TestE2ENewRelease(t *testing.T) {
 	app := &packagedApp{App: test.NewTempApp(t), version: "0.3.1"}
 	fyne.SetCurrentApp(app)
@@ -266,11 +266,23 @@ func TestE2ENewRelease(t *testing.T) {
 		t.Errorf("the row of the new version says %q of what a tap does, want Скачать", got)
 	}
 	app.opened = nil
-	for _, title := range []string{"Вышла версия 0.4.0", "Исходный код", "Лицензия"} {
+	for _, title := range []string{"Вышла версия 0.4.0", "Исходный код"} {
 		row(title).onTap()
 	}
-	if want := []string{ledger.ReleaseFile("0.4.0", runtime.GOOS, runtime.GOARCH), "https://github.com/romanovna/Greedster", "https://github.com/romanovna/Greedster/blob/main/README.md#license"}; !slices.Equal(app.opened, want) {
+	if want := []string{ledger.ReleaseFile("0.4.0", runtime.GOOS, runtime.GOARCH), "https://github.com/romanovna/Greedster"}; !slices.Equal(app.opened, want) {
 		t.Errorf("opened %q, want %q", app.opened, want)
+	}
+	row("Лицензии").onTap()
+	for name, want := range map[string]string{
+		"Greedster":       "GNU GENERAL PUBLIC LICENSE",
+		"Nunito":          "The Nunito Project Authors",
+		"Phosphor Icons":  "Copyright (c) 2023 Phosphor Icons",
+		"ZXing":           "Apache License",
+		"fyne.io/fyne/v2": "The Inter Project Authors", // a font inside it
+	} {
+		row(name).onTap()
+		d.want(texts(d.screen()), want)
+		d.tap("Закрыть")
 	}
 	if err := d.u.home.Set("release", "0.5.0"); err != nil {
 		t.Fatal(err)

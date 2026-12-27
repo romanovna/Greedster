@@ -234,6 +234,12 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 				{"settings-new-release", func(u *ui) { packaged(u, "0.4.0", func() { u.showPage(2) }) }},
 				{"about-new-release", func(u *ui) { packaged(u, "0.4.0", func() { u.showPage(2); u.aboutPage() }) }},
 				{"about", func(u *ui) { packaged(u, "", func() { u.showPage(2); u.aboutPage() }) }},
+				{"licenses", func(u *ui) { u.showPage(2); u.licensesPage() }},
+				{"license", func(u *ui) {
+					u.showPage(2)
+					u.licensesPage()
+					find(u.view, func(r *menuRow) bool { return r.title == "Phosphor Icons" }).onTap()
+				}},
 				{"tip-overview", func(u *ui) { u.showPage(1); openTips(t, u) }},
 				{"tip-trends", func(u *ui) { u.showPage(1); u.showSection(sectionTrends); openTips(t, u) }},
 				{"guide", func(u *ui) { u.showPage(2); u.guidePage() }},

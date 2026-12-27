@@ -33,9 +33,8 @@ fyne release --os android/arm64 --app-id "$app_id" --name Greedster --icon /src/
   --keystore /tmp/throwaway --keystore-pass throwaway --key-pass throwaway --key-name throwaway
 
 # `fyne release` makes only a bundle for the store; bundletool turns it into an APK. HOME holds no debug key, so it stays unsigned.
-mkdir -p /tmp/bundle/base/dex /tmp/bundle/base/assets
+mkdir -p /tmp/bundle/base/dex
 cp /work/classes.dex /tmp/bundle/base/dex/
-cp /src/packaging/android/ZXING-LICENSE /tmp/bundle/base/assets/ # it asks to go with every copy
-(cd /tmp/bundle && zip -q /tmp/app/cmd/greedster/Greedster.aab base/dex/classes.dex base/assets/ZXING-LICENSE)
+(cd /tmp/bundle && zip -q /tmp/app/cmd/greedster/Greedster.aab base/dex/classes.dex)
 bundletool build-apks --mode=universal --bundle=Greedster.aab --output=/tmp/greedster.apks >/tmp/log 2>&1 || { cat /tmp/log >&2; exit 1; } # otherwise it only warns that the APK is unsigned
 unzip -p /tmp/greedster.apks universal.apk >/work/unsigned.apk

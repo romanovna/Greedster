@@ -425,6 +425,7 @@ What each screen shows is in the code. Here is what a change to them must not br
   - `fyne.patch`: how Fyne follows a finger, a window opened anew over itself, and files opened off the thread Android draws on. Only the Android build has it. Its tests are inside it, and `task package:android:test` runs them. It may go once a Fyne release has the same.
   - `AndroidManifest.xml` turns `enableOnBackInvokedCallback` off, as Fyne does not register for the new callback and would never hear of the press, and keeps the app in one window (`singleTop`).
   - `ScanActivity.java` is the scanner of QR codes, since Fyne has no camera. ZXing, a jar pinned by checksum in the `Dockerfile`, reads the frames in memory; none is stored or sent.
+- The licenses of everything in the app are part of its binary (`internal/ui/licenses.txt`), not files beside it: most of them must go with every copy, an APK and an MSI have no common place for files, and a copied binary would lose them. `packaging/licenses.sh` collects them from the modules that the three platforms link, plus `packaging/licenses/` for what the build images add. It takes license files only: a notice that is only in a comment of someone's source is not found, except for the Wayland code in GLFW.
 - `FyneApp.toml` at the repository root carries the app ID, version, build number and the path of the icon; Android's package name is `ANDROID_ID` in `packaging/Taskfile.yml`. Android installs only a build whose number is not lower than that of the installed app.
 
 ## Known limits

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	_ "embed"
 	"fmt"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -81,8 +83,7 @@ func (u *ui) settingsMenu() {
 	))
 }
 
-// aboutPage tells which version this is, offers a newer one and links to the source and the licenses: the README lists
-// those of the font, the icons and ZXing too.
+// aboutPage tells which version this is, offers a newer one and leads to the source and the licenses.
 func (u *ui) aboutPage() {
 	name := []widget.RichTextSegment{line("Greedster", theme.ColorNameForeground, theme.SizeNameText, true)}
 	if v := appVersion(); v != "" {
@@ -96,9 +97,32 @@ func (u *ui) aboutPage() {
 	}
 	page.Add(menu(
 		newMenuRow(hued(categoryColors[5], theme.ComputerIcon()), tr("Исходный код"), func() { u.browse(ledger.Repository) }, strings.TrimPrefix(ledger.Repository, "https://")),
-		newMenuRow(hued(categoryColors[2], theme.DocumentIcon()), tr("Лицензия"), func() { u.browse(ledger.Repository + "/blob/main/README.md#license") }, tr("GNU GPL v3.0 или более поздняя")),
+		newMenuRow(hued(categoryColors[2], theme.DocumentIcon()), tr("Лицензии"), u.licensesPage, tr("GNU GPL v3.0 или более поздняя")),
 	))
 	u.subPage(tr("О программе"), page)
+}
+
+// licenses are the texts that the authors of what is in the app ask to go with every copy, each under "=== " and a name:
+// first the app's own. task licenses writes them.
+//
+//go:embed licenses.txt
+var licenses string
+
+// licensesPage lists the app and everything in it that others wrote; a tap opens the license over the list.
+func (u *ui) licensesPage() {
+	var rows []*menuRow
+	for _, l := range strings.Split(licenses, "\n=== ")[1:] {
+		name, text, _ := strings.Cut(l, "\n")
+		rows = append(rows, newMenuRow(hued(categoryColors[2], theme.DocumentIcon()), name, func() {
+			label := widget.NewLabel(strings.TrimSpace(text))
+			label.Wrapping, label.SizeName = fyne.TextWrapWord, theme.SizeNameCaptionText // small: the texts come in lines of 75 letters
+			d := dialog.NewCustom(name, tr("Закрыть"), container.NewVScroll(label), u.w)
+			_, area := u.w.Canvas().InteractiveArea() // a dialog lies between a phone's system bars, not under them
+			d.Resize(fyne.NewSize(min(area.Width-2*theme.Padding(), 600), area.Height-2*theme.Padding()))
+			u.openDialog(d) // sized by now, or a long text wraps at its narrowest first, for seconds on a phone
+		}))
+	}
+	u.subPage(tr("Лицензии"), menu(rows...))
 }
 
 // aboutFamilies names the device's families once it has more than the one on screen, and those left lately.

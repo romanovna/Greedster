@@ -214,7 +214,7 @@ var en = map[string]string{
 	"Версия %s":                      "Version %s",
 	"О программе":                    "About",
 	"Исходный код":                   "Source code",
-	"Лицензия":                       "License",
+	"Лицензии":                       "Licenses",
 	"GNU GPL v3.0 или более поздняя": "GNU GPL v3.0 or later",
 	"Установите её поверх старой, и записи останутся. Старую версию не удаляйте: записи в ней.": "Install it over the old one, and your entries stay. Don't uninstall the old version: the entries are in it.",
 	"Скачайте её, закройте Greedster и установите поверх старой: записи останутся.":             "Download it, close Greedster and install it over the old one: your entries stay.",
