@@ -1862,7 +1862,7 @@ func TestE2EFamilyByCode(t *testing.T) {
 }
 
 // TestE2EAnotherFamilysCode: a code typed into a family that already holds entries is asked about; another family's
-// opens beside it, and the old one keeps its journal and its devices.
+// opens beside it, and the old one keeps its ledger and its devices.
 func TestE2EAnotherFamilysCode(t *testing.T) {
 	test.NewTempApp(t)
 	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
@@ -4415,7 +4415,7 @@ func TestE2EByNoteOnAPhone(t *testing.T) {
 	}
 }
 
-// TestE2EUpgradeFromV010: this version opens a v0.1.0 database with its journal whole: entries, device id, name and
+// TestE2EUpgradeFromV010: this version opens a v0.1.0 database with its ledger whole: entries, device id, name and
 // last currency. v0.1.0 kept it outside ledger folders and is not moved in: one is put there by hand. The family
 // password is gone (greedster/3 asks for the family's code instead), and so are language and peers: they are the
 // device's settings now, in device.db.

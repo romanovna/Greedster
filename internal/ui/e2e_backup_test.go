@@ -136,7 +136,7 @@ func TestE2EStatementAgainAfterRestore(t *testing.T) {
 		question := texts(papa.screen())
 		papa.want(question, "Операций в выписке: 3, новых: 2.", "Сверено с внесёнными вручную: 1.", "Из них сумма станет как в выписке: 1.")
 		if strings.Contains(question, "Загружены раньше") {
-			t.Errorf("payments that are not in the journal count as loaded: %s", question)
+			t.Errorf("payments that are not in the ledger count as loaded: %s", question)
 		}
 		papa.want(papa.confirm(), loaded)
 		exchange(mama, papa)

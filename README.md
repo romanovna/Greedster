@@ -7,7 +7,7 @@ A family income and expense tracker. Every device keeps its own copy of the entr
 ## Features
 
 - Income and expenses in RUB, USD, EUR, CZK, THB and PHP, with totals in ₽ and $ at the rate of each entry's date. A rate comes out a day or two later; until then a line under the header says how many entries wait for one.
-- "Entries": the journal day by day, with the month's categories to filter by and a search that understands shops, amounts and dates: "fuel", "over 10,000", "October 2025".
+- "Entries": the entries day by day, with the month's categories to filter by and a search that understands shops, amounts and dates: "fuel", "over 10,000", "October 2025".
 - "Totals": the month against last month and last year, a forecast for its end, categories, a calendar of spending, and trends over years.
 - A hamster that shows how the month goes: sad when spending outruns income, happy when at least a fifth of the income is saved.
 - Monthly entries: tick "Repeat monthly on the 16th" in an entry's form, and the app adds the same entry every month. Unticking it stops the repeat on every device; deleting one entry skips only that month.

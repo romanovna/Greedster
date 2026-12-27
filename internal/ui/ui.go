@@ -1496,7 +1496,7 @@ func (u *ui) settings(first bool) {
 	titleItem := widget.NewFormItem(tr("Название семьи"), title)
 	titleItem.HintText = tr("Видно на всех устройствах семьи")
 
-	has, herr := u.store.HasJournal()
+	has, herr := u.store.HasContent()
 	way := wayUnset
 	if has || herr != nil || family != "" { // entries back from a backup: their code is most likely on another device
 		way = wayCode
@@ -1525,8 +1525,8 @@ func (u *ui) settings(first bool) {
 		} else if other := u.otherFamily(c); err == nil && other != nil {
 			err = fmt.Errorf(tr("Это код семьи «%s»"), familyName(other))
 		} else if err == nil && c != family {
-			// Only a family that already has a journal has something to carry over or keep back.
-			has, herr := u.store.HasJournal()
+			// Only a ledger with content has something to carry over or keep back.
+			has, herr := u.store.HasContent()
 			has = has || herr != nil
 			alone := len(u.home.Ledgers)+len(u.home.Failed) == 1
 			switch {
@@ -1576,7 +1576,7 @@ func (u *ui) settings(first bool) {
 	greet()
 }
 
-// changeCode keeps the journal on screen and syncs it under code: the same family with a new code. Devices still on
+// changeCode keeps the ledger on screen and syncs it under code: the same family with a new code. Devices still on
 // the old one hear so from this device for a week.
 func (u *ui) changeCode(code string) error {
 	key, err := u.store.SetFamily(code)
@@ -1591,7 +1591,7 @@ func (u *ui) changeCode(code string) error {
 	return err
 }
 
-// askFamily asks whether a new code is the same family's or another's: the journal must go only to its own family.
+// askFamily asks whether a new code is the same family's or another's: the ledger must go only to its own family.
 // The buttons say what each answer does, so the question stands alone.
 func (u *ui) askFamily(code string) {
 	n, _ := u.store.Count()
