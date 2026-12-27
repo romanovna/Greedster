@@ -165,7 +165,7 @@ The registry key is the one thing a copy still shares, and `Merge` detects a cop
 
 ### Device-local settings
 
-Each ledger's `meta` table holds what never syncs: `device_id`, `name` (who signs entries in that family), `family` (the family's code), `joined` (`1` if the device came into the family by its code), `currency`, `left` (the day the device left the family), `was` (the LAN keys of codes this device replaced in the last 7 days, a `hex-key day` line each; older lines are dropped when read). What belongs to the device whatever family is on screen sits in `device.db` beside the ledgers: `lang`, `week` (`monday` or `sunday`, the day weeks start on), `theme` (`light` or `dark`; empty for the system's), `peers`, `open` (the family on screen last), `tips` (the keys of the tips closed, separated by spaces; of a new version, its number), `release` (the latest version the app heard of), `asked` (the day it asked). Anything that must reach other devices is a cell.
+Each ledger's `meta` table holds what never syncs: `device_id`, `name` (who signs entries in that family), `family` (the family's code), `joined` (`1` if the device came into the family by its code), `currency`, `left` (the day the device left the family), `was` (the LAN keys of codes this device replaced in the last 7 days, a `hex-key day` line each; older lines are dropped when read). On Windows `family` and `was` are sealed (see [Other safeguards](#other-safeguards)). What belongs to the device whatever family is on screen sits in `device.db` beside the ledgers: `lang`, `week` (`monday` or `sunday`, the day weeks start on), `theme` (`light` or `dark`; empty for the system's), `peers`, `open` (the family on screen last), `tips` (the keys of the tips closed, separated by spaces; of a new version, its number), `release` (the latest version the app heard of), `asked` (the day it asked). Anything that must reach other devices is a cell.
 
 ### Reading
 
@@ -248,7 +248,7 @@ Every 10 minutes, after each save or import, and on a return to the app (see [Co
 - Copies of the database in backups and system backups.
 - The family code leaking through the screen or the clipboard.
 
-Out of scope: malware or another person at an unlocked session of a family device. The ledger and the family code sit in the clear on disk, like any local app's data.
+Out of scope: malware or another person at an unlocked session of a family device. The ledger sits in the clear on disk, like any local app's data, and on Linux and Android so does the family code.
 
 ### Family code
 
@@ -277,6 +277,8 @@ box = version ‖ salt ‖ commitment ‖ nonce ‖ AES-256-GCM(Padmé(plain), a
 ### Other safeguards
 
 - Backups have the family code and the old keys in `was` wiped, so one that travels in a system backup opens nothing.
+- On Windows the family code and the old keys in `was` are sealed for the user's account by DPAPI (`seal.go`). A database taken off the computer, as in a system backup or on a disk without encryption, still shows its entries but does not let its finder sync with the family. The sealed text takes the place of the clear one in the same row of `meta`, so one write changes it whole, and there is no second store to fall out of step with. It is read back before the clear one goes: a seal that fails leaves the code in the clear. A ledger of an older version is sealed when it is opened.
+- A seal does not open on another computer or account, nor once Windows has dropped the account's keys (`ErrCodeLost`). The ledger then works as one without a code, the app says so at each start, and the code typed in again puts it right. The seal stays until then, as it may open at the next start. Such a ledger is never taken for a blank one, and beside others never gets another family's code.
 - On Android `allowBackup` is off, so the database, with the family code in the clear, stays out of Google's cloud backup. Phones of some makers still copy it when a new phone is set up from the old one next to it. That is left as it is: the code stays with the same person, the entries move along, and the copy signs its writes as a device of its own (see "Copies of a database").
 - Settings show the code masked, and its QR code only when asked. A copied code leaves the clipboard after a minute.
 - Deleted notes and wiped codes are zeroed in the file (`secure_delete`).
@@ -434,7 +436,7 @@ Each, except how far and when sync reaches, Google's rule, two deletes at once a
 
 | Limit | Upgrade when |
 |---|---|
-| The family code, and for a week the LAN key of the one it replaced, sits in `meta` in the clear, like the ledger | Before sync leaves the LAN: move both behind the OS keystore |
+| On Linux the family code, and for a week the LAN key of the one it replaced, sits in `meta` in the clear, like the ledger | Before sync leaves the LAN: seal both with a key from the Secret Service, which needs D-Bus as a direct dependency |
 | A phone syncs only while the app is on its screen, right after a save and on each return to it. Android freezes an app in the background, and a service that keeps it awake costs battery. Two phones that are never open at the same time do not meet unless a computer stands between them | Such a family shows up: sync over the internet |
 | Google starts to require registered developers worldwide in 2027 ([FAQ](https://developer.android.com/developer-verification/guides/faq)). After that a phone neither installs nor updates an app of an unregistered one, unless its owner goes through a one-time setup with a day's wait. The package name and the key are registered in a free limited distribution account, so the APK goes only onto the phones authorized there, 50 at most | People outside that list want the APK: a full account, for $25 and an ID |
 | Sync reaches only devices on one LAN, or typed addresses; a family file moves entries only by hand | Family devices live on different networks and exchanging files by hand is not enough |

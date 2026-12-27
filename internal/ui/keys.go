@@ -29,6 +29,13 @@ func (u *ui) showDialog(d dialog.Dialog, dismiss func()) {
 
 func (u *ui) showError(err error) { u.openDialog(dialog.NewError(plain(err), u.w)) }
 
+// showErrorFirst shows err and, once it is closed, the first-run settings if they are due: over it they would hide it.
+func (u *ui) showErrorFirst(err error) {
+	d := dialog.NewError(plain(err), u.w)
+	d.SetOnClosed(u.setUp)
+	u.openDialog(d)
+}
+
 // typedKey takes the keys that no widget in focus does.
 func (u *ui) typedKey(e *fyne.KeyEvent) {
 	if !closing(e) || u.closeTop() || e.Name != mobile.KeyBack || u.goBack() {

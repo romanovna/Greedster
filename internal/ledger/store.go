@@ -144,6 +144,7 @@ func Open(path string) (*Store, error) {
 	// Spares lastTS a scan of all cells. Not in schema: without room for it a ledger still opens, only slower, and the next Open tries again.
 	// Last: a damaged ledger that does not open is left as it was.
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS cells_ts ON cells (ts)`)
+	s.sealCodes()
 	return s, nil
 }
 
@@ -871,7 +872,7 @@ func (s *Store) Worths(entries []Entry) ([]Worth, error) {
 }
 
 // Family returns this device's family code, or "" before it joins a family.
-func (s *Store) Family() (string, error) { return s.Get("family") }
+func (s *Store) Family() (string, error) { return s.secret("family") }
 
 // Key returns the sync key of the family saved by SetFamily, or nil if none is set yet.
 func (s *Store) Key() ([]byte, error) {
@@ -895,7 +896,6 @@ func (s *Store) fileKey() ([]byte, error) {
 }
 
 // SetFamily joins the family of code, as typed or pasted, and returns its sync key.
-// shortcut: the code (and for QuietDays the LAN key of the one it replaced) sits in meta in the clear like the ledger itself; move both behind the OS keystore before sync leaves the LAN.
 func (s *Store) SetFamily(code string) ([]byte, error) {
 	code, err := CleanFamilyCode(code)
 	if err != nil {
@@ -905,7 +905,7 @@ func (s *Store) SetFamily(code string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	old, err := s.Family()
+	old, _, err := s.code() // devices on a lost one hear a bare refusal
 	if err != nil {
 		return nil, err
 	}
@@ -914,7 +914,7 @@ func (s *Store) SetFamily(code string) ([]byte, error) {
 			return nil, err
 		}
 	}
-	return key, s.Set("family", code)
+	return key, s.setSecret("family", code)
 }
 
 // keepOldKey remembers the LAN key of old, the code replaced by the one of key, for QuietDays in meta "was"
@@ -933,19 +933,22 @@ func (s *Store) keepOldKey(old string, key []byte) error {
 		k, _, _ := strings.Cut(l, " ")
 		return k == hex.EncodeToString(oldKey) || k == hex.EncodeToString(key)
 	})
-	return s.Set("was", strings.Join(append(lines, hex.EncodeToString(oldKey)+" "+time.Now().Format(time.DateOnly)), "\n"))
+	return s.setSecret("was", strings.Join(append(lines, hex.EncodeToString(oldKey)+" "+time.Now().Format(time.DateOnly)), "\n"))
 }
 
 // oldKeys returns the lines of meta "was" still within QuietDays, and drops the rest from it: a week means a week.
 func (s *Store) oldKeys() ([]string, error) {
-	was, err := s.Get("was")
+	was, err := s.secret("was")
+	if errors.Is(err, ErrCodeLost) {
+		return nil, nil // lost with the code
+	}
 	if err != nil || was == "" {
 		return nil, err
 	}
 	all := strings.Split(was, "\n")
 	fresh := slices.DeleteFunc(slices.Clone(all), func(l string) bool { _, day, _ := strings.Cut(l, " "); _, ok := farewellUntil(day); return !ok })
 	if len(fresh) < len(all) {
-		err = s.Set("was", strings.Join(fresh, "\n"))
+		err = s.setSecret("was", strings.Join(fresh, "\n"))
 	}
 	return fresh, err
 }

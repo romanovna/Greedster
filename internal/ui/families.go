@@ -76,6 +76,9 @@ func (u *ui) start(s *ledger.Store) error {
 		n.SetKey(key)
 		u.startSync()
 	}
+	if err != nil && len(u.home.Ledgers) > 1 {
+		return fmt.Errorf(tr("Семья «%s»: %w"), familyName(s), plain(err))
+	}
 	return err
 }
 
@@ -116,9 +119,10 @@ func (u *ui) open(s *ledger.Store) {
 }
 
 // setUp opens the first-run settings while the family on screen has no name or code yet. Only over the family a start
-// would open: nothing closes them, and beside a family with a code one without gets its own in its settings.
+// would open: nothing closes them, and beside a family with a code one without gets its own in its settings. An error on
+// screen comes first: it says why the code is asked for again, and its closing leads here, see showErrorFirst.
 func (u *ui) setUp() {
-	if u.store != u.home.Opened() {
+	if u.store != u.home.Opened() || u.w.Canvas().Overlays().Top() != nil {
 		return
 	}
 	key, _ := u.store.Key() // an error showed when the family started
@@ -344,9 +348,7 @@ func (u *ui) comeBack(s *ledger.Store) {
 		u.open(s)
 	}
 	if err != nil {
-		d := dialog.NewError(plain(err), u.w)
-		d.SetOnClosed(u.setUp) // the first-run settings again while the device is in no family
-		u.openDialog(d)
+		u.showErrorFirst(err) // the device may be in no family
 		return
 	}
 	u.setUp()

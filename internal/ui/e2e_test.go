@@ -2049,6 +2049,62 @@ func TestE2ELostDatabase(t *testing.T) {
 	papa.wantRow("Здоровье", "Папа")
 }
 
+// TestE2ELostCode: a code that no longer opens on this device, as on a disk moved to another computer. The start says so,
+// the entries are there, and the code typed again brings the family back into sync. Beside another family that one opens.
+func TestE2ELostCode(t *testing.T) {
+	test.NewTempApp(t)
+	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
+	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
+	lose := func() {
+		t.Helper()
+		if err := papa.u.store.Set("family", "dpapi:b3RoZXIgY29tcHV0ZXI="); err != nil {
+			t.Fatal(err)
+		}
+		papa.restart()
+	}
+	const lost = "од семьи больше не читается на этом устройстве"
+
+	lose()
+	papa.want(strings.Join(papa.screenTexts(), " "), lost)
+	papa.key(fyne.KeyEscape)
+	if got := papa.value("Пользователь"); got != "Папа" {
+		t.Errorf("the first-run settings sign as %q, want the name as it was", got)
+	}
+	papa.set(papa.item("Код семьи"), family)
+	papa.tap("Начать")
+	if top := papa.w.Canvas().Overlays().Top(); top != nil {
+		t.Fatalf("a dialog over the family: %s", texts(top))
+	}
+	exchange(papa, mama)
+	mama.wantRow("Продукты", "Папа", "1 500,00 RUB")
+
+	papa.familySettings()
+	papa.form(field{"Название семьи", "Ивановы"})
+	papa.allFamilies()
+	papa.tap("Добавить семью")
+	papa.way("")
+	papa.set(papa.item("Название семьи"), "Бабушка")
+	papa.tap("Добавить")
+	papa.add(field{"Категория", "Аптека"}, field{"Сумма", "300"})
+	papa.pickFamily("Ивановы")
+	lose()
+	papa.want(strings.Join(papa.screenTexts(), " "), "Семья «Ивановы»", lost)
+	papa.key(fyne.KeyEscape)
+	papa.wantRow("Аптека", "300,00 RUB")
+	papa.pickFamily("Ивановы")
+	papa.wantRow("Продукты", "1 500,00 RUB")
+	papa.familySettings()
+	papa.form(field{"Код семьи", family})
+	mama.add(field{"Категория", "Кафе"}, field{"Сумма", "200"})
+	exchange(mama, papa)
+	papa.tap("Записи")
+	papa.wantRow("Кафе", "Мама")
+	papa.restart()
+	if top := papa.w.Canvas().Overlays().Top(); top != nil {
+		t.Errorf("the next start still says: %s", texts(top))
+	}
+}
+
 // TestE2EComeBackWithoutCode: a family without a code, its entries back from a backup, is left and brought back whole. Beside
 // another family nothing is asked: its code goes into its settings. Alone on the device it is asked for at once.
 func TestE2EComeBackWithoutCode(t *testing.T) {

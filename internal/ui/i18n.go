@@ -335,6 +335,8 @@ var en = map[string]string{
 	"Выйти":                "Leave",
 	"Выйти из семьи «%s»?": "Leave the family “%s”?",
 	"Это код семьи «%s»":   "This is the code of the family “%s”",
+	"код семьи больше не читается на этом устройстве. Введите его ещё раз: он есть в настройках на других устройствах семьи": "the family code can no longer be read on this device. Enter it again: it is in the settings on the family's other devices",
+	"Семья «%s»: %w": "Family “%s”: %w",
 	"Эта семья уже есть на устройстве":                                                          "This family is on the device already",
 	"На других устройствах семьи записи останутся. До %s можно вернуться без кода.":             "The entries stay on the family's other devices. You can come back without the code until %s.",
 	"Вернуться можно до %s. Потом записи пропадут навсегда: других устройств у семьи не видно.": "You can come back until %s. Then the entries are gone for good: the family has no other device in sight.",

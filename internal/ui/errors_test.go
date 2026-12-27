@@ -46,6 +46,8 @@ func TestPlain(t *testing.T) {
 	check(damaged, "файл повреждён", "the file is damaged")
 	check(errors.Join(ledger.ErrBadBackup, damaged), "копия пропала или повреждена, выберите другую", "the backup is gone or damaged, choose another one")
 	check(errors.Join(storage.ErrNotExists), "файл не открывается. Если он в облаке, проверьте интернет", "the file does not open. If it is in a cloud, check the internet connection")
+	check(fmt.Errorf("%w: no key", ledger.ErrCodeLost), "код семьи больше не читается на этом устройстве. Введите его ещё раз: он есть в настройках на других устройствах семьи",
+		"the family code can no longer be read on this device. Enter it again: it is in the settings on the family's other devices")
 	check(errors.New("boom"), "boom", "boom")
 	if runtime.GOOS != "windows" { // there these numbers are Go's own, which no system call answers with
 		check(errors.Join(ledger.ErrBadBackup, &fs.PathError{Op: "write", Err: syscall.ENOSPC}), "на диске нет места, освободите его", "the disk is full, free some space")

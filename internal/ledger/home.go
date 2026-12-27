@@ -162,10 +162,10 @@ func (h *Home) drop(s *Store) error {
 	return os.RemoveAll(filepath.Dir(s.path))
 }
 
-// blank reports whether s has neither a code, nor cells, nor files beside it: a ledger nobody has written to yet.
+// blank reports whether s has neither a code, even a lost one, nor cells, nor files beside it: a ledger nobody has written to yet.
 func (s *Store) blank() (bool, error) {
-	code, err := s.Family()
-	if err != nil || code != "" || s.hasFiles() {
+	code, lost, err := s.code()
+	if err != nil || code != "" || lost || s.hasFiles() {
 		return false, err
 	}
 	var any bool
@@ -200,7 +200,8 @@ func (h *Home) create() (*Store, error) {
 
 // Add puts the device in the ledger of code, as typed or pasted: back in it whole if it left within LeaveDays,
 // otherwise in a ledger without a code yet (a blank one, or one of v0.1.0 put in by hand) or a new one. Beside others,
-// one with backups is a family's that lost its database, and whose code this is nobody can tell: it gets one in its settings.
+// one with backups is a family's that lost its database, and one whose code is lost has a family's entries. Whose code this is
+// nobody can tell: such a one gets it in its settings.
 // It returns the ledger and its sync key.
 func (h *Home) Add(code string) (*Store, []byte, error) {
 	code, err := CleanFamilyCode(code)
@@ -209,19 +210,19 @@ func (h *Home) Add(code string) (*Store, []byte, error) {
 	}
 	var free *Store
 	for _, s := range h.Ledgers {
-		c, err := s.Family()
+		c, lost, err := s.code()
 		if err != nil {
 			return nil, nil, err
 		}
 		if c == code {
 			return nil, nil, ErrAlreadyIn
 		}
-		if c == "" && free == nil && (len(h.Ledgers)+len(h.Failed) == 1 || !s.hasFiles()) {
+		if c == "" && free == nil && (len(h.Ledgers)+len(h.Failed) == 1 || !lost && !s.hasFiles()) {
 			free = s
 		}
 	}
 	for _, l := range h.Left() {
-		c, err := l.Store.Family()
+		c, _, err := l.Store.code()
 		if err == nil && c != code {
 			continue
 		}
@@ -243,15 +244,15 @@ func (h *Home) Add(code string) (*Store, []byte, error) {
 	return free, key, err
 }
 
-// ComeBack puts the device back in s, a ledger it left within LeaveDays, whole; one that lost its database has no code
-// to Add it by. ErrAlreadyIn: another ledger here has taken its code since.
+// ComeBack puts the device back in s, a ledger it left within LeaveDays, whole; one that lost its database or its code has
+// none to Add it by. ErrAlreadyIn: another ledger here has taken its code since.
 func (h *Home) ComeBack(s *Store) error {
 	if !h.left[s] {
 		return errors.New("only a ledger left can come back")
 	}
-	code, err := s.Family()
+	code, _, err := s.code()
 	for _, x := range h.Ledgers {
-		c, cerr := x.Family()
+		c, _, cerr := x.code()
 		if err = errors.Join(err, cerr); err == nil && c != "" && c == code {
 			err = ErrAlreadyIn
 		}
@@ -541,10 +542,10 @@ func farewellUntil(day string) (time.Time, bool) {
 }
 
 // Opened returns the ledger on screen last time, or the first one. One without a code, as of a family that lost its
-// database, only when no other has one: it opens on the first-run settings, which nothing closes.
+// database or its code, only when no other has one: it opens on the first-run settings, which nothing closes.
 func (h *Home) Opened() *Store {
 	id, _ := h.Get("open")
-	coded := slices.DeleteFunc(slices.Clone(h.Ledgers), func(s *Store) bool { c, err := s.Family(); return err == nil && c == "" })
+	coded := slices.DeleteFunc(slices.Clone(h.Ledgers), func(s *Store) bool { c, _, err := s.code(); return err == nil && c == "" })
 	for _, s := range coded {
 		if filepath.Base(filepath.Dir(s.path)) == id {
 			return s

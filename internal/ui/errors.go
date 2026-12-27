@@ -25,6 +25,8 @@ func plain(err error) error {
 		return errors.New(tr("копия пропала или повреждена, выберите другую"))
 	case ledger.Damaged(err): // after ErrBadBackup, which may hold the same of a backup
 		return errors.New(tr("файл повреждён"))
+	case errors.Is(err, ledger.ErrCodeLost):
+		return errors.New(tr("код семьи больше не читается на этом устройстве. Введите его ещё раз: он есть в настройках на других устройствах семьи"))
 	case errors.Is(err, ledger.ErrAlreadyIn):
 		return errors.New(tr("Эта семья уже есть на устройстве"))
 	case errors.Is(err, ledger.ErrDeleted):

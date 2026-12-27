@@ -300,7 +300,7 @@ func (u *ui) begin() {
 	u.pick(u.home.Opened())
 	u.build()
 	if err != nil {
-		u.showError(err)
+		u.showErrorFirst(err)
 	}
 	if appVersion() != "" { // else there is nothing to compare a release with
 		u.bg.Go(func() { u.home.WatchReleases(u.ctx, &u.overdue, func() { fyne.Do(u.reload) }) })
