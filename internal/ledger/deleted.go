@@ -75,20 +75,20 @@ func (s *Store) Deleted(ctx context.Context) ([]DeletedEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	copies, err := s.copies()
+	backups, err := s.backupFiles()
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now().UnixMilli()
 	var out []DeletedEntry
-	for _, b := range copies {
+	for _, b := range backups {
 		if len(missing) == 0 {
 			break
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		for _, e := range fromCopy(ctx, b.Path, missing, before) {
+		for _, e := range fromBackup(ctx, b.Path, missing, before) {
 			delete(missing, e.ID)
 			ids, err := e.payments(s.db)
 			if err != nil {
@@ -107,17 +107,17 @@ func (s *Store) Deleted(ctx context.Context) ([]DeletedEntry, error) {
 	return out, ctx.Err()
 }
 
-// fromCopy returns those of the missing entries that the copy at path holds. One deleted again before any copy saw it
+// fromBackup returns those of the missing entries that the backup at path holds. One deleted again before any backup saw it
 // brought back is there under an earlier ID, which before leads to.
-func fromCopy(ctx context.Context, path string, missing map[string]bool, before map[string]string) (out []DeletedEntry) {
-	db, err := openCopy(path)
+func fromBackup(ctx context.Context, path string, missing map[string]bool, before map[string]string) (out []DeletedEntry) {
+	db, err := openBackup(path)
 	if err != nil {
 		return nil // a broken or planted file, as in Backups
 	}
 	defer db.Close()
 	for id := range missing {
 		for at := id; at != ""; at = before[at] {
-			cells, f, err := copied(ctx, db, at)
+			cells, f, err := backedUp(ctx, db, at)
 			if err != nil {
 				return out
 			}
@@ -130,8 +130,8 @@ func fromCopy(ctx context.Context, path string, missing map[string]bool, before 
 	return out
 }
 
-// copied returns the cells of one entity in a copy but the deleted one, and all its fields by name.
-func copied(ctx context.Context, db *sql.DB, id string) (cells []Cell, fields map[string]string, err error) {
+// backedUp returns the cells of one entity in a backup but the deleted one, and all its fields by name.
+func backedUp(ctx context.Context, db *sql.DB, id string) (cells []Cell, fields map[string]string, err error) {
 	rows, err := db.QueryContext(ctx, `SELECT field, value, ts FROM cells WHERE entity = ?`, id)
 	if err != nil {
 		return nil, nil, err

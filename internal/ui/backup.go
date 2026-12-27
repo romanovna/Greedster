@@ -16,7 +16,7 @@ var (
 	restoreBackup = (*ledger.Store).Restore
 )
 
-// restore picks one of the daily copies (or an undo copy) to bring the family's entries back to.
+// restore picks one of the daily backups (or an undo backup) to bring the family's entries back to.
 func (u *ui) restore() {
 	s := u.store
 	u.behindCancel(tr("Читаю копии…"), func(ctx context.Context) func() {
@@ -33,7 +33,7 @@ func (u *ui) restore() {
 			labels := make([]string, len(bs))
 			for i, b := range bs {
 				labels[i] = fmt.Sprintf(tr("%s · записей: %d"), backupDay(b), b.Entries)
-				if b.Undo { // last: a narrow phone cuts the end off, and the count tells a nearly empty copy
+				if b.Undo { // last: a narrow phone cuts the end off, and the count tells a nearly empty backup
 					labels[i] += tr(" · до восстановления")
 				}
 			}
@@ -47,7 +47,7 @@ func (u *ui) restore() {
 	})
 }
 
-// confirmRestore spells out that the restore reaches every device, since it cannot be taken back other than by its undo copy.
+// confirmRestore spells out that the restore reaches every device, since it cannot be taken back other than by its undo backup.
 func (u *ui) confirmRestore(b ledger.Backup) {
 	now, _ := u.store.Count()
 	msg := fmt.Sprintf(tr("В копии записей: %d, сейчас: %d."), b.Entries, now) + "\n\n" + fmt.Sprintf(tr("Записи на всех устройствах семьи станут такими, как в копии от %s: внесённые и загруженные позже удалятся, изменённые и удалённые вернутся. Текущие записи сохранятся отдельной копией, так что восстановление можно отменить."), backupDay(b))
@@ -56,7 +56,7 @@ func (u *ui) confirmRestore(b ledger.Backup) {
 			return
 		}
 		s := u.store
-		// No Cancel: the undo copy takes a restore back, and closing the window waits for the end of it.
+		// No Cancel: the undo backup takes a restore back, and closing the window waits for the end of it.
 		u.behindProgress(tr("Восстанавливаю записи…"), func() func() {
 			err := restoreBackup(s, b.Path)
 			return func() {
@@ -73,7 +73,7 @@ func (u *ui) confirmRestore(b ledger.Backup) {
 	u.openDialog(d)
 }
 
-// backupDay is "15 дек 2026" for a daily copy and "15 дек 2026, 15:30" for an undo copy: there may be several of a day.
+// backupDay is "15 дек 2026" for a daily backup and "15 дек 2026, 15:30" for an undo backup: there may be several of a day.
 func backupDay(b ledger.Backup) string {
 	if b.Undo {
 		return dayYear(b.Taken) + b.Taken.Format(", 15:04")

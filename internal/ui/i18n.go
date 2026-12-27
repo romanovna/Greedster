@@ -397,7 +397,7 @@ var en = map[string]string{
 	"на диске нет места, освободите его":                                         "the disk is full, free some space",
 	"файл не открывается. Если он в облаке, проверьте интернет":                  "the file does not open. If it is in a cloud, check the internet connection",
 	"нет доступа к файлу или папке, проверьте права и место на диске":            "no access to the file or folder, check its permissions and the free space",
-	"копия пропала или повреждена, выберите другую":                              "the copy is gone or damaged, choose another one",
+	"копия пропала или повреждена, выберите другую":                              "the backup is gone or damaged, choose another one",
 	"запись удалили на другом устройстве":                                        "the entry was deleted on another device",
 	"Записи с %s не сохранены на этом устройстве: %v":                            "Entries from %s are not saved on this device: %v",
 	"неверный адрес, исправьте его в настройках":                                 "wrong address, correct it in the settings",

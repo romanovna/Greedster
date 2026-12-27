@@ -9,10 +9,10 @@ import (
 	"time"
 )
 
-// copyNow is a copy of s as it stands, for a restore.
-func copyNow(t *testing.T, s *Store) string {
+// backupNow is a backup of s as it stands, for a restore.
+func backupNow(t *testing.T, s *Store) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "copy.db")
+	path := filepath.Join(t.TempDir(), "backup.db")
 	if err := s.snapshot(path); err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func wantPayments(t *testing.T, s *Store, want ...string) {
 func TestRestoreMarksWhatItTakesAway(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	kept := mustSave(t, s, expense("Еда", 100))
-	before := copyNow(t, s)
+	before := backupNow(t, s)
 	must(s.Import([]Entry{payment(bankID, 152000), payment(bankID2, 300)}))
 	mustDelete(t, s, bankID2)
 	mustRestore(t, s, before)
@@ -117,7 +117,7 @@ func TestImportAgainAfterRestore(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newNode(t, testKey()).Store
-			before := copyNow(t, s)
+			before := backupNow(t, s)
 			load(t, s, 2)
 			mustRestore(t, s, before)
 			wantPayments(t, s)
@@ -126,14 +126,14 @@ func TestImportAgainAfterRestore(t *testing.T) {
 	}
 }
 
-// The copy taken right before a restore undoes it: the statement's entries are back once, loaded again before or not.
+// The backup taken right before a restore undoes it: the statement's entries are back once, loaded again before or not.
 func TestUndoRestoreAndImport(t *testing.T) {
 	statement := []Entry{payment(bankID, 152000), payment(bankID2, 300)}
 	for _, again := range []bool{false, true} {
 		s := newNode(t, testKey()).Store
-		before := copyNow(t, s)
+		before := backupNow(t, s)
 		must(s.Import(statement))
-		undo := copyNow(t, s)
+		undo := backupNow(t, s)
 		mustRestore(t, s, before)
 		if again {
 			must(s.Import(statement))
@@ -160,7 +160,7 @@ func TestImportAgainAfterRestoredMatch(t *testing.T) {
 	} {
 		s := newNode(t, testKey()).Store
 		typed := mustSave(t, s, expense("Продукты", 150000))
-		before := copyNow(t, s)
+		before := backupNow(t, s)
 		match(t, s, typed, bank)
 		mustRestore(t, s, before)
 		if only(t, s) != typed || len(must(s.Seen([]Entry{bank}))) != 0 {
@@ -214,7 +214,7 @@ func TestImportAgainKeepsDeletes(t *testing.T) {
 	} {
 		for _, first := range []int{0, 1} {
 			papa, mama := newNode(t, testKey()).Store, newNode(t, testKey()).Store
-			before := copyNow(t, papa)
+			before := backupNow(t, papa)
 			must(papa.Import(statement))
 			syncBoth(t, papa, mama)
 			do(t, papa, mama, before)
@@ -240,7 +240,7 @@ func TestImportAgainOnTwoDevices(t *testing.T) {
 		for _, mamaImports := range []bool{false, true} {
 			papa, mama := newNode(t, testKey()).Store, newNode(t, testKey()).Store
 			d := []*Store{papa, mama}
-			before := copyNow(t, papa)
+			before := backupNow(t, papa)
 			must(papa.Import(statement))
 			syncBoth(t, papa, mama)
 			for i, s := range d {
@@ -267,14 +267,14 @@ func TestImportAgainBesideRevive(t *testing.T) {
 	for _, first := range []int{0, 1} {
 		papa, mama := newNode(t, testKey()).Store, newNode(t, testKey()).Store
 		d := []*Store{papa, mama}
-		before := copyNow(t, papa)
+		before := backupNow(t, papa)
 		must(papa.Import(statement))
 		edited := payment(bankID, 152000)
 		edited.Category = "Продукты"
 		if err := papa.Update(statement[0], edited); err != nil {
 			t.Fatal(err)
 		}
-		mustRestore(t, papa, before) // its undo copy holds them
+		mustRestore(t, papa, before) // its undo backup holds them
 		syncBoth(t, papa, mama)
 		revive(t, papa, "Продукты", "Прочее")
 		if n := must(mama.Import(statement)); n != 2 {
@@ -299,7 +299,7 @@ func TestLostPaymentAfterRestore(t *testing.T) {
 		papa, mama := newNode(t, testKey()).Store, newNode(t, testKey()).Store
 		d := []*Store{papa, mama}
 		typed := mustSave(t, papa, expense("Продукты", 150000))
-		before := copyNow(t, papa)
+		before := backupNow(t, papa)
 		must(papa.Import([]Entry{bank}))
 		mustRestore(t, papa, before)
 		syncBoth(t, papa, mama)
@@ -333,7 +333,7 @@ func TestMatchKeptBesideUndonePayment(t *testing.T) {
 	papa, mama := newNode(t, testKey()).Store, newNode(t, testKey()).Store
 	typed := mustSave(t, papa, expense("Продукты", 150000))
 	syncBoth(t, papa, mama)
-	before := copyNow(t, papa)
+	before := backupNow(t, papa)
 	must(papa.Import([]Entry{bank}))
 	mustRestore(t, papa, before)
 	match(t, mama, typed, bank)
@@ -359,7 +359,7 @@ func TestImportAgainAfterOldRestore(t *testing.T) {
 	}
 }
 
-// The months the app added since the copy stay if the copy's series runs, as it would add them to the copy too. A restore
+// The months the app added since the backup stay if the backup's series runs, as it would add them to the backup too. A restore
 // that takes a month away takes it for good: added anew within the hour, it would undo the restore, or count beside its
 // payment once the statement is loaded again.
 func TestMonthsAfterRestore(t *testing.T) {
@@ -376,8 +376,8 @@ func TestMonthsAfterRestore(t *testing.T) {
 		before, since func(t *testing.T, s *Store)
 		want          []string
 	}{
-		"the series is in the copy": {want: []string{"2027-01-05", "2026-12-05", "2026-11-05", "2026-10-05"}},
-		"stopped in the copy, started again since": {
+		"the series is in the backup": {want: []string{"2027-01-05", "2026-12-05", "2026-11-05", "2026-10-05"}},
+		"stopped in the backup, started again since": {
 			before: func(t *testing.T, s *Store) { mustSetRepeat(t, s, only(t, s), false) },
 			since:  func(t *testing.T, s *Store) { mustSetRepeat(t, s, only(t, s), true); mustRepeat(t, s, "2026-12-15") },
 			want:   []string{"2027-01-05", "2026-10-05"},
@@ -399,25 +399,25 @@ func TestMonthsAfterRestore(t *testing.T) {
 			since: func(t *testing.T, s *Store) { deleteDecember(t, s); revive(t, s, "Жильё") },
 			want:  []string{"2027-01-05", "2026-12-05", "2026-11-05", "2026-10-05"},
 		},
-		"one deleted in the copy, brought back since": {
+		"one deleted in the backup, brought back since": {
 			before: func(t *testing.T, s *Store) { mustRepeat(t, s, "2026-12-15"); deleteDecember(t, s) },
 			since:  func(t *testing.T, s *Store) { revive(t, s, "Жильё") },
 			want:   []string{"2027-01-05", "2026-11-05", "2026-10-05"},
 		},
-		"all taken away by a restore of another copy before": {
+		"all taken away by a restore of another backup before": {
 			since: func(t *testing.T, s *Store) {
 				empty := newNode(t, testKey()).Store
 				mustSave(t, empty, expense("Еда", 100))
-				mustRestore(t, s, copyNow(t, empty))
+				mustRestore(t, s, backupNow(t, empty))
 			},
 			want: []string{"2027-01-05", "2026-12-05", "2026-11-05", "2026-10-05"},
 		},
-		"one deleted by a person, then a restore of another copy": {
+		"one deleted by a person, then a restore of another backup": {
 			since: func(t *testing.T, s *Store) {
 				mustDelete(t, s, entryOn(t, s, "2026-12-05").ID)
 				empty := newNode(t, testKey()).Store
 				mustSave(t, empty, expense("Еда", 100))
-				mustRestore(t, s, copyNow(t, empty))
+				mustRestore(t, s, backupNow(t, empty))
 			},
 			want: []string{"2027-01-05", "2026-11-05", "2026-10-05"},
 		},
@@ -442,12 +442,12 @@ func TestMonthsAfterRestore(t *testing.T) {
 			if c.before != nil {
 				c.before(t, s)
 			}
-			before := copyNow(t, s)
+			before := backupNow(t, s)
 			mustRepeat(t, s, "2026-12-15")
 			if c.since != nil {
 				c.since(t, s)
 			}
-			undo, had := copyNow(t, s), dates(t, s)
+			undo, had := backupNow(t, s), dates(t, s)
 			mustRestore(t, s, before)
 			if strings.Contains(name, "loaded again") {
 				must(s.Import([]Entry{bank}))
@@ -463,18 +463,18 @@ func TestMonthsAfterRestore(t *testing.T) {
 				t.Errorf("months %v after the restore was undone, want %v and January at most", got, had)
 			}
 			mustRestore(t, s, before)
-			if got := dates(t, s); name == "the series is in the copy" && !slices.Equal(got, c.want) {
+			if got := dates(t, s); name == "the series is in the backup" && !slices.Equal(got, c.want) {
 				t.Errorf("months %v after one more restore, want %v", got, c.want)
 			}
 		})
 	}
 }
 
-// A month that stays is what the app would add to the copy: nothing that was done to it since, nor to the month before.
-func TestMonthsStayAsTheCopyHasThem(t *testing.T) {
+// A month that stays is what the app would add to the backup: nothing that was done to it since, nor to the month before.
+func TestMonthsStayAsTheBackupHasThem(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	rent := startRent(t, s, "2026-10-05")
-	before := copyNow(t, s)
+	before := backupNow(t, s)
 	mustRepeat(t, s, "2026-12-15")
 	want := entryOn(t, s, "2026-12-05")
 	dearer := rent
@@ -497,7 +497,7 @@ func TestMonthsStayAsTheCopyHasThem(t *testing.T) {
 	}
 }
 
-// Two devices that restore one copy apart, whatever each knew by then, end up with every month once. A month deleted by
+// Two devices that restore one backup apart, whatever each knew by then, end up with every month once. A month deleted by
 // a person stays deleted, and one matched with a payment leaves with it, to come back with the statement.
 func TestMonthsAfterRestoreOnTwoDevices(t *testing.T) {
 	bank := payment(bankID, 50000_00)
@@ -523,7 +523,7 @@ func TestMonthsAfterRestoreOnTwoDevices(t *testing.T) {
 		for _, first := range []int{0, 1} {
 			papa, mama := newNode(t, testKey()).Store, newNode(t, testKey()).Store
 			startRent(t, papa, "2026-10-05")
-			before := copyNow(t, papa)
+			before := backupNow(t, papa)
 			mustRepeat(t, papa, "2026-12-15")
 			syncBoth(t, papa, mama)
 			c.mama(t, mama)
@@ -535,7 +535,7 @@ func TestMonthsAfterRestoreOnTwoDevices(t *testing.T) {
 				mustRepeat(t, s, "2027-01-15")
 				for _, e := range must(s.Entries()) {
 					if e.Amount != 50000_00 {
-						t.Errorf("%s: %+v is not as the copy has it", name, e)
+						t.Errorf("%s: %+v is not as the backup has it", name, e)
 					}
 				}
 			}
@@ -601,7 +601,7 @@ func TestCSVBetweenRestores(t *testing.T) {
 			},
 		} {
 			papa, mama := newNode(t, testKey()).Store, newNode(t, testKey()).Store
-			before := copyNow(t, papa)
+			before := backupNow(t, papa)
 			must(papa.Import([]Entry{bank}))
 			mustRestore(t, papa, before)
 			must(papa.Import([]Entry{bank}))
@@ -628,7 +628,7 @@ func TestCSVBetweenRestores(t *testing.T) {
 func TestCSVBringsTypedEntryBackUnmatched(t *testing.T) {
 	wrong, right := payment(bankID, 150000), payment(bankID2, 150000)
 	s := newNode(t, testKey()).Store
-	before := copyNow(t, s)
+	before := backupNow(t, s)
 	typed := mustSave(t, s, expense("Продукты", 150000))
 	match(t, s, typed, wrong)
 	mustRestore(t, s, before)
@@ -644,7 +644,7 @@ func TestCSVBringsTypedEntryBackUnmatched(t *testing.T) {
 func TestPaymentIDAfterCSV(t *testing.T) {
 	bank := payment(bankID, 152000)
 	s := newNode(t, testKey()).Store
-	before := copyNow(t, s)
+	before := backupNow(t, s)
 	must(s.Import([]Entry{bank}))
 	for range 3 {
 		if e := only(t, s); e.PaymentID() != bankID {
@@ -660,11 +660,11 @@ func TestPaymentIDAfterCSV(t *testing.T) {
 	}
 }
 
-// Papa matches an entry Mama has deleted, then restores a copy without it: the delete is hers, and no word of the match
+// Papa matches an entry Mama has deleted, then restores a backup without it: the delete is hers, and no word of the match
 // travels on.
 func TestForgetMatchOfDeletedBeforeRestore(t *testing.T) {
 	papa, mama := newNode(t, testKey()).Store, newNode(t, testKey()).Store
-	before := copyNow(t, papa)
+	before := backupNow(t, papa)
 	typed := mustSave(t, papa, expense("Продукты", 150000))
 	syncBoth(t, papa, mama)
 	mustDelete(t, mama, typed.ID)
@@ -681,7 +681,7 @@ func TestMonthsAfterRestoreOnASlowClock(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	year := time.Now().Year() + 3 // for the ledger, the clock here is that much behind
 	startRent(t, s, fmt.Sprintf("%d-10-05", year))
-	before := copyNow(t, s)
+	before := backupNow(t, s)
 	mustRepeat(t, s, fmt.Sprintf("%d-12-15", year))
 	mustRestore(t, s, before)
 	if got := dates(t, s); len(got) != 3 {

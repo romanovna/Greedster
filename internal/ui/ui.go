@@ -129,8 +129,8 @@ type ui struct {
 	worried   *picture             // the hamster when sync has a problem
 	mirror    fyne.CanvasObject    // a blank right of the status as wide as a hamster left of it, so its lines stay centred
 	sync      syncState
-	lost      map[*ledger.FailedLedger]lastCopy // the damaged families that can come back, see readLost
-	lostBox   *fyne.Container                   // their rows, see lostRows
+	lost      map[*ledger.FailedLedger]lastBackup // the damaged families that can come back, see readLost
+	lostBox   *fyne.Container                     // their rows, see lostRows
 }
 
 // OpenFailed fills w with an error for when the device's settings cannot be opened, in the system language.
@@ -149,7 +149,7 @@ func notOpened(err error) string {
 }
 
 // Show opens w on the family open last and syncs every family, both once the app runs. On first run (no name or code yet)
-// it opens settings. With no family that opens, it says why and offers the damaged ones back from their copies.
+// it opens settings. With no family that opens, it says why and offers the damaged ones back from their backups.
 // stop ends the background work and returns once it is over; closing w runs it, and it must run before home closes.
 func Show(w fyne.Window, home *ledger.Home) (stop func()) {
 	var u *ui
@@ -1498,7 +1498,7 @@ func (u *ui) settings(first bool) {
 
 	has, herr := u.store.HasJournal()
 	way := wayUnset
-	if has || herr != nil || family != "" { // entries back from a copy: their code is most likely on another device
+	if has || herr != nil || family != "" { // entries back from a backup: their code is most likely on another device
 		way = wayCode
 	}
 	fresh := ledger.NewFamilyCode() // one for every try: a second one would add a second family

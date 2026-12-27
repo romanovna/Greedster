@@ -15,15 +15,15 @@ import (
 // is, for whoever looks for its reason.
 func plain(err error) error {
 	switch {
-	case ledger.DiskFull(err): // this and NoAccess before ErrBadCopy: such a copy may well be whole
+	case ledger.DiskFull(err): // this and NoAccess before ErrBadBackup: such a backup may well be whole
 		return errors.New(tr("на диске нет места, освободите его"))
 	case ledger.NoAccess(err):
 		return errors.New(tr("нет доступа к файлу или папке, проверьте права и место на диске"))
 	case errors.Is(err, storage.ErrNotExists): // on Android any picked file that does not open
 		return errors.New(tr("файл не открывается. Если он в облаке, проверьте интернет"))
-	case errors.Is(err, ledger.ErrBadCopy):
+	case errors.Is(err, ledger.ErrBadBackup):
 		return errors.New(tr("копия пропала или повреждена, выберите другую"))
-	case ledger.Damaged(err): // after ErrBadCopy, which may hold the same of a copy
+	case ledger.Damaged(err): // after ErrBadBackup, which may hold the same of a backup
 		return errors.New(tr("файл повреждён"))
 	case errors.Is(err, ledger.ErrAlreadyIn):
 		return errors.New(tr("Эта семья уже есть на устройстве"))

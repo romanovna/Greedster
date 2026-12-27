@@ -418,7 +418,7 @@ func TestPaymentStaysAway(t *testing.T) {
 	}
 }
 
-// A statement confirms one month of a series, not the copies made of it.
+// A statement confirms one month of a series, not the entries the app adds after it.
 func TestMonthlyEntryIsNotConfirmed(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	rent := must(s.SetRepeat(mustSave(t, s, Entry{Kind: Expense, Date: "2026-11-03", Category: "Жильё", Amount: 3000000, Currency: "RUB"}), true))

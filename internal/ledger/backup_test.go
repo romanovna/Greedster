@@ -31,12 +31,12 @@ func TestBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	day := time.Date(2026, 12, 15, 23, 0, 0, 0, time.Local)
-	// A new device before its first sync: no copy, or it would stand for the month and a restore of it would wipe the family.
+	// A new device before its first sync: no backup, or it would stand for the month and a restore of it would wipe the family.
 	if err := s.backup(day.AddDate(0, 0, -1)); err != nil {
 		t.Fatal(err)
 	}
 	if bs, err := s.Backups(t.Context()); err != nil || len(bs) != 0 {
-		t.Fatalf("copies of an empty database: %v, %v", bs, err)
+		t.Fatalf("backups of an empty database: %v, %v", bs, err)
 	}
 	e, err := s.Save(Entry{Kind: Expense, Date: "2026-12-15", Category: "Еда", Amount: 1250, Currency: "RUB"})
 	if err != nil {
@@ -48,22 +48,22 @@ func TestBackup(t *testing.T) {
 	if err := s.Delete(e.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.backup(day); err != nil { // same day: today's copy stays as it was
+	if err := s.backup(day); err != nil { // same day: today's backup stays as it was
 		t.Fatal(err)
 	}
 	bs, err := s.Backups(t.Context())
 	if err != nil || len(bs) != 1 || filepath.Base(bs[0].Path) != "greedster-2026-12-15.db" || bs[0].Undo || bs[0].Entries != 1 {
-		t.Fatalf("copies: %v, %v", bs, err)
+		t.Fatalf("backups: %v, %v", bs, err)
 	}
 	raw, err := os.ReadFile(bs[0].Path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Contains(raw, []byte(testCode)) {
-		t.Fatal("the copy holds the family code, freed bytes included")
+		t.Fatal("the backup holds the family code, freed bytes included")
 	}
 	if bytes.Contains(raw, []byte(otherCode)) || bytes.Contains(raw, []byte(hex.EncodeToString(old))) || bytes.Contains(raw, old) {
-		t.Fatal("the copy holds the family's old code or its key: copies outlive the week it is kept")
+		t.Fatal("the backup holds the family's old code or its key: backups outlive the week it is kept")
 	}
 	c, err := Open(bs[0].Path)
 	if err != nil {
@@ -71,17 +71,17 @@ func TestBackup(t *testing.T) {
 	}
 	defer c.Close()
 	if got, err := c.Entries(); err != nil || len(got) != 1 || got[0] != e {
-		t.Fatalf("copy holds %v, %v; want %v", got, err, e)
+		t.Fatalf("backup holds %v, %v; want %v", got, err, e)
 	}
 	if code, err := c.Family(); err != nil || code != "" || mustDeviceID(t, c) != mustDeviceID(t, s) {
-		t.Fatalf("copy: family %q, device %s, %v; want no family and the same device", code, mustDeviceID(t, c), err)
+		t.Fatalf("backup: family %q, device %s, %v; want no family and the same device", code, mustDeviceID(t, c), err)
 	}
 	if code, _ := s.Family(); code != testCode {
 		t.Fatalf("the database itself lost its code: %q", code)
 	}
 }
 
-// The list shows how many live entries each copy holds, as Count does for the database itself, and a cancelled read ends.
+// The list shows how many live entries each backup holds, as Count does for the database itself, and a cancelled read ends.
 func TestBackupsCount(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	var ids []string
@@ -96,7 +96,7 @@ func TestBackupsCount(t *testing.T) {
 	}
 	bs, err := s.Backups(t.Context())
 	if err != nil || len(bs) != 1 || bs[0].Entries != 2 {
-		t.Fatalf("copies: %v, %v; want one of 2 entries", bs, err)
+		t.Fatalf("backups: %v, %v; want one of 2 entries", bs, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -134,7 +134,7 @@ func TestRestore(t *testing.T) {
 
 	bs, err := s.Backups(t.Context())
 	if err != nil || len(bs) != 1 {
-		t.Fatalf("copies: %v, %v", bs, err)
+		t.Fatalf("backups: %v, %v", bs, err)
 	}
 	if err := s.Restore(bs[0].Path); err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ func TestRestore(t *testing.T) {
 
 	bs, err = s.Backups(t.Context())
 	if err != nil || len(bs) != 2 || !bs[0].Undo {
-		t.Fatalf("want the undo copy first: %v, %v", bs, err)
+		t.Fatalf("want the undo backup first: %v, %v", bs, err)
 	}
 	if err := s.Restore(bs[0].Path); err != nil {
 		t.Fatal(err)
@@ -229,14 +229,14 @@ func TestRestoreKeepsWhoChose(t *testing.T) {
 	restore(true, "Заправка", map[string]Filed{es[0].ID: ByApp, es[3].ID: AsImported})
 }
 
-// An entry that syncs in while a restore takes its undo copy is in that copy or outlives the restore.
+// An entry that syncs in while a restore takes its undo backup is in that backup or outlives the restore.
 func TestRestoreLosesNoSyncedEntry(t *testing.T) {
 	s, mama := newNode(t, testKey()).Store, newNode(t, testKey()).Store
 	mustSave(t, s, expense("Еда", 100))
 	if err := s.backup(time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	path := must(s.copies())[0].Path
+	path := must(s.backupFiles())[0].Path
 	const synced = 50
 	for range synced {
 		mustSave(t, mama, expense("Кафе", 200))
@@ -244,7 +244,7 @@ func TestRestoreLosesNoSyncedEntry(t *testing.T) {
 	sent := must(entryCells(mama.db))
 
 	// All of them and the restore wait for the store's one connection, so they get it in a random order:
-	// some before the undo copy, the rest as soon as the restore lets go of it.
+	// some before the undo backup, the rest as soon as the restore lets go of it.
 	hold, err := s.db.Conn(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -272,7 +272,7 @@ func TestRestoreLosesNoSyncedEntry(t *testing.T) {
 	hold.Close()
 	wg.Wait()
 
-	undo, err := openCopy(must(s.copies())[0].Path)
+	undo, err := openBackup(must(s.backupFiles())[0].Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ func TestRestoreLosesNoSyncedEntry(t *testing.T) {
 	saved, now := must(entryCells(undo)), must(entryCells(s.db))
 	for id := range sent {
 		if saved[id] == nil && now[id]["deleted"] == "1" {
-			t.Errorf("%s was deleted by the restore and is not in its undo copy", id)
+			t.Errorf("%s was deleted by the restore and is not in its undo backup", id)
 		}
 	}
 }
@@ -387,7 +387,7 @@ func TestPruneUndo(t *testing.T) {
 	}
 }
 
-// A copy that cannot be removed is reported and holds up neither its own kind nor the other.
+// A backup that cannot be removed is reported and holds up neither its own kind nor the other.
 func TestPruneStuck(t *testing.T) {
 	dir := t.TempDir()
 	stuck := []string{"greedster-2025-01-02.db", "undo-2026-10-01-100000.db"}
@@ -409,7 +409,7 @@ func TestPruneStuck(t *testing.T) {
 		}
 	}
 	if err := prune(dir, time.Date(2026, 12, 15, 12, 0, 0, 0, time.Local)); err == nil {
-		t.Fatal("no error for the copies left behind")
+		t.Fatal("no error for the backups left behind")
 	}
 	des, err := os.ReadDir(dir)
 	if err != nil {
@@ -426,7 +426,7 @@ func TestPruneStuck(t *testing.T) {
 	}
 }
 
-// daily runs the hourly check once on each day from first to last, both "2006-01-02", and fails if a day has no copy after it.
+// daily runs the hourly check once on each day from first to last, both "2006-01-02", and fails if a day has no backup after it.
 func daily(t *testing.T, s *Store, first, last string) {
 	t.Helper()
 	d := must(time.ParseInLocation(time.DateOnly, first, time.Local)).Add(12 * time.Hour)
@@ -440,13 +440,13 @@ func daily(t *testing.T, s *Store, first, last string) {
 	}
 }
 
-// copiesOf lists the daily copies whose date starts with prefix.
-func copiesOf(t *testing.T, s *Store, prefix string) []string {
+// backupsOf lists the daily backups whose date starts with prefix.
+func backupsOf(t *testing.T, s *Store, prefix string) []string {
 	t.Helper()
 	return slices.DeleteFunc(folder(t, s.backupDir()), func(n string) bool { return !strings.HasPrefix(n, "greedster-"+prefix) })
 }
 
-// months2026 is the first copy of every month of 2026.
+// months2026 is the first backup of every month of 2026.
 func months2026() (names []string) {
 	for m := 1; m <= 12; m++ {
 		names = append(names, fmt.Sprintf("greedster-2026-%02d-01.db", m))
@@ -464,8 +464,8 @@ func wantAll(t *testing.T, s *Store, when string, want []string) {
 	}
 }
 
-// A clock ahead for a day or a week takes no month's copy, and once it is right every day has its copy again.
-// The copies made meanwhile stay until there are 7 newer ones, then go.
+// A clock ahead for a day or a week takes no month's backup, and once it is right every day has its backup again.
+// The backups made meanwhile stay until there are 7 newer ones, then go.
 func TestBackupClockAhead(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	mustSave(t, s, expense("Еда", 100))
@@ -478,19 +478,19 @@ func TestBackupClockAhead(t *testing.T) {
 
 	daily(t, s, "2026-12-28", "2026-12-31")
 	wantAll(t, s, "the clock right again", keep)
-	if got := copiesOf(t, s, "2036"); len(got) != 7 {
-		t.Errorf("the copies of the week in 2036 went at once, left %v", got)
+	if got := backupsOf(t, s, "2036"); len(got) != 7 {
+		t.Errorf("the backups of the week in 2036 went at once, left %v", got)
 	}
 	daily(t, s, "2027-01-01", "2027-01-31")
-	if got := copiesOf(t, s, "2036"); len(got) != 0 {
+	if got := backupsOf(t, s, "2036"); len(got) != 0 {
 		t.Errorf("a month later %v still take room", got)
 	}
-	if got := copiesOf(t, s, ""); len(got) != 19 {
-		t.Errorf("%d copies, want 7 days and 12 months: %v", len(got), got)
+	if got := backupsOf(t, s, ""); len(got) != 19 {
+		t.Errorf("%d backups, want 7 days and 12 months: %v", len(got), got)
 	}
 }
 
-// A dead battery sets the clock back to 1970: each day there still gets its copy, and none of the real ones goes.
+// A dead battery sets the clock back to 1970: each day there still gets its backup, and none of the real ones goes.
 func TestBackupClockSetBack(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	mustSave(t, s, expense("Еда", 100))
@@ -499,7 +499,7 @@ func TestBackupClockSetBack(t *testing.T) {
 	daily(t, s, "1970-01-01", "1970-01-20")
 	wantAll(t, s, "after 20 days in 1970", made)
 	daily(t, s, "2026-12-21", "2027-01-31")
-	if got := copiesOf(t, s, "1970"); len(got) != 0 {
+	if got := backupsOf(t, s, "1970"); len(got) != 0 {
 		t.Errorf("%v still hold the place of a real month", got)
 	}
 }
@@ -512,8 +512,8 @@ func TestPruneAfterYearOff(t *testing.T) {
 	daily(t, s, "2026-12-20", "2027-01-07")
 	want := []string{"greedster-2025-02-01.db", "greedster-2025-12-01.db", "greedster-2026-12-20.db"}
 	wantAll(t, s, "after a year off", want)
-	if got := copiesOf(t, s, ""); len(got) != 19 || got[0] != want[0] {
-		t.Errorf("%d copies, want 7 days and 12 months: %v", len(got), got)
+	if got := backupsOf(t, s, ""); len(got) != 19 || got[0] != want[0] {
+		t.Errorf("%d backups, want 7 days and 12 months: %v", len(got), got)
 	}
 }
 
@@ -531,7 +531,7 @@ func folder(t *testing.T, dir string) []string {
 	return names
 }
 
-// failWipe makes a copy of s fail once it is written, before the family code is out of it.
+// failWipe makes a backup of s fail once it is written, before the family code is out of it.
 func failWipe(t *testing.T, s *Store) {
 	t.Helper()
 	if _, err := s.db.Exec(`CREATE TRIGGER stuck BEFORE DELETE ON meta BEGIN SELECT RAISE(FAIL, 'wipe refused'); END`); err != nil {
@@ -539,7 +539,7 @@ func failWipe(t *testing.T, s *Store) {
 	}
 }
 
-// A copy that failed leaves nothing behind: it takes room and may still hold the family code.
+// A backup that failed leaves nothing behind: it takes room and may still hold the family code.
 func TestSnapshotFailedLeavesNothing(t *testing.T) {
 	const undo = "undo-2026-12-15-100000.db"
 	if path := os.Getenv("GREEDSTER_FULL_DISK"); path != "" { // the child process of "disk full" below
@@ -602,9 +602,9 @@ func TestSnapshotFailedLeavesNothing(t *testing.T) {
 	})
 }
 
-// What a killed app left goes once it is a day old, on tries that make no copy too: the leftover
+// What a killed app left goes once it is a day old, on tries that make no backup too: the leftover
 // may be what fills the disk. A fresh one may be a restore at work, and other files are not ours.
-func TestOldUnfinishedCopiesGo(t *testing.T) {
+func TestOldUnfinishedBackupsGo(t *testing.T) {
 	now := time.Now()
 	stay := []string{
 		"greedster-2026-12-01.db", "undo-2026-12-01-100000.db", // whole, however old
@@ -622,8 +622,8 @@ func TestOldUnfinishedCopiesGo(t *testing.T) {
 		name string
 		run  func(t *testing.T, s *Store) error
 	}{
-		{"no entries to copy", func(_ *testing.T, s *Store) error { return s.backup(now) }},
-		{"today's copy is there", func(t *testing.T, s *Store) error {
+		{"no entries to back up", func(_ *testing.T, s *Store) error { return s.backup(now) }},
+		{"today's backup is there", func(t *testing.T, s *Store) error {
 			today := filepath.Join(s.backupDir(), now.Format(dailyName)+".db")
 			if err := os.WriteFile(today, nil, 0o600); err != nil {
 				t.Fatal(err)
@@ -633,14 +633,14 @@ func TestOldUnfinishedCopiesGo(t *testing.T) {
 			}
 			return os.Remove(today)
 		}},
-		{"today's copy fails", func(t *testing.T, s *Store) error {
+		{"today's backup fails", func(t *testing.T, s *Store) error {
 			if _, err := s.SetFamily(testCode); err != nil {
 				t.Fatal(err)
 			}
 			mustSave(t, s, expense("Еда", 1))
 			failWipe(t, s)
 			if err := s.backup(now); err == nil {
-				t.Fatal("the copy was to fail")
+				t.Fatal("the backup was to fail")
 			}
 			return nil
 		}},
@@ -676,8 +676,8 @@ func TestOldUnfinishedCopiesGo(t *testing.T) {
 	}
 }
 
-// Two devices that restore one copy bring a deleted entry back once, and once more after it is deleted again.
-func TestRestoreSameCopyTwice(t *testing.T) {
+// Two devices that restore one backup bring a deleted entry back once, and once more after it is deleted again.
+func TestRestoreSameBackupTwice(t *testing.T) {
 	papa, mama := newNode(t, testKey()), newNode(t, testKey())
 	e, err := papa.Store.Save(Entry{Kind: Expense, Date: "2026-12-01", Category: "Еда", Amount: 100, Currency: "RUB", Author: "Папа"})
 	if err != nil {
@@ -688,7 +688,7 @@ func TestRestoreSameCopyTwice(t *testing.T) {
 	}
 	bs, err := papa.Store.Backups(t.Context())
 	if err != nil || len(bs) != 1 {
-		t.Fatalf("copies: %v, %v", bs, err)
+		t.Fatalf("backups: %v, %v", bs, err)
 	}
 	want := contents(t, papa.Store)
 	sync := func() {
@@ -726,9 +726,9 @@ func TestRestoreSameCopyTwice(t *testing.T) {
 	}
 }
 
-// A planted copy brings back only entries this version shows: its junk would sync to the family and land in
-// everyone's category list. A copy holding an ID and its revived one keeps both, whatever the map order.
-func TestRestorePlantedCopy(t *testing.T) {
+// A planted backup brings back only entries this version shows: its junk would sync to the family and land in
+// everyone's category list. A backup holding an ID and its revived one keeps both, whatever the map order.
+func TestRestorePlantedBackup(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	x := mustSave(t, s, expense("Дом", 200))
 	if err := s.Delete(x.ID); err != nil {
@@ -769,7 +769,7 @@ func TestRestorePlantedCopy(t *testing.T) {
 		}
 		es, _ := s.Entries()
 		if len(es) != 2 || es[0].Amount != 999 || es[1].Amount != 200 {
-			t.Fatalf("want both entries of the copy apart: %+v", es)
+			t.Fatalf("want both entries of the backup apart: %+v", es)
 		}
 	}
 }

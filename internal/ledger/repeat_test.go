@@ -75,11 +75,11 @@ func TestRepeatCatchesUpOnTheDayOrMonthEnd(t *testing.T) {
 	}
 	es, _ := s.Entries()
 	if c := es[0]; c.Amount != 50000_00 || c.Note != "аренда" || c.Author != "Папа" || c.Series != es[2].ID {
-		t.Fatalf("copy %+v of %+v", c, es[2])
+		t.Fatalf("monthly entry %+v after %+v", c, es[2])
 	}
 }
 
-func TestEditBeatsCopyAddedLater(t *testing.T) {
+func TestEditBeatsMonthAddedLater(t *testing.T) {
 	a, b := newNode(t, testKey()), newNode(t, testKey())
 	startRent(t, a.Store, "2026-11-05")
 	mustSync(t, a, serve(t, b))
@@ -92,7 +92,7 @@ func TestEditBeatsCopyAddedLater(t *testing.T) {
 	mustSync(t, a, serve(t, b))
 	assertConverged(t, a, b)
 	if got := month(t, b.Store); len(got) != 1 || got[0].Amount != 55000_00 {
-		t.Fatalf("december %+v: a copy the app made must not undo a person's edit", got)
+		t.Fatalf("december %+v: a monthly entry must not undo a person's edit", got)
 	}
 }
 
@@ -119,7 +119,7 @@ func TestStopEndsTheSeriesEverywhere(t *testing.T) {
 	mustRepeat(t, b.Store, "2026-11-15")
 	mustSync(t, a, serve(t, b))
 	nov, _ := a.Store.Month("2026-11")
-	if _, err := a.Store.SetRepeat(nov[0], false); err != nil { // unticked in a copy, not in the first entry
+	if _, err := a.Store.SetRepeat(nov[0], false); err != nil { // unticked in a later entry, not in the first
 		t.Fatal(err)
 	}
 	mustSync(t, a, serve(t, b))
@@ -425,9 +425,9 @@ func TestRepeatTickedAgainApartConverges(t *testing.T) {
 func TestRepeatTickedAgainAfterRestore(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	mar := stoppedRent(t, s)
-	before := copyNow(t, s)
+	before := backupNow(t, s)
 	must(s.SetRepeat(moveTo(t, s, mar, "2026-10-07"), true))
-	undo := copyNow(t, s)
+	undo := backupNow(t, s)
 	for _, c := range []struct{ path, last string }{{before, "2026-03-05"}, {undo, "2026-10-07"}} {
 		mustRestore(t, s, c.path)
 		if n := mustRepeat(t, s, "2026-10-20"); n != 0 || dates(t, s)[0] != c.last {
@@ -517,5 +517,5 @@ func TestRepeatAtTheEndOfTime(t *testing.T) {
 	if n := mustRepeat(t, s, "2026-12-15"); n != 0 {
 		t.Errorf("added %d", n)
 	}
-	mustRestore(t, s, copyNow(t, s))
+	mustRestore(t, s, backupNow(t, s))
 }

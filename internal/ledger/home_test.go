@@ -156,7 +156,7 @@ func TestLostDatabaseKeepsBackups(t *testing.T) {
 				if err != nil || (added == kept) != (len(codes) == 1 && when == "lost") {
 					t.Errorf("%s, %d families, %s: a new code went into the folder with the backups: %v (%v)", how, len(codes), when, added == kept, err)
 				}
-				if err := kept.Restore(must(kept.copies())[0].Path); err != nil {
+				if err := kept.Restore(must(kept.backupFiles())[0].Path); err != nil {
 					t.Fatal(err)
 				}
 			}

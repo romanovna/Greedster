@@ -16,7 +16,7 @@ import (
 	"github.com/mattn/go-sqlite3"
 )
 
-// damaged starts a device in two families whose first has the entry "Еда" in yesterday's copy, "Кафе" added after it and
+// damaged starts a device in two families whose first has the entry "Еда" in yesterday's backup, "Кафе" added after it and
 // a damaged database since, and returns that one as a start finds it.
 func damaged(t *testing.T) (dir string, h *Home, f *FailedLedger) {
 	t.Helper()
@@ -54,12 +54,12 @@ func reopen(t *testing.T, dir string) (*Home, *FailedLedger) {
 	return h, h.Failed[0]
 }
 
-// ready has f's newest copy written beside its database.
+// ready has f's newest backup written beside its database.
 func ready(t *testing.T, f *FailedLedger) {
 	t.Helper()
-	b, _, ok := f.LastCopy(t.Context())
+	b, _, ok := f.LastBackup(t.Context())
 	if !ok {
-		t.Fatal("no copy to come back from")
+		t.Fatal("no backup to come back from")
 	}
 	if err := f.Ready(b.Path); err != nil {
 		t.Fatal(err)
@@ -75,8 +75,8 @@ func categories(t *testing.T, s *Store) (cs []string) {
 	return cs
 }
 
-// TestBringBack: a damaged family comes back from its newest whole copy, without a code, and stays back after a restart.
-// The damaged file is set aside whole, the copy stays, and the other family is as it was.
+// TestBringBack: a damaged family comes back from its newest whole backup, without a code, and stays back after a restart.
+// The damaged file is set aside whole, the backup stays, and the other family is as it was.
 func TestBringBack(t *testing.T) {
 	dir, h, f := damaged(t)
 	backups := filepath.Join(f.folder, "backups")
@@ -90,9 +90,9 @@ func TestBringBack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, title, ok := f.LastCopy(t.Context())
+	b, title, ok := f.LastBackup(t.Context())
 	if !ok || b.Path != yesterday || title != "Ивановы" || b.Entries != 1 {
-		t.Fatalf("LastCopy = %+v, %q, %v, want yesterday's of one entry", b, title, ok)
+		t.Fatalf("LastBackup = %+v, %q, %v, want yesterday's of one entry", b, title, ok)
 	}
 	had := files(t, backups)
 	ready(t, f)
@@ -114,7 +114,7 @@ func TestBringBack(t *testing.T) {
 		t.Errorf("set aside %q, want the damaged file as it was", set)
 	}
 	if _, err := os.Stat(filepath.Join(f.folder, readyName)); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("a copy is left beside the database: %v", err)
+		t.Errorf("a backup is left beside the database: %v", err)
 	}
 
 	mustSave(t, s, expense("Такси", 400))
@@ -136,10 +136,10 @@ func TestBringBack(t *testing.T) {
 	}
 }
 
-// TestBringBackOfLeft: a copy that holds the day the device left the ledger does not take it away again.
+// TestBringBackOfLeft: a backup that holds the day the device left the ledger does not take it away again.
 func TestBringBackOfLeft(t *testing.T) {
 	dir, h, f := damaged(t)
-	b, _, _ := f.LastCopy(t.Context())
+	b, _, _ := f.LastBackup(t.Context())
 	db := must(sql.Open("sqlite3", b.Path))
 	_, err := db.Exec(`INSERT INTO meta VALUES ('left', '2026-01-01')`)
 	if err := errors.Join(err, db.Close()); err != nil {
@@ -155,31 +155,31 @@ func TestBringBackOfLeft(t *testing.T) {
 	}
 }
 
-// TestLastCopyOnlyOfDamaged: a database that did not open for any other reason may be whole, so no copy is offered for it.
-func TestLastCopyOnlyOfDamaged(t *testing.T) {
+// TestLastBackupOnlyOfDamaged: a database that did not open for any other reason may be whole, so no backup is offered for it.
+func TestLastBackupOnlyOfDamaged(t *testing.T) {
 	_, _, f := damaged(t)
 	for _, err := range []error{os.ErrPermission, errors.New("database is locked"), errors.New("database or disk is full")} {
-		if b, _, ok := (&FailedLedger{err, f.folder}).LastCopy(t.Context()); ok {
+		if b, _, ok := (&FailedLedger{err, f.folder}).LastBackup(t.Context()); ok {
 			t.Errorf("%v: offers %+v", err, b)
 		}
 	}
 	if err := os.RemoveAll(filepath.Join(f.folder, "backups")); err != nil {
 		t.Fatal(err)
 	}
-	if b, _, ok := f.LastCopy(t.Context()); ok {
-		t.Errorf("without copies offers %+v", b)
+	if b, _, ok := f.LastBackup(t.Context()); ok {
+		t.Errorf("without backups offers %+v", b)
 	}
 }
 
-// TestLastCopyNewestState: the copy taken is the one with the family's newest state. The name of one made while the clock
-// ran ahead says nothing: not before that day comes, not on it, when no other copy of the day can be made, and not after.
-func TestLastCopyNewestState(t *testing.T) {
+// TestLastBackupNewestState: the backup taken is the one with the family's newest state. The name of one made while the clock
+// ran ahead says nothing: not before that day comes, not on it, when no other backup of the day can be made, and not after.
+func TestLastBackupNewestState(t *testing.T) {
 	for _, days := range []int{150, 0, -1} { // from today to the day in that name
-		t.Run(fmt.Sprint("ahead copy of day ", days), func(t *testing.T) {
+		t.Run(fmt.Sprint("ahead backup of day ", days), func(t *testing.T) {
 			_, h, f := damaged(t)
 			ahead := filepath.Join(f.folder, "backups", time.Now().AddDate(0, 0, days).Format(dailyName)+".db")
 			later := filepath.Join(f.folder, "backups", time.Now().AddDate(0, 0, -2).Format(dailyName)+".db")
-			b, _, _ := f.LastCopy(t.Context())
+			b, _, _ := f.LastBackup(t.Context())
 			raw := must(os.ReadFile(b.Path))
 			for _, more := range []struct {
 				of  string
@@ -218,16 +218,16 @@ func TestLastCopyNewestState(t *testing.T) {
 				if err := errors.Join(more.add(s), s.Close()); err != nil {
 					t.Fatal(err)
 				}
-				if got, _, ok := f.LastCopy(t.Context()); !ok || got.Path != later {
+				if got, _, ok := f.LastBackup(t.Context()); !ok || got.Path != later {
 					t.Errorf("%s: takes %s, want the later state in %s", more.of, filepath.Base(got.Path), filepath.Base(later))
 				}
 			}
 
-			// The later one is damaged: the one ahead is the newest whole one left. Back from it, the family's next copy is newer.
+			// The later one is damaged: the one ahead is the newest whole one left. Back from it, the family's next backup is newer.
 			if err := os.Truncate(later, int64(len(raw)/2)); err != nil {
 				t.Fatal(err)
 			}
-			if got, _, ok := f.LastCopy(t.Context()); !ok || got.Path != ahead {
+			if got, _, ok := f.LastBackup(t.Context()); !ok || got.Path != ahead {
 				t.Fatalf("takes %+v, want the whole one", got)
 			}
 			ready(t, f)
@@ -240,8 +240,8 @@ func TestLastCopyNewestState(t *testing.T) {
 				t.Fatal(err)
 			}
 			f = &FailedLedger{sqlite3.ErrCorrupt, f.folder}
-			if got, _, ok := f.LastCopy(t.Context()); !ok || got.Taken.Format(time.DateOnly) != time.Now().AddDate(0, 0, -3).Format(time.DateOnly) {
-				t.Errorf("after it was brought back takes %+v, want the copy made since", got)
+			if got, _, ok := f.LastBackup(t.Context()); !ok || got.Taken.Format(time.DateOnly) != time.Now().AddDate(0, 0, -3).Format(time.DateOnly) {
+				t.Errorf("after it was brought back takes %+v, want the backup made since", got)
 			}
 		})
 	}
@@ -281,7 +281,7 @@ func spoil(t *testing.T, db string, raw []byte, page, n int) {
 	}
 }
 
-// TestDamagedInside: a database that opens with a page damaged, wherever it is, counts as damaged if a whole copy with
+// TestDamagedInside: a database that opens with a page damaged, wherever it is, counts as damaged if a whole backup with
 // entries can take its place. Without one it opens as it is: some of its entries may still be readable.
 func TestDamagedInside(t *testing.T) {
 	index := 0
@@ -289,8 +289,8 @@ func TestDamagedInside(t *testing.T) {
 		return errors.Join(s.Backup(), s.db.QueryRow(`SELECT rootpage FROM sqlite_schema WHERE name = 'cells_ts'`).Scan(&index))
 	})
 	backups := filepath.Join(filepath.Dir(db), "backups")
-	copied := must(filepath.Glob(filepath.Join(backups, "*.db")))[0]
-	good := must(os.ReadFile(copied))
+	backup := must(filepath.Glob(filepath.Join(backups, "*.db")))[0]
+	good := must(os.ReadFile(backup))
 	pages := len(raw) / page
 	places := []int{index - 1} // the entries are read without it
 	for i := range 19 {
@@ -299,17 +299,17 @@ func TestDamagedInside(t *testing.T) {
 	readable := 0
 	for _, n := range places {
 		spoil(t, db, raw, page, n)
-		if err := os.WriteFile(copied, good[:len(good)/2], 0o600); err != nil {
+		if err := os.WriteFile(backup, good[:len(good)/2], 0o600); err != nil {
 			t.Fatal(err)
 		}
 		h, f := reopen(t, dir)
 		if f != nil || len(h.Ledgers) != 1 || must(h.Ledgers[0].Family()) != testCode {
-			t.Fatalf("page %d, no whole copy: failed %v, %d ledgers, want it open", n, f, len(h.Ledgers))
+			t.Fatalf("page %d, no whole backup: failed %v, %d ledgers, want it open", n, f, len(h.Ledgers))
 		}
 		if es, err := h.Ledgers[0].Entries(); err == nil && len(es) > 0 {
 			readable++
 		}
-		if err := errors.Join(h.Close(), os.WriteFile(copied, good, 0o600)); err != nil {
+		if err := errors.Join(h.Close(), os.WriteFile(backup, good, 0o600)); err != nil {
 			t.Fatal(err)
 		}
 
@@ -339,12 +339,12 @@ func TestDamagedInside(t *testing.T) {
 		}
 	}
 	if readable == 0 {
-		t.Error("no damage left entries to read, so opening without a copy proves nothing")
+		t.Error("no damage left entries to read, so opening without a backup proves nothing")
 	}
 }
 
-// TestDamagedInsideLeft: a family the device left is not offered back from a copy by itself: nobody misses it. It waits its
-// days as any, goes after them, and once the person comes back to it the next start offers its copy.
+// TestDamagedInsideLeft: a family the device left is not offered back from a backup by itself: nobody misses it. It waits its
+// days as any, goes after them, and once the person comes back to it the next start offers its backup.
 func TestDamagedInsideLeft(t *testing.T) {
 	for _, days := range []int{1, LeaveDays} {
 		dir, db, raw, page := inside(t, func(h *Home, s *Store) error {
@@ -376,7 +376,7 @@ func TestDamagedInsideLeft(t *testing.T) {
 }
 
 // TestHotJournalNotDamaged: an app killed in the middle of a write leaves pages of it in the database, and SQLite rolls
-// them back when it opens. Such a family is whole, with a copy beside it or not.
+// them back when it opens. Such a family is whole, with a backup beside it or not.
 func TestHotJournalNotDamaged(t *testing.T) {
 	dir, db, _, _ := inside(t, func(_ *Home, s *Store) error { return s.Backup() })
 	var torn []byte
@@ -384,7 +384,7 @@ func TestHotJournalNotDamaged(t *testing.T) {
 	if err := os.WriteFile(db, torn, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := openCopy(db); err == nil {
+	if d, err := openBackup(db); err == nil {
 		d.Close()
 		t.Fatal("the database is whole without its journal, so this proves nothing")
 	}
@@ -425,13 +425,13 @@ func hotJournal(t *testing.T, db string, torn *[]byte) []byte {
 }
 
 // TestBringBackHotJournal: the journal of a write cut short with the damage would undo it in whatever database lies
-// beside it, the copy too. It goes aside with its own.
+// beside it, the backup too. It goes aside with its own.
 func TestBringBackHotJournal(t *testing.T) {
 	dir, h, f := damaged(t)
 	db := filepath.Join(f.folder, dbName)
-	b, _, _ := f.LastCopy(t.Context())
+	b, _, _ := f.LastBackup(t.Context())
 
-	// Of the database as it was before the damage: with more in it than the copy.
+	// Of the database as it was before the damage: with more in it than the backup.
 	was := filepath.Join(t.TempDir(), "was.db")
 	if err := os.WriteFile(was, must(os.ReadFile(b.Path)), 0o600); err != nil {
 		t.Fatal(err)
@@ -443,16 +443,16 @@ func TestBringBackHotJournal(t *testing.T) {
 	s.Close()
 	journal := hotJournal(t, was, nil)
 
-	// What must not happen: that journal beside the copy changes it.
+	// What must not happen: that journal beside the backup changes it.
 	mixed := filepath.Join(t.TempDir(), "mixed.db")
 	if err := errors.Join(os.WriteFile(mixed, must(os.ReadFile(b.Path)), 0o600), os.WriteFile(mixed+"-journal", journal, 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := openCopy(mixed); err == nil {
+	if d, err := openBackup(mixed); err == nil {
 		n, err := countEntries(d)
 		d.Close()
 		if err == nil && n == 1 {
-			t.Fatal("the journal is not hot: the copy beside it opens as it was")
+			t.Fatal("the journal is not hot: the backup beside it opens as it was")
 		}
 	}
 
@@ -465,7 +465,7 @@ func TestBringBackHotJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := categories(t, s); !slices.Equal(got, []string{"Еда"}) {
-		t.Errorf("back with %d entries, want the copy's one", len(got))
+		t.Errorf("back with %d entries, want the backup's one", len(got))
 	}
 	set := must(filepath.Glob(filepath.Join(f.folder, "damaged-*.db")))
 	if len(set) != 1 || !bytes.Equal(must(os.ReadFile(set[0]+"-journal")), journal) {
@@ -514,10 +514,10 @@ func stopAfter(t *testing.T, n int) {
 	}
 }
 
-// TestBringBackCutShort: wherever the app ends, the next start has the family in its copy's state or offers it again. The
+// TestBringBackCutShort: wherever the app ends, the next start has the family in its backup's state or offers it again. The
 // damaged file is somewhere whole, and no blank family is in its place.
 func TestBringBackCutShort(t *testing.T) {
-	const steps = 1 + 3 + 1 // the database, SQLite's three files, the copy
+	const steps = 1 + 3 + 1 // the database, SQLite's three files, the backup
 	for n := range steps + 1 {
 		for _, again := range []bool{false, true} { // the starts after are cut short too, before their first rename or after it
 			t.Run(fmt.Sprintf("after %d renames, again %v", n, again), func(t *testing.T) {
@@ -552,7 +552,7 @@ func TestBringBackCutShort(t *testing.T) {
 					}
 					if n == 0 {
 						if _, err := os.Stat(filepath.Join(folder, readyName)); !errors.Is(err, os.ErrNotExist) {
-							t.Errorf("a copy never put in place still takes room: %v", err)
+							t.Errorf("a backup never put in place still takes room: %v", err)
 						}
 						for _, end := range dbEnds[1:] { // SQLite cleared what it could at the start
 							_ = os.WriteFile(db+end, []byte("old"+end), 0o600)
@@ -625,9 +625,9 @@ func TestBringBackFails(t *testing.T) {
 	}
 	rename = os.Rename
 
-	check("copy gone", f.Ready(filepath.Join(f.folder, "backups", "none.db")))
+	check("backup gone", f.Ready(filepath.Join(f.folder, "backups", "none.db")))
 	_, err := h.BringBack(f)
-	check("no copy ready", err)
+	check("no backup ready", err)
 
 	ready(t, f)
 	stamp := must(os.Stat(filepath.Join(f.folder, readyName))).ModTime().Format(damagedName)
@@ -642,7 +642,7 @@ func TestBringBackFails(t *testing.T) {
 	os.Remove(taken)
 	check("name taken", err)
 
-	// The copy went in but does not open as a ledger: out again.
+	// The backup went in but does not open as a ledger: out again.
 	ready(t, f)
 	bad := must(sql.Open("sqlite3", filepath.Join(f.folder, readyName)))
 	_, err = bad.Exec(`DROP TABLE meta; CREATE VIEW meta AS SELECT 1 AS key`)
@@ -659,7 +659,7 @@ func TestBringBackFails(t *testing.T) {
 }
 
 // TestBringBackUndoFails: a journal that cannot go back to its damaged database keeps that aside too: apart they would no
-// longer tell what was cut short. The next start has the family from its copy.
+// longer tell what was cut short. The next start has the family from its backup.
 func TestBringBackUndoFails(t *testing.T) {
 	dir, h, f := damaged(t)
 	db := filepath.Join(f.folder, dbName)
@@ -692,11 +692,11 @@ func TestBringBackUndoFails(t *testing.T) {
 func TestBringBackOpenFile(t *testing.T) {
 	_, h, f := damaged(t)
 	db := filepath.Join(f.folder, dbName)
-	b, _, _ := f.LastCopy(t.Context())
+	b, _, _ := f.LastBackup(t.Context())
 	if err := os.WriteFile(db, must(os.ReadFile(b.Path)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	reader := must(openCopy(db))
+	reader := must(openBackup(db))
 	defer reader.Close()
 	if err := os.WriteFile(db, []byte("garbage"), 0o600); err != nil {
 		t.Fatal(err)
@@ -717,7 +717,7 @@ func TestBringBackOpenFile(t *testing.T) {
 	}
 }
 
-// TestBringBackSyncs: a family back from its copy under its code gets from the other device what is newer than the copy,
+// TestBringBackSyncs: a family back from its backup under its code gets from the other device what is newer than the backup,
 // a delete made after it holds, and what either writes next reaches the other.
 func TestBringBackSyncs(t *testing.T) {
 	dir := t.TempDir()
@@ -757,7 +757,7 @@ func TestBringBackSyncs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := contents(t, s); slices.Equal(got, want) || len(got) != 3 {
-		t.Fatalf("back with %v, want the copy's three", got)
+		t.Fatalf("back with %v, want the backup's three", got)
 	}
 	again, key, err := h.Add(testCode)
 	if err != nil || again != s {
@@ -788,8 +788,8 @@ func TestBringBackSyncs(t *testing.T) {
 	}
 }
 
-// TestBringBackRescues: what the damaged database still lets read comes along, as it takes no more copies and the last may
-// be old. Only what lay on the damaged page is missing or as in the copy.
+// TestBringBackRescues: what the damaged database still lets read comes along, as it takes no more backups and the last may
+// be old. Only what lay on the damaged page is missing or as in the backup.
 func TestBringBackRescues(t *testing.T) {
 	const added, edited = 300, 300
 	id := func(n int) string { return "BANK" + idEncoding.EncodeToString(fmt.Appendf(nil, "%016d", n)) }

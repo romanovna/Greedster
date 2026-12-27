@@ -44,12 +44,12 @@ func TestPlain(t *testing.T) {
 	}
 	_, damaged := ledger.Open(garbage)
 	check(damaged, "файл повреждён", "the file is damaged")
-	check(errors.Join(ledger.ErrBadCopy, damaged), "копия пропала или повреждена, выберите другую", "the copy is gone or damaged, choose another one")
+	check(errors.Join(ledger.ErrBadBackup, damaged), "копия пропала или повреждена, выберите другую", "the backup is gone or damaged, choose another one")
 	check(errors.Join(storage.ErrNotExists), "файл не открывается. Если он в облаке, проверьте интернет", "the file does not open. If it is in a cloud, check the internet connection")
 	check(errors.New("boom"), "boom", "boom")
 	if runtime.GOOS != "windows" { // there these numbers are Go's own, which no system call answers with
-		check(errors.Join(ledger.ErrBadCopy, &fs.PathError{Op: "write", Err: syscall.ENOSPC}), "на диске нет места, освободите его", "the disk is full, free some space")
-		check(errors.Join(ledger.ErrBadCopy, &fs.PathError{Op: "open", Err: syscall.EACCES}),
+		check(errors.Join(ledger.ErrBadBackup, &fs.PathError{Op: "write", Err: syscall.ENOSPC}), "на диске нет места, освободите его", "the disk is full, free some space")
+		check(errors.Join(ledger.ErrBadBackup, &fs.PathError{Op: "open", Err: syscall.EACCES}),
 			"нет доступа к файлу или папке, проверьте права и место на диске", "no access to the file or folder, check its permissions and the free space")
 	}
 	if err := plain(nil); err != nil {

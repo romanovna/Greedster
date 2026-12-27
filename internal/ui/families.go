@@ -20,7 +20,7 @@ import (
 )
 
 // A runningLedger is a family's ledger at work on this device: a device may be in several (its own, grandma's), each synced
-// only with that family's devices. One is on screen; the others sync and keep their copies all the same.
+// only with that family's devices. One is on screen; the others sync and keep their backups all the same.
 type runningLedger struct {
 	node *ledger.Node
 	ctx  context.Context    // its background work runs until it is done
@@ -29,7 +29,7 @@ type runningLedger struct {
 	backupErr, monthlyErr error
 }
 
-// upkeep files what s has left in "Прочее", then takes its daily copy and its monthly entries until ctx is done, at once
+// upkeep files what s has left in "Прочее", then takes its daily backup and its monthly entries until ctx is done, at once
 // when nudged, and returns once both have stopped; it tells backup and monthly how each try at them went. Tests swap it
 // so neither runs behind their back.
 var upkeep = func(ctx context.Context, s *ledger.Store, now *ledger.Nudge, changed func(), backup, monthly func(error)) {
@@ -200,13 +200,13 @@ func (u *ui) leftRows(hide, refresh func()) []fyne.CanvasObject {
 	return rows
 }
 
-// A lastCopy is what a damaged family can come back from.
-type lastCopy struct {
+// A lastBackup is what a damaged family can come back from.
+type lastBackup struct {
 	ledger.Backup
 	title string // the family's name in it
 }
 
-// readLost finds the copy each damaged family can come back from, off the UI goroutine as it reads them through, and
+// readLost finds the backup each damaged family can come back from, off the UI goroutine as it reads them through, and
 // then offers it.
 func (u *ui) readLost() {
 	failed := slices.Clone(u.home.Failed)
@@ -215,10 +215,10 @@ func (u *ui) readLost() {
 	}
 	unnamed := tr("Без названия")
 	u.parsing.Go(func() {
-		lost := map[*ledger.FailedLedger]lastCopy{}
+		lost := map[*ledger.FailedLedger]lastBackup{}
 		for _, f := range failed {
-			if b, title, ok := f.LastCopy(u.ctx); ok {
-				lost[f] = lastCopy{b, cmp.Or(title, unnamed)}
+			if b, title, ok := f.LastBackup(u.ctx); ok {
+				lost[f] = lastBackup{b, cmp.Or(title, unnamed)}
 			}
 		}
 		fyne.Do(func() {
@@ -235,7 +235,7 @@ func (u *ui) readLost() {
 }
 
 // lostRows fills lostBox, on the page of all families or in the window with none to open, with the damaged families that
-// have a copy: a button brings one back.
+// have a backup: a button brings one back.
 func (u *ui) lostRows() {
 	u.lostBox.Objects = nil
 	for _, f := range u.home.Failed {
@@ -251,8 +251,8 @@ func (u *ui) lostRows() {
 	u.lostBox.Refresh()
 }
 
-// confirmBack asks before the damaged family f comes back from its copy c, and opens it then.
-func (u *ui) confirmBack(f *ledger.FailedLedger, c lastCopy) {
+// confirmBack asks before the damaged family f comes back from its backup c, and opens it then.
+func (u *ui) confirmBack(f *ledger.FailedLedger, c lastBackup) {
 	msg := widget.NewLabel(fmt.Sprintf(tr("Записи семьи «%s» вернутся из копии от %s вместе с теми, что ещё читаются в повреждённом файле. Остальные придут с других устройств семьи, когда вы введёте её код."), c.title, dayYear(c.Taken)))
 	msg.Wrapping = fyne.TextWrapWord
 	d := dialog.NewCustomConfirm(tr("Вернуть семью?"), tr("Вернуть"), tr("Отмена"), msg, func(ok bool) {
@@ -267,7 +267,7 @@ func (u *ui) confirmBack(f *ledger.FailedLedger, c lastCopy) {
 					s, err = u.home.BringBack(f)
 				}
 				if err != nil {
-					u.readLost() // the copy may be gone since: another takes its place
+					u.readLost() // the backup may be gone since: another takes its place
 					u.showError(err)
 					return
 				}
