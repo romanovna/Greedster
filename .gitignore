@@ -1,0 +1,19 @@
+# fyne-cross build output
+fyne-cross/
+# go build and `fyne package` output
+/greedster
+*.exe
+*.tar.xz
+*.apk
+*.aab
+# go test -c binaries
+*.test
+# Android signing keys are secrets: keep them out of git, back them up elsewhere
+*.keystore
+*.jks
+# task live screenshots: they show whatever was imported, real statements included
+live/out/
+# task samples output
+/samples/
+# task package output: the installers
+/dist/

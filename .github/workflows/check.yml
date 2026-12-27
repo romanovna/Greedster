@@ -1,0 +1,33 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch makes the run before it pointless.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30 # about 10 without a cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: | # a cache is never updated, only made anew under another key
+            go.mod
+            .github/workflows/check.yml
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0; go run would build it from 900 MB of sources
+        with:
+          version: 3.55.0
+          checksum: 82ed42072d958476ee5da1619366bcc6bff06cc567eb1403e83be3b03a21dd03
+      - run: go version
+      - run: task ci
+        env:
+          TMPDIR: /dev/shm # in memory: the tests' databases wait for the runner's slow disk at every write
+          GOTMPDIR: ${{ runner.temp }} # but not what go builds

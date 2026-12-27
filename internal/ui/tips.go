@@ -1,0 +1,136 @@
+package ui
+
+import (
+	"slices"
+	"strings"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+)
+
+// tip says what one part of the app does. All of them are listed in settings; those with a key also stand once on the
+// page they are about, until closed.
+type tip struct {
+	key         string              // names it among those closed, see showTips: a new key shows it to everyone again
+	hue         fyne.ThemeColorName // of icon, none for a picture
+	icon        fyne.Resource
+	title, text string
+	do          string // the button of its card on a page, empty for none
+	open        func() // goes to what it is about
+}
+
+// chip is t's icon as drawn.
+func (t tip) chip() fyne.CanvasObject {
+	if t.hue == "" {
+		return newPicture(t.icon, 32, 32)
+	}
+	return hued(t.hue, t.icon)
+}
+
+// guide is every tip there is: about the entries, about each section of Totals in their order, about the family.
+func (u *ui) guide() (entries, totals, family []tip) {
+	remove, load := tr("Чтобы удалить, нажмите и удерживайте."), tr("Можно и так: нажмите и удерживайте «+» внизу.")
+	if !fyne.CurrentDevice().IsMobile() {
+		remove, load = tr("Чтобы удалить, щёлкните правой кнопкой мыши."), tr("Можно и так: щёлкните правой кнопкой по «+» внизу.")
+	}
+	list := func() { u.showPage(0) }
+	section := func(i int) func() { return func() { u.showPage(1); u.showSection(i) } }
+	entries = []tip{
+		{"", categoryColors[1], theme.ContentAddIcon(), tr("Добавить запись"), tr("Нажмите «+» внизу, чтобы записать расход или доход. Валюта у каждой записи своя, а итоги считаются в ₽ и $ по курсу на дату записи."), "", u.addFromDock},
+		{"statement", categoryColors[0], drawing("bank"), tr("Загрузить выписку банка"), tr("Операции из PDF станут записями. Известным магазинам приложение само поставит категорию, остальное попадёт в «Прочее».") + " " + load, tr("Загрузить"), u.importFile},
+		{"edit", categoryColors[0], theme.DocumentCreateIcon(), tr("Изменить или удалить запись"), tr("Нажмите на запись, чтобы изменить её.") + " " + remove, "", list},
+		{"find", categoryColors[2], theme.SearchIcon(), tr("Найти запись"), tr("Нажмите на категорию над списком, чтобы видеть только её записи. Поиск понимает магазины, суммы и даты: «бензин», «больше 5000», «октябрь 2025»."), "", list},
+		{"", categoryColors[2], theme.CalendarIcon(), tr("Другой месяц"), tr("Стрелки вверху листают месяцы. Нажмите на название месяца, чтобы выбрать любой другой."), "", list},
+		{"", categoryColors[4], theme.HistoryIcon(), tr("Ежемесячные записи"), tr("Отметьте в записи «Повторять каждое…», и такая же будет появляться сама каждый месяц. Удобно для квартплаты, подписок и зарплаты."), "", u.addFromDock},
+		{"", "", hamsterIcon(moodPlus), tr("Хомяк"), tr("Показывает, чем закончится месяц: грустит, если расходы превысят доходы, и доволен, если останется хотя бы пятая часть дохода."), "", list},
+	}
+	totals = []tip{
+		{"overview", categoryColors[0], chartIcon, tr("Обзор"), tr("Доходы и расходы в сравнении с прошлым месяцем и с этим же месяцем год назад. Ниже видно, сколько осталось до обычных расходов."), "", section(sectionOverview)},
+		{"categories", categoryColors[4], drawing("basket"), tr("Категории"), tr("Нажмите на категорию, чтобы увидеть, в каких магазинах и сколько потрачено за месяц, за 12 месяцев или за всё время."), "", section(sectionCategories)},
+		{"", categoryColors[3], theme.CalendarIcon(), tr("По дням"), tr("Чем ярче цвет, тем больше потрачено за день. Нажмите на день, чтобы увидеть его записи."), "", section(sectionDays)}, // the calendar says so itself
+		{"trends", categoryColors[5], drawing("chart-line-up"), tr("Динамика"), tr("Что изменилось по сравнению с прошлым месяцем, кварталом или годом и в каких категориях. Ниже видно, сколько отложено и какие регулярные платежи подорожали."), "", section(sectionTrends)},
+	}
+	family = []tip{
+		{"devices", categoryColors[5], drawing("device-mobile"), tr("Подключить другое устройство"), tr("На другом телефоне выберите «Войти по коду», нажмите «QR» и наведите камеру на код. На компьютере вставьте или впишите код: он в настройках семьи."), tr("Показать QR-код"), func() {
+			code, err := u.store.Family()
+			if err != nil {
+				u.showError(err)
+				return
+			}
+			u.showQR(code)
+		}},
+		{"", categoryColors[2], theme.ViewRefreshIcon(), tr("Синхронизация"), tr("Устройства семьи сами обмениваются записями, когда Greedster открыт на них одновременно и они в одной сети Wi-Fi."), "", u.syncPage},
+		{"", categoryColors[4], theme.UploadIcon(), tr("Передать записи файлом"), tr("Если устройства не бывают в одной сети Wi-Fi, сохраните файл семьи, отправьте его и загрузите на другом устройстве."), "", u.settingsMenu},
+		{"", categoryColors[5], theme.HomeIcon(), tr("Несколько семей"), tr("Например, своя и бабушкина: их записи не смешиваются."), "", u.familyList},
+		{"", categoryColors[3], theme.DeleteIcon(), tr("Если запись пропала"), tr("Удалённую запись можно вернуть, если она успела попасть в копию: Greedster сохраняет копию всех записей раз в день."), "", u.deletedEntries},
+	}
+	return entries, totals, family
+}
+
+// guidePage lists every tip on the settings page; a tap goes to what it is about.
+func (u *ui) guidePage() {
+	card := func(tips []tip) fyne.CanvasObject {
+		var rows []*menuRow
+		for _, t := range tips {
+			rows = append(rows, newMenuRow(t.chip(), t.title, t.open, t.text))
+		}
+		return menu(rows...)
+	}
+	entries, totals, family := u.guide()
+	u.subPage(tr("Как пользоваться"), container.NewVBox(
+		groupTitle(tr("Записи")), card(entries),
+		groupTitle(tr("Итоги")), card(totals),
+		groupTitle(tr("Семья и устройства")), card(family),
+	))
+}
+
+// showTips puts on Entries and on the section of Totals on screen the first tip about it not closed yet, once the month
+// has entries to try it on. Entries have several: after one is closed the next waits for another day or start.
+func (u *ui) showTips() {
+	seen, _ := u.home.Get("tips") // on error they show once more
+	closed := strings.Fields(seen)
+	entries, totals, family := u.guide()
+	if joined, _ := u.store.Get("joined"); joined == "" && !othersSeen(u.store) { // the first thing a new family needs
+		entries = append(family[:1:1], entries...)
+	}
+	section := totals[u.section : u.section+1]
+	if u.section != sectionCategories && u.bases[u.month.AddDate(0, -1, 0).Format("2006-01")].Expense.RUB == 0 {
+		section = nil // they tell of a comparison, and there is nothing to compare with yet
+	}
+	for i, tips := range [][]tip{entries, section} {
+		u.tips[i].RemoveAll()
+		at := slices.IndexFunc(tips, func(t tip) bool { return t.key != "" && !slices.Contains(closed, t.key) })
+		if at < 0 || len(u.entries) == 0 || i == 0 && u.tipped {
+			continue
+		}
+		card := u.tipCard(tips[at], func() error { return u.home.Set("tips", strings.Join(append(closed, tips[at].key), " ")) })
+		if i == 0 { // the totals keep off the edges themselves
+			card = offEdges(card)
+		}
+		u.tips[i].Add(card)
+	}
+	setVisible(u.tips[1], len(u.tips[1].Objects) > 0) // empty it still takes a gap; filter shows and hides the entries' one
+}
+
+// tipCard is t on the page it is about, with a cross. Closing it, or its button, runs shut to keep it closed.
+func (u *ui) tipCard(t tip, shut func() error) fyne.CanvasObject {
+	done := func() {
+		if err := shut(); err != nil {
+			u.showError(err)
+		}
+		u.tipped = u.tipped || u.page == 0
+		u.reload()
+	}
+	text := widget.NewRichText(line(t.title, "", "", true), caption(t.text))
+	text.Wrapping = fyne.TextWrapWord
+	cross := widget.NewButtonWithIcon("", theme.CancelIcon(), done)
+	cross.Importance = widget.LowImportance
+	card := container.NewVBox(container.NewBorder(nil, nil, t.chip(), container.NewVBox(cross), text))
+	if t.do != "" {
+		card.Add(container.NewHBox(layout.NewSpacer(), widget.NewButton(t.do, func() { done(); t.open() })))
+	}
+	return panel(card)
+}

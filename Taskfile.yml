@@ -1,0 +1,136 @@
+version: '3'
+
+# Package tasks from packaging/Taskfile.yml: task package, task package:windows, task package:linux, task package:android. Output goes to dist/.
+includes:
+  package: ./packaging/Taskfile.yml
+
+# Tools run pinned via `go run`, so nothing to install and go.mod stays Fyne + go-sqlite3 + gopdf.
+vars:
+  GOLANGCI_LINT: github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+  GO_ARCH_LINT: github.com/fe3dback/go-arch-lint@v1.19.3
+  GOVULNCHECK: golang.org/x/vuln/cmd/govulncheck@v1.11.0
+  UI_RACE: ^TestE2E.*(Back|Close|Device|File|Import|Match|Quits|Restore|Statement|Sync|Transfers|Upkeep) # words in the names of tests with background work
+
+# internal/ builds headless; cmd/greedster needs CGO + OpenGL headers (or fyne-cross).
+tasks:
+  check:
+    desc: Lint, arch and test, the storage tests on Windows too when this is WSL; a change is done when this passes
+    cmds:
+      - task: lint
+      - task: arch
+      - task: test
+      - task: package:windows:test
+
+  build:
+    desc: Build ./greedster for this machine; needs CGO plus OpenGL/X11 headers (Debian - gcc pkg-config libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev)
+    cmds:
+      - go build ./cmd/greedster
+
+  # The race detector makes the tests several times slower, so only CI uses it, and in internal/ui only for the tests with
+  # work off the UI goroutine: the others have nothing to race. Each test runs once, with the detector or without.
+  ci:
+    desc: Lint, arch and all tests, those with goroutines under the race detector, as GitHub Actions runs it (.github/workflows/check.yml)
+    deps: [lint, arch, ci:race, ci:race-ui, ci:ui]
+
+  ci:race:
+    internal: true
+    cmds:
+      - go test -race $(go list ./internal/... | grep -v '/ui$')
+
+  ci:race-ui:
+    internal: true
+    cmds:
+      - go test -race -run '{{.UI_RACE}}' ./internal/ui
+
+  ci:ui:
+    internal: true
+    cmds:
+      - go test -skip '{{.UI_RACE}}' ./internal/ui
+
+  test:
+    desc: Run internal/ tests (ledger, importer and ui)
+    cmds:
+      - go test ./internal/...
+
+  lint:
+    desc: golangci-lint over internal/ (.golangci.yml), and whether the Android build's patches still fit the Fyne of go.mod
+    cmds:
+      - go run {{.GOLANGCI_LINT}} run ./internal/...
+      - patches=$PWD/packaging/android && cd "$(go list -m -f '{{`{{.Dir}}`}}' fyne.io/fyne/v2)" && git apply --check "$patches/fyne.patch" && cd internal/driver/mobile/app && git apply --check "$patches/back.patch"
+
+  arch:
+    desc: Check layer imports - ledger and importer without Fyne, ui without the app driver (.go-arch-lint.yml)
+    cmds:
+      - go run {{.GO_ARCH_LINT}} check
+      - "deps=$(go list -deps ./cmd/greedster) && ! printf '%s\\n' \"$deps\" | grep -qx greedster/internal/samples" # made-up statements stay out of the app
+
+  samples:
+    desc: Write the made-up bank statements and CSV files of internal/samples into samples/ for trying imports by hand; git ignores samples/ and each run rewrites it
+    cmds:
+      - rm -rf samples
+      - go run ./cmd/samples -out samples
+
+  vuln:
+    desc: Known vulnerabilities reachable from internal/ (govulncheck; needs network)
+    cmds:
+      - go run {{.GOVULNCHECK}} -tags lan ./internal/...
+
+  e2e-lan:
+    desc: Sync one device per Docker container over a private network (lan/); needs Docker
+    cmds:
+      - docker compose -f lan/compose.yaml down -v
+      - defer: docker compose -f lan/compose.yaml down -v
+      - docker compose -f lan/compose.yaml up --build --abort-on-container-failure
+
+  e2e-live:
+    desc: Sync the real app between Docker containers on a private network (live/); screenshots and app logs in live/out/e2e
+    env:
+      LIVE_USER: {sh: echo "$(id -u):$(id -g)"}
+    cmds:
+      - docker compose -f live/compose.yaml down
+      - rm -rf live/out/e2e && mkdir -p live/out/e2e/done
+      - defer: docker compose -f live/compose.yaml down
+      - docker compose -f live/compose.yaml up --build --abort-on-container-failure
+
+  # A fresh device with no network: it never meets the family's devices, and nothing it stores leaves the container.
+  # NET=bridge lets it fetch rates; its broadcasts stay on Docker's bridge, and its own family code syncs with nobody.
+  live:
+    desc: Run the real app on a virtual screen in Docker (live/); FILES=<dir> copies files into its home for the file picker; NET=bridge gives it internet for rates; screenshot in live/out/last.png
+    cmds:
+      - docker rm -f greedster-live >/dev/null 2>&1 || true
+      - docker build -q -t greedster-live -f live/Dockerfile . >/dev/null
+      - mkdir -p live/out
+      - >-
+        docker run -d --name greedster-live --network {{.NET | default "none"}} --user "$(id -u):$(id -g)" -e HOME=/tmp/home
+        -v "$PWD/live/out:/out" {{if .FILES}}-v "{{.FILES}}:/files:ro"{{end}} greedster-live >/dev/null
+      - |
+        for i in $(seq 60); do
+          docker exec greedster-live xdotool search --name Greedster >/dev/null 2>&1 && exit 0
+          sleep 0.5
+        done
+        docker logs greedster-live; exit 1
+      - task: live:shot
+
+  live:samples:
+    desc: task live with the files of task samples in its file picker
+    cmds:
+      - task: samples
+      - task: live
+        vars: {FILES: '{{.ROOT_DIR}}/samples'}
+
+  live:do:
+    desc: 'Act on the running app with xdotool, then screenshot it to live/out/last.png, e.g. task live:do -- mousemove 260 263 click 1; type Cyrillic with --delay 150'
+    cmds:
+      - docker exec greedster-live xdotool {{.CLI_ARGS}}
+      - sleep 1
+      - task: live:shot
+
+  live:shot:
+    desc: Screenshot the running app to live/out/last.png
+    cmds:
+      - docker exec greedster-live import -window root /out/last.png
+
+  live:stop:
+    desc: Stop the app started by task live; what it stored goes with the container
+    cmds:
+      - docker rm -f greedster-live

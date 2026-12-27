@@ -1,0 +1,114 @@
+version: '3'
+
+# Included by the root Taskfile.yml as `package`: task package, task package:windows, task package:linux, task package:android. Tasks run from the repository root.
+# fyne-cross builds each desktop binary in Docker inside fyne-cross/, its own work folder; task windows wraps it in an MSI and task linux copies it, both into dist/.
+# fyne-cross reads FyneApp.toml and Icon.png from the root and passes them to `fyne package -src ./cmd/greedster` as flags,
+# so Build no longer auto-increments. Bump it and Version in FyneApp.toml by hand before a release.
+vars:
+  FYNE_CROSS: github.com/fyne-io/fyne-cross@v1.6.3
+  # fyne-cross images ship an older Go with GOTOOLCHAIN=local; auto makes releases use go.mod's toolchain.
+  FYNE_ENV: -env GOTOOLCHAIN=auto
+  # Images by digest, not by tag, because a replaced tag would ship whatever it holds in every release.
+  # Bump on purpose: docker pull fyneio/fyne-cross-images:windows (or :linux), then docker images --digests.
+  WINDOWS_IMAGE: fyneio/fyne-cross-images@sha256:48b2b5633ad4288bb832519ba64ddbd3b6a4012c15ecbb185dba08d49626fa32
+  LINUX_IMAGE: fyneio/fyne-cross-images@sha256:1c433b39f29fa8aacd800c2e28ba250a2fe15de537f570acc27cdb8fb71187db
+  VERSION:
+    sh: grep '^Version =' FyneApp.toml | cut -d '"' -f 2
+  BUILD:
+    sh: grep '^Build =' FyneApp.toml | tr -dc 0-9
+  APP_ID:
+    sh: grep '^ID =' FyneApp.toml | cut -d '"' -f 2
+
+tasks:
+  default:
+    desc: Windows installer and Linux bundle in Docker; output in dist/
+    cmds:
+      - task: windows
+      - task: linux
+
+  # WiX runs only on Windows; wixl (msitools) reads the same greedster.wxs on Linux.
+  windows:
+    desc: Windows installer (packaging/windows/) in Docker; output in dist/Greedster-<version>-windows-amd64.msi
+    cmds:
+      - go run {{.FYNE_CROSS}} windows -arch=amd64 -image={{.WINDOWS_IMAGE}} {{.FYNE_ENV}} ./cmd/greedster
+      - docker build -q -t greedster-msi packaging/windows >/dev/null
+      - mkdir -p dist
+      - >-
+        docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/src:ro" -v "$PWD/dist:/out"
+        greedster-msi sh /src/packaging/windows/build.sh {{.VERSION}} {{.BUILD}} {{.APP_ID}}
+
+  # Files behave unlike Linux ones there: for a week no backup was saved on Windows, and every test on Linux passed.
+  windows:test:
+    desc: Run the internal/ledger tests on Windows, built in Docker, when this is WSL; elsewhere it says so and passes
+    silent: true
+    cmds:
+      - |
+        command -v cmd.exe >/dev/null || { echo "Not WSL: internal/ledger is not tested on Windows"; exit 0; }
+        cache="${XDG_CACHE_HOME:-$HOME/.cache}/fyne-cross"; mkdir -p "$cache"
+        out=$(mktemp -d "$(wslpath "$(cd /mnt/c && cmd.exe /c 'echo %TEMP%' | tr -d '\r')")/greedster-test.XXXXXX"); trap 'rm -rf "$out"' EXIT
+        docker run --rm --init --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOTOOLCHAIN=auto -e GOCACHE=/go/go-build -e ZIG_GLOBAL_CACHE_DIR=/go/zig \
+          -e CGO_ENABLED=1 -e GOOS=windows -e GOARCH=amd64 -e CC="zig cc -target x86_64-windows-gnu -Wdeprecated-non-prototype" \
+          -v "$cache:/go" -v "$PWD:/src:ro" -v "$out:/out" -w /src {{.WINDOWS_IMAGE}} go test -c -o /out/ledger.exe ./internal/ledger
+        cp -r internal/ledger/testdata "$out"
+        cd "$out" && ./ledger.exe
+
+  linux:
+    desc: Linux bundle in Docker; output in dist/Greedster-<version>-linux-amd64.tar.xz
+    cmds:
+      - go run {{.FYNE_CROSS}} linux -arch=amd64 -image={{.LINUX_IMAGE}} {{.FYNE_ENV}} ./cmd/greedster
+      - mkdir -p dist
+      - cp fyne-cross/dist/linux-amd64/Greedster.tar.xz dist/Greedster-{{.VERSION}}-linux-amd64.tar.xz
+
+  # Not through fyne-cross: it has no room for our manifest, icon layers and Java code. Its image does the work, with its cache of Go modules and builds.
+  # The build and the signing are two containers, so only the second, without network, sees the key.
+  android:
+    desc: Android APK (packaging/android/) in Docker, signed with the family's key; it asks for the key's password; output in dist/Greedster-<version>-android-arm64.apk. OWN=<folder> signs with the key of task package:android:key OWN=<folder> instead
+    silent: true
+    vars: &android
+      KEYS: '{{.OWN | default (print .HOME "/greedster-key")}}'
+      PRINT: '{{.OWN | default "packaging/android"}}'
+    preconditions:
+      - sh: test -s "{{.KEYS}}/android.keystore"
+        msg: 'No signing key in {{.KEYS}}. A family that has the app needs the key it was signed with: put its backup there. A first key comes from task package:android:key'
+      - sh: test -s "{{.PRINT}}/key.sha256"
+        msg: 'No fingerprint in {{.PRINT}}/key.sha256. task package:android:key writes it from the key in {{.KEYS}}'
+    cmds:
+      - docker build -q -t greedster-android packaging/android >/dev/null
+      - mkdir -p dist "${XDG_CACHE_HOME:-$HOME/.cache}/fyne-cross"
+      - rm -f dist/Greedster-{{.VERSION}}-android-arm64.apk # a failure below must not leave an older build there
+      - |
+        work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+        docker run --rm --init --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOTOOLCHAIN=auto -e GOCACHE=/go/go-build -e 'CGO_LDFLAGS_ALLOW=-Wl,-z,common-page-size=.*' \
+          -v "${XDG_CACHE_HOME:-$HOME/.cache}/fyne-cross:/go" -v "$PWD:/src:ro" -v "$work:/work" \
+          greedster-android sh /src/packaging/android/build.sh {{.VERSION}} {{.BUILD}} {{.APP_ID}}
+        docker run --rm --init -i $(test ! -t 0 || echo -t) --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
+          -v "$(realpath "{{.KEYS}}/android.keystore"):/key:ro" -v "$(realpath "{{.PRINT}}/key.sha256"):/key.sha256:ro" \
+          -v "$PWD/packaging/android/sign.sh:/sign.sh:ro" -v "$work:/work" -v "$PWD/dist:/out" \
+          greedster-android sh /sign.sh {{.VERSION}} {{.BUILD}} {{.APP_ID}}
+
+  android:test:
+    desc: Run Fyne's own touch tests, and ours, on Fyne with packaging/android/fyne.patch, in Docker
+    silent: true
+    cmds:
+      - mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/fyne-cross"
+      - >-
+        docker run --rm --init --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOTOOLCHAIN=auto -e GOCACHE=/go/go-build -e CGO_ENABLED=1 -e CC="zig cc"
+        -v "${XDG_CACHE_HOME:-$HOME/.cache}/fyne-cross:/go" -v "$PWD:/src:ro" -w /src {{.LINUX_IMAGE}} sh -euc
+        'go mod download fyne.io/fyne/v2; cp -r "$(go list -m -f "{{`{{.Dir}}`}}" fyne.io/fyne/v2)" /tmp/fyne; chmod -R u+w /tmp/fyne; cd /tmp/fyne;
+        git apply /src/packaging/android/fyne.patch; go test -tags mobile ./internal/driver ./internal/driver/mobile'
+
+  android:key:
+    desc: Make the family's Android signing key in ~/greedster-key, once and for good, and write its fingerprint to packaging/android/key.sha256; a person runs it, since only they may know the password
+    silent: true
+    vars: *android
+    preconditions:
+      - sh: test ! -s "{{.PRINT}}/key.sha256"
+        msg: 'The family has a key already, its fingerprint is in {{.PRINT}}/key.sha256. Phones take updates only under that key; if it is not in {{.KEYS}}, put its backup there'
+    cmds:
+      - docker build -q -t greedster-android packaging/android >/dev/null
+      - mkdir -p -m 700 "{{.KEYS}}"
+      - >-
+        docker run --rm --init -i $(test ! -t 0 || echo -t) --network none --user "$(id -u):$(id -g)" -e HOME=/tmp
+        -v "$(realpath "{{.KEYS}}"):/keys" -v "$(realpath "{{.PRINT}}"):/print" -v "$PWD/packaging/android/key.sh:/key.sh:ro"
+        greedster-android sh /key.sh
+      - echo "The key is {{.KEYS}}/android.keystore. Copy it to a second place outside this computer, keep the password in two places away from it, and commit {{.PRINT}}/key.sha256."

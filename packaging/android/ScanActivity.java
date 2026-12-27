@@ -1,0 +1,246 @@
+package org.golang.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.ImageFormat;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.params.OutputConfiguration;
+import android.hardware.camera2.params.SessionConfiguration;
+import android.media.Image;
+import android.media.ImageReader;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.view.Gravity;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
+import com.google.zxing.PlanarYUVLuminanceSource;
+import com.google.zxing.ReaderException;
+import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.qrcode.QRCodeReader;
+import java.util.Arrays;
+import java.util.Collections;
+
+// Shows what the back camera sees until the app takes the text of a QR code in it. No frame leaves the phone's memory.
+// It closes as soon as it is off the screen, so Android never brings it back without the app under it.
+public class ScanActivity extends Activity implements SurfaceHolder.Callback {
+    // The camera's frame, along the phone's long side. Android has every camera offer this size.
+    private static final int LONG = 1280, SHORT = 720;
+
+    // Both are in cmd/greedster/scan_android.go.
+    private static native boolean scanned(String text); // whether the app takes it
+    private static native void failed(); // the camera cannot be used
+
+    private SurfaceHolder screen; // null while there is nothing to show the picture on
+    private CameraDevice camera;
+    private ImageReader frames;
+    private Handler reading; // off the main thread: a frame takes tens of milliseconds
+    private boolean taken; // only for the reading thread
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        HandlerThread thread = new HandlerThread("scan");
+        thread.start();
+        reading = new Handler(thread.getLooper());
+
+        SurfaceView picture = new SurfaceView(this) {
+            // Covers the screen and keeps the picture's shape, so one way it goes past the edges.
+            @Override
+            protected void onMeasure(int width, int height) {
+                int w = MeasureSpec.getSize(width), h = MeasureSpec.getSize(height);
+                int across = Math.max(Math.min(w, h), Math.max(w, h) * SHORT / LONG), along = across * LONG / SHORT;
+                setMeasuredDimension(w < h ? across : along, w < h ? along : across);
+            }
+        };
+        picture.getHolder().setFixedSize(LONG, SHORT);
+        picture.getHolder().addCallback(this);
+
+        float dp = getResources().getDisplayMetrics().density;
+        TextView hint = new TextView(this);
+        hint.setText(getIntent().getStringExtra("hint"));
+        hint.setTextColor(Color.WHITE);
+        hint.setTextSize(18);
+        hint.setGravity(Gravity.CENTER);
+        hint.setBackgroundColor(0xB0000000);
+        int pad = (int) (16 * dp);
+        hint.setPadding(pad, pad, pad, pad);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        root.addView(picture, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        FrameLayout.LayoutParams low = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        low.bottomMargin = (int) (72 * dp); // above the system's buttons
+        root.addView(hint, low);
+        setContentView(root);
+
+        if (state == null && !allowed()) { // turned while Android asks, it gets the first answer; a second question is refused at once
+            requestPermissions(new String[] {Manifest.permission.CAMERA}, 0);
+        }
+    }
+
+    private boolean allowed() {
+        return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (allowed()) {
+            open();
+        } else {
+            fail();
+        }
+    }
+
+    @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        screen = holder;
+        open();
+    }
+
+    @Override
+    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
+
+    @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        screen = null;
+        if (camera != null) {
+            camera.close();
+            camera = null;
+        }
+        if (frames != null) {
+            reading.post(frames::close); // after the frame being read
+            frames = null;
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!isChangingConfigurations()) {
+            finish();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        reading.getLooper().quitSafely();
+    }
+
+    private void fail() {
+        if (!isFinishing()) {
+            failed();
+            finish();
+        }
+    }
+
+    // Needs both the permission and the surface, and runs once the later of them is there.
+    private void open() {
+        if (screen == null || !allowed()) {
+            return;
+        }
+        try {
+            CameraManager cameras = getSystemService(CameraManager.class);
+            String back = null;
+            for (String id : cameras.getCameraIdList()) {
+                Integer facing = cameras.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING);
+                if (back == null && facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
+                    back = id; // the first is the main one
+                }
+            }
+            if (back == null) {
+                fail();
+                return;
+            }
+            frames = ImageReader.newInstance(LONG, SHORT, ImageFormat.YUV_420_888, 2);
+            frames.setOnImageAvailableListener(this::read, reading);
+            cameras.openCamera(back, new CameraDevice.StateCallback() {
+                @Override
+                public void onOpened(CameraDevice opened) {
+                    if (screen == null) { // left while it was opening
+                        opened.close();
+                        return;
+                    }
+                    camera = opened;
+                    show();
+                }
+
+                @Override
+                public void onDisconnected(CameraDevice lost) { // another app took it
+                    lost.close();
+                    fail();
+                }
+
+                @Override
+                public void onError(CameraDevice broken, int error) {
+                    broken.close();
+                    fail();
+                }
+            }, null);
+        } catch (CameraAccessException | RuntimeException e) {
+            fail();
+        }
+    }
+
+    private void show() {
+        try {
+            camera.createCaptureSession(new SessionConfiguration(SessionConfiguration.SESSION_REGULAR,
+                    Arrays.asList(new OutputConfiguration(screen.getSurface()), new OutputConfiguration(frames.getSurface())),
+                    getMainExecutor(), new CameraCaptureSession.StateCallback() {
+                @Override
+                public void onConfigured(CameraCaptureSession session) {
+                    if (screen == null) {
+                        return;
+                    }
+                    try {
+                        CaptureRequest.Builder request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+                        request.addTarget(screen.getSurface());
+                        request.addTarget(frames.getSurface());
+                        request.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+                        session.setRepeatingRequest(request.build(), null, null);
+                    } catch (CameraAccessException | RuntimeException e) {
+                        fail();
+                    }
+                }
+
+                @Override
+                public void onConfigureFailed(CameraCaptureSession session) {
+                    fail();
+                }
+            }));
+        } catch (CameraAccessException | RuntimeException e) {
+            fail();
+        }
+    }
+
+    private void read(ImageReader from) {
+        try (Image image = from.acquireLatestImage()) {
+            if (image == null || taken) {
+                return;
+            }
+            Image.Plane grey = image.getPlanes()[0]; // its lines may be stored longer than they are
+            byte[] lines = new byte[grey.getBuffer().remaining()];
+            grey.getBuffer().get(lines);
+            BinaryBitmap frame = new BinaryBitmap(new HybridBinarizer(
+                    new PlanarYUVLuminanceSource(lines, grey.getRowStride(), SHORT, 0, 0, LONG, SHORT, false)));
+            taken = scanned(new QRCodeReader().decode(frame, Collections.singletonMap(DecodeHintType.TRY_HARDER, true)).getText());
+            if (taken) {
+                runOnUiThread(this::finish);
+            }
+        } catch (ReaderException e) {
+            // no code in this frame
+        }
+    }
+}

@@ -1,0 +1,167 @@
+--- a/GoNativeActivity.java
++++ b/GoNativeActivity.java
+@@ -11,6 +11,7 @@
+ import android.content.pm.ActivityInfo;
+ import android.content.pm.PackageManager;
+ import android.content.res.Configuration;
++import android.graphics.Insets;
+ import android.graphics.Rect;
+ import android.net.Uri;
+ import android.os.Build;
+@@ -61,6 +62,7 @@
+ 	private EditText mTextEdit;
+ 	private boolean ignoreKey = false;
+ 	private boolean keyboardUp = false;
++	private Insets reported; // what Go was last told, see updateLayout
+ 	private int configuredKeyboardType = UNCONFIGURED_KEYBOARD_CODE;
+ 
+ 	// Hoisted out of doShowKeyboard / setupEntry to avoid nested anonymous
+@@ -106,8 +108,7 @@
+ 			// always place one character so all keyboards can send backspace
+ 			if (s.length() < 1) {
+ 				ignoreKey = true;
+-				mTextEdit.setText(" ");
+-				mTextEdit.setSelection(mTextEdit.getText().length());
++				s.append(" ");
+ 				ignoreKey = false;
+ 			}
+ 		}
+@@ -138,8 +139,14 @@
+                 return;
+             }
+ 
+-            insetsChanged(insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetBottom(),
+-                insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetRight());
++            // Typing lays out the hidden field again, with the same insets,
++            // and each report redraws the whole app.
++            Insets now = insets.getSystemWindowInsets();
++            if (now.equals(reported)) {
++                return;
++            }
++            reported = now;
++            insetsChanged(now.top, now.bottom, now.left, now.right);
+         } catch (java.lang.NoSuchMethodError e) {
+     	    Rect insets = new Rect();
+             getWindow().getDecorView().getWindowVisibleDisplayFrame(insets);
+@@ -156,10 +163,12 @@
+     }
+ 
+     void doShowKeyboard(final int keyboardType) {
++        final boolean opening = !keyboardUp; // so start empty, or the field gets what was typed in the last one
+         runOnUiThread(new Runnable() {
+             @Override
+             public void run() {
+-                if (keyboardType != configuredKeyboardType) {
++                boolean configure = keyboardType != configuredKeyboardType || opening;
++                if (configure) {
+                     configureKeyboard(keyboardType);
+                     configuredKeyboardType = keyboardType;
+                 }
+@@ -169,6 +178,11 @@
+                 mTextEdit.requestFocus();
+ 
+                 InputMethodManager m = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
++                if (configure) {
++                    // Changing the field restarted the input several times over, each time with messages to the keyboard.
++                    // It could stay on an input already over, and Android dropped every key of it: start once more.
++                    m.restartInput(mTextEdit);
++                }
+                 m.showSoftInput(mTextEdit, 0);
+             }
+         });
+@@ -204,14 +218,16 @@
+         mTextEdit.setInputType(inputType);
+         if (!keys.isEmpty()) {
+             mTextEdit.setKeyListener(DigitsKeyListener.getInstance(keys));
++            // The listener asks for whole numbers, and not every keyboard shows a separator for those.
++            mTextEdit.setRawInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+         }
+ 
+         mTextEdit.setOnEditorActionListener(mEditorActionListener);
+ 
+         // always place one character so all keyboards can send backspace
+         ignoreKey = true;
+-        mTextEdit.setText(" ");
+-        mTextEdit.setSelection(mTextEdit.getText().length());
++        mTextEdit.getText().replace(0, mTextEdit.length(), " ");
++        mTextEdit.setSelection(mTextEdit.length());
+         ignoreKey = false;
+     }
+ 
+@@ -418,6 +434,17 @@
+ 				GoNativeActivity.this.updateLayout();
+ 			}
+ 		});
++		// The keyboard closes itself on Back and by its own button, without a new layout. Unless told, the app kept
++		// room for it until a touch, and the next Back closed a keyboard no longer there.
++		view.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
++			public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
++				if (insets.getSystemWindowInsetBottom() <= insets.getStableInsetBottom()) {
++					keyboardUp = false;
++				}
++				GoNativeActivity.this.updateLayout();
++				return v.onApplyWindowInsets(insets);
++			}
++		});
+     }
+ 
+     private void setupEntry() {
+@@ -493,25 +520,50 @@
+         updateSystemBarsAppearance(dark);
+     }
+ 
++    // The theme the app asks for each bar: 0 the system's, 1 light, 2 dark. The bars lie on what the app paints, so by
++    // the system's theme alone their dark clock would be lost on a dark app, or on its blue header.
++    private static int clockTheme, buttonsTheme;
++
++    static void chooseTheme(final int clock, final int buttons) {
++        final GoNativeActivity activity = goNativeActivity;
++        activity.runOnUiThread(new Runnable() {
++            @Override
++            public void run() {
++                clockTheme = clock;
++                buttonsTheme = buttons;
++                // Not by updateTheme: that has the whole app take its theme and paint itself anew.
++                int night = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
++                activity.updateSystemBarsAppearance(night == Configuration.UI_MODE_NIGHT_YES);
++            }
++        });
++    }
++
++    // Opens ScanActivity; Go cannot, as on its thread the VM finds only the system's classes.
++    static void scan(String hint) {
++        goNativeActivity.startActivity(new Intent(goNativeActivity, ScanActivity.class).putExtra("hint", hint));
++    }
++
+     private void updateSystemBarsAppearance(boolean dark) {
++        boolean darkClock = clockTheme == 0 ? dark : clockTheme == 2;
++        boolean darkButtons = buttonsTheme == 0 ? dark : buttonsTheme == 2;
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+             WindowInsetsController controller = getWindow().getInsetsController();
+             if (controller != null) {
+                 int lightFlags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                         WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+-                controller.setSystemBarsAppearance(dark ? 0 : lightFlags, lightFlags);
++                controller.setSystemBarsAppearance((darkClock ? 0 : WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS) |
++                        (darkButtons ? 0 : WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS), lightFlags);
+             }
+         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+             View decorView = getWindow().getDecorView();
+             int flags = decorView.getSystemUiVisibility();
+-            if (dark) {
+-                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+-                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+-                }
+-            } else {
++            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
++            if (!darkClock) {
+                 flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++            }
++            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
++                if (!darkButtons) {
+                     flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                 }
+             }

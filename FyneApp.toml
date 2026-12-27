@@ -1,0 +1,6 @@
+[Details]
+Icon = "Icon.png"
+Name = "Greedster"
+ID = "io.greedster.app"
+Version = "0.3.0"
+Build = 15

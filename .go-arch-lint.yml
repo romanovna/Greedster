@@ -1,0 +1,49 @@
+# Layers from AGENTS.md: ledger is pure Go + SQLite, importer is pure Go, ui renders headless (no fyne app driver), main only wires, its platform included.
+version: 3
+allow:
+  depOnAnyVendor: false
+
+vendors:
+  sqlite: { in: github.com/mattn/go-sqlite3 }
+  fyne-app: { in: fyne.io/fyne/v2/app }
+  fyne-driver: { in: fyne.io/fyne/v2/driver } # the way to the platform's own calls
+  cgo: { in: C } # what only the platform's libc knows
+  pdf: { in: github.com/Detective-XH/gopdf } # bank statements in PDF
+  fyne: # what ui may import; add a package here when ui needs it
+    in:
+      - fyne.io/fyne/v2
+      - fyne.io/fyne/v2/canvas
+      - fyne.io/fyne/v2/container
+      - fyne.io/fyne/v2/dialog
+      - fyne.io/fyne/v2/driver/desktop
+      - fyne.io/fyne/v2/driver/mobile
+      - fyne.io/fyne/v2/lang
+      - fyne.io/fyne/v2/layout
+      - fyne.io/fyne/v2/storage
+      - fyne.io/fyne/v2/storage/repository # tests only: a folder that loses files
+      - fyne.io/fyne/v2/test
+      - fyne.io/fyne/v2/theme
+      - fyne.io/fyne/v2/widget
+
+components:
+  main: { in: cmd/greedster }
+  ledger: { in: internal/ledger }
+  importer: { in: internal/importer }
+  ui: { in: internal/ui }
+  samples: { in: internal/samples } # made-up statements for tests and task samples; the app never imports it
+  samples-cmd: { in: cmd/samples }
+
+deps:
+  main:
+    mayDependOn: [ledger, ui]
+    canUse: [fyne, fyne-app, fyne-driver, cgo]
+  ledger:
+    canUse: [sqlite]
+  importer:
+    mayDependOn: [ledger, samples] # samples from tests only
+    canUse: [pdf]
+  ui:
+    mayDependOn: [ledger, importer, samples] # samples from tests only: task arch checks cmd/greedster never links it
+    canUse: [fyne]
+  samples-cmd:
+    mayDependOn: [samples]

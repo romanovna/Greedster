@@ -1,0 +1,27 @@
+# A LAN for `task e2e-live`: each service is one device running the real app under TestLive (internal/ledger/live_test.go).
+name: greedster-live
+
+x-device: &device
+  build:
+    context: ..
+    dockerfile: live/Dockerfile
+  image: greedster-live
+  user: ${LIVE_USER} # the host's, so screenshots and logs in live/out are the host user's
+  volumes: [./out/e2e:/out]
+  networks: [home]
+  command: [/live.test, -test.run=TestLive, -test.v, -test.timeout=5m]
+
+services:
+  papa:
+    <<: *device
+    environment: {LIVE_DEVICE: papa, HOME: /tmp/home}
+  mama:
+    <<: *device
+    environment: {LIVE_DEVICE: mama, HOME: /tmp/home}
+  neighbor: # another family on the same LAN
+    <<: *device
+    environment: {LIVE_DEVICE: neighbor, HOME: /tmp/home}
+
+networks:
+  home:
+    internal: true # offline: rate fetches fail instead of reaching the internet

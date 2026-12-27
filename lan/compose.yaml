@@ -1,0 +1,43 @@
+# A family LAN for `task e2e-lan`: each service is one device running TestLAN (internal/ledger/lan_test.go).
+name: greedster-lan
+
+x-device: &device
+  build:
+    context: ..
+    dockerfile: lan/Dockerfile
+  image: greedster-lan
+  volumes: [done:/done]
+  networks: [home]
+
+services:
+  papa:
+    <<: *device
+    environment: {LAN_DEVICE: papa}
+  mama:
+    <<: *device
+    environment: {LAN_DEVICE: mama}
+  granny:
+    <<: *device
+    environment: {LAN_DEVICE: granny}
+  neighbor:
+    <<: *device
+    environment: {LAN_DEVICE: neighbor}
+  old:
+    <<: *device
+    environment: {LAN_DEVICE: old}
+  win:
+    <<: *device
+    environment: {LAN_DEVICE: win}
+    cap_add: [NET_ADMIN]
+    # Windows Defender Firewall's default for an unlisted app: inbound dropped without an answer, outbound open.
+    entrypoint:
+      - sh
+      - -c
+      - iptables -A INPUT -p tcp --dport 47231 -j DROP && iptables -A INPUT -p udp --dport 47231 -j DROP && exec /lan.test -test.run=TestLAN -test.v -test.timeout=3m
+
+networks:
+  home:
+    internal: true # offline, like the in-process e2e: rate fetches fail instead of reaching the internet
+
+volumes:
+  done:

@@ -1,0 +1,31 @@
+version: "2"
+
+run:
+  build-tags: [lan, live, ci] # internal/ledger/lan_test.go, live_test.go; ci is Fyne's, for internal/ui/swipe_mobile.go without a phone's headers
+
+linters:
+  # On top of the standard set: unclosed HTTP bodies and SQL rows lose data or leak the one connection.
+  enable: [bodyclose, rowserrcheck, sqlclosecheck, errorlint, misspell, forbidigo]
+  settings:
+    forbidigo:
+      forbid:
+        - pattern: ^dialog\.Show
+          msg: open it with u.openDialog, or Escape and Back will not close it
+        - pattern: ^canvas\.NewText$
+          msg: use newColorText, or the text keeps its old colour after a light/dark switch
+    errcheck:
+      exclude-functions:
+        - (*database/sql.Tx).Rollback # deferred after Commit
+        - (*encoding/csv.Writer).Write # sticky error, read by Error()
+        - (net/http.ResponseWriter).Write # client gone, nothing to do
+        - (*net/http.Server).Serve # returns on Close at shutdown
+        - (*net.UDPConn).WriteToUDP # announce is best effort
+        - (*fyne.io/fyne/v2/widget.Form).Validate # called to disable Save, result unused
+  exclusions:
+    presets: [std-error-handling] # Close, Flush, fmt.Fprint*
+    rules:
+      - linters: [staticcheck]
+        text: QF1001 # De Morgan rewrites read worse here
+
+formatters:
+  enable: [gofmt]

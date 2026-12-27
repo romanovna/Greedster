@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.greedster.app" android:versionCode="@BUILD@" android:versionName="@VERSION@">
+	<uses-sdk android:minSdkVersion="29" />
+	<application android:label="Greedster" android:debuggable="false" android:allowBackup="false" android:hasFragileUserData="true" android:enableOnBackInvokedCallback="false"
+		android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
+	<!-- Before the app's own: the fyne tool builds only a manifest whose last activity is GoNativeActivity. -->
+	<activity android:name="org.golang.app.ScanActivity" android:exported="false" android:launchMode="singleTop" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+	<activity android:name="org.golang.app.GoNativeActivity" android:label="Greedster" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+		android:exported="true" android:launchMode="singleTop" android:theme="@android:style/Theme">
+		<meta-data android:name="android.app.lib_name" android:value="Greedster" />
+		<intent-filter>
+			<action android:name="android.intent.action.MAIN" />
+			<category android:name="android.intent.category.LAUNCHER" />
+		</intent-filter>
+	</activity>
+	<receiver android:name="org.golang.app.FyneNotificationReceiver" android:exported="false" />
+	</application>
+	<uses-permission android:name="android.permission.INTERNET" />
+	<uses-permission android:name="android.permission.CAMERA" />
+</manifest>

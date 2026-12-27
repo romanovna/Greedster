@@ -1,0 +1,189 @@
+package ui
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"fyne.io/fyne/v2"
+	fynelang "fyne.io/fyne/v2/lang"
+	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
+)
+
+// tip is the tip on page as shown, empty for none.
+func (d *device) tip(page int) string {
+	if !d.u.tips[page].Visible() {
+		return ""
+	}
+	return texts(d.u.tips[page])
+}
+
+func (d *device) wantTip(page int, want string) {
+	d.t.Helper()
+	if got := d.tip(page); want == "" && got != "" || !strings.Contains(got, want) {
+		d.t.Errorf("the tip is %q, want %q", got, want)
+	}
+}
+
+func (d *device) closeTip(page int) {
+	d.t.Helper()
+	test.Tap(find(d.u.tips[page], func(b *widget.Button) bool { return b.Icon != nil }))
+}
+
+// freshDevice is at its first run, with the tips a new user gets.
+func freshDevice(t *testing.T, name string) *device {
+	t.Helper()
+	d := newDevice(t)
+	d.tips = true
+	d.launch()
+	d.set(d.item(tr("Язык")), "Русский")
+	d.set(d.item(tr("Пользователь")), name)
+	return d
+}
+
+// TestE2ETips: a new family is told how to begin, then to connect its other devices, then one thing at a time; what is
+// closed stays closed, and what compares months waits for a second one.
+func TestE2ETips(t *testing.T) {
+	test.NewTempApp(t)
+	d := freshDevice(t, "Папа")
+	d.way("")
+	d.tap(tr("Начать"))
+	d.want(d.u.hint.Text, "Запишите первый расход")
+	if !d.u.load.Visible() {
+		t.Error("a new family is not offered to start from a statement")
+	}
+	d.wantTip(0, "")
+	d.tap("Продукты")
+	d.form(field{"Сумма", "1500"})
+	d.wantTip(0, "Подключить другое устройство")
+	d.tap("Показать QR-код")
+	d.want(strings.Join(d.screenTexts(), " "), "На новом телефоне выберите «Войти по коду»")
+	d.tap("Закрыть")
+	d.wantTip(0, "") // the next one waits
+	d.restart()
+	d.wantTip(0, "Загрузить выписку банка")
+	d.closeTip(0)
+	d.u.day = d.u.day.AddDate(0, 0, -1)
+	d.u.reload() // the next day
+	d.wantTip(0, "Изменить или удалить запись")
+
+	d.tap("Итоги")
+	d.wantTip(1, "") // the first month has nothing to compare with
+	d.pill("Категории")
+	d.wantTip(1, "Нажмите на категорию")
+	d.pill("По дням")
+	d.wantTip(1, "") // it has its own words
+	lastMonth := monthOf(time.Now()).AddDate(0, -1, 0).Format(time.DateOnly)
+	d.add(field{"Дата", lastMonth}, field{"Категория", "Продукты"}, field{"Сумма", "300"})
+	d.pill("Обзор")
+	d.wantTip(1, "в сравнении с прошлым месяцем")
+	d.closeTip(1)
+	d.wantTip(1, "")
+}
+
+// TestE2ETipLeavesNoGap: the search puts the tip away with the room it took, and it stays away until the search closes;
+// a category picked leaves it be, so its tile stays under the finger.
+func TestE2ETipLeavesNoGap(t *testing.T) {
+	test.NewTempApp(t)
+	d := freshDevice(t, "Папа")
+	d.way("")
+	d.tap(tr("Начать"))
+	d.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
+	top := func() float32 { return fyne.CurrentApp().Driver().AbsolutePositionForObject(d.u.list).Y }
+	relaid := func() float32 { // the test canvas lays out only when resized
+		d.w.Resize(fyne.NewSize(519, 700))
+		d.w.Resize(fyne.NewSize(520, 700))
+		return top()
+	}
+	with := relaid()
+	card := d.u.tips[0].MinSize().Height
+	d.tapTile("Продукты")
+	d.wantTip(0, "Подключить другое устройство")
+	d.tapTile("Продукты")
+
+	d.u.openSearch()
+	d.wantTip(0, "")
+	d.u.showPage(1)
+	d.u.showSection(sectionDays) // draws the tips anew
+	d.u.showPage(0)
+	d.wantTip(0, "")
+	searching := relaid()
+	d.u.tips[0].RemoveAll()
+	if bare := relaid(); searching != bare {
+		t.Errorf("the entries start at %v while searching, want %v as without a tip", searching, bare)
+	}
+	if card == 0 || with == 0 {
+		t.Error("no tip to put away")
+	}
+}
+
+// TestE2EWayIntoFamily: nobody gets a new family without choosing it, on first run or later, as it would never sync with
+// the one meant. A device that came by a code hears where its entries are, after a restart too, and is not told to
+// connect others.
+func TestE2EWayIntoFamily(t *testing.T) {
+	test.NewTempApp(t)
+	papa := install(t, "Папа", family, "Русский")
+	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
+
+	mama := freshDevice(t, "Мама")
+	refused := func(button, why string) {
+		t.Helper()
+		mama.tap(tr(button))
+		mama.want(strings.Join(mama.screenTexts(), " "), tr(why))
+		mama.tap(fynelang.L("OK"))
+	}
+	refused("Начать", "Выберите «Новая семья» или «Войти по коду»")
+	mama.pill(tr("Войти по коду"))
+	refused("Начать", "Введите код семьи или выберите «Новая семья»")
+	if code, _ := mama.u.store.Family(); code != "" {
+		t.Fatal("got a family nobody chose")
+	}
+	mama.way(family)
+	mama.tap(tr("Начать"))
+	mama.restart()
+	mama.want(mama.u.hint.Text, "Записи семьи появятся сами")
+	mama.add(field{"Категория", "Кафе"}, field{"Сумма", "300"})
+	mama.wantTip(0, "Загрузить выписку банка")
+	exchange(mama, papa)
+	mama.wantRow("Продукты", "Папа")
+
+	mama.allFamilies()
+	mama.tap("Добавить семью")
+	refused("Добавить", "Выберите «Новая семья» или «Войти по коду»")
+	mama.pill("Войти по коду")
+	refused("Добавить", "Введите код семьи или выберите «Новая семья»")
+	if n := len(mama.u.home.Ledgers); n != 1 {
+		t.Errorf("%d families, want the one chosen", n)
+	}
+	mama.way("3A3W" + family[4:]) // a wrong code is refused as well
+	if add := find(mama.screen(), func(b *widget.Button) bool { return b.Text == "Добавить" }); !add.Disabled() {
+		t.Error("a mistyped code can be saved")
+	}
+	mama.way("")
+	mama.tap("Добавить")
+	mama.want(mama.u.hint.Text, "Запишите первый расход")
+}
+
+// TestE2EGuideCloses: settings list what each part of the app does, a tap goes there, and Escape closes what it opened.
+func TestE2EGuideCloses(t *testing.T) {
+	test.NewTempApp(t)
+	d := install(t, "Папа", family, "Русский")
+	d.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
+	d.tap("Настройки")
+	d.tap("Как пользоваться")
+	d.tap("Динамика")
+	if d.u.page != 1 || d.u.section != sectionTrends {
+		t.Errorf("on page %d, section %d, want the trends", d.u.page, d.u.section)
+	}
+	entries, totals, family := d.u.guide()
+	for _, tip := range slices.Concat(entries, totals, family) {
+		tip.open()
+		d.u.parsing.Wait()
+		d.key(fyne.KeyEscape)
+		if top := d.w.Canvas().Overlays().Top(); top != nil {
+			t.Errorf("%s: Escape left it open: %s", tip.title, texts(top))
+		}
+	}
+}

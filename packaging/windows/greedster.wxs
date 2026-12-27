@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Windows installer, built by task package:windows with wixl (msitools). Version, FileVersion, AppID, Exe and Icon come from build.sh. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <!-- UpgradeCode is frozen. A new one would install a second Greedster beside the old one instead of replacing it. -->
+  <Product Id="*" Name="Greedster" Version="$(var.Version)" Manufacturer="Greedster" Language="1033"
+           UpgradeCode="55695D01-05C9-404C-86AC-145022DE283B">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Description="Greedster"/>
+    <!-- Version is FyneApp.toml's Version without Build, so AllowSameVersionUpgrades lets a release that bumps only Build replace the old one. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Greedster is already installed."/>
+    <MediaTemplate EmbedCab="yes"/>
+    <Icon Id="Greedster.ico" SourceFile="$(var.Icon)"/>
+    <Property Id="ARPPRODUCTICON" Value="Greedster.ico"/>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="Greedster">
+          <Component Id="App" Guid="*" Win64="yes">
+            <!-- wixl leaves File's version empty, and Windows Installer never replaces a versioned file with an unversioned one.
+                 An upgrade then skipped the exe, and the old version's uninstall deleted it. -->
+            <File Id="GreedsterExe" Name="Greedster.exe" Source="$(var.Exe)" DefaultVersion="$(var.FileVersion)" KeyPath="yes">
+              <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Greedster" WorkingDirectory="INSTALLDIR" Icon="Greedster.ico"/>
+            </File>
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder"/>
+    </Directory>
+
+    <Feature Id="Main" Level="1">
+      <ComponentRef Id="App"/>
+    </Feature>
+
+    <!-- Without an inbound rule for Greedster.exe, Windows drops incoming sync, and the device syncs only over connections it opens itself.
+         Every profile, since Windows 11 marks a new home Wi-Fi as public; the local subnet only, so on a café's Wi-Fi no host on the internet can connect.
+         netsh runs by full path and elevated. A failed rule leaves the install working, and sync works as it does without a rule. -->
+    <CustomAction Id="SetNetsh" Property="NETSH" Value="[System64Folder]netsh.exe"/>
+    <CustomAction Id="FirewallAddTCP" Property="NETSH" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand='advfirewall firewall add rule name="Greedster sync" dir=in action=allow program="[#GreedsterExe]" protocol=TCP localport=47231 remoteip=localsubnet profile=any'/>
+    <CustomAction Id="FirewallAddUDP" Property="NETSH" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand='advfirewall firewall add rule name="Greedster sync" dir=in action=allow program="[#GreedsterExe]" protocol=UDP localport=47231 remoteip=localsubnet profile=any'/>
+    <CustomAction Id="FirewallRemove" Property="NETSH" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand='advfirewall firewall delete rule name="Greedster sync"'/>
+    <CustomAction Id="FirewallRollback" Property="NETSH" Execute="rollback" Impersonate="no" Return="ignore"
+                  ExeCommand='advfirewall firewall delete rule name="Greedster sync"'/>
+
+    <!-- AskKeepData runs only on a real uninstall. An upgrade removes the old version with UPGRADINGPRODUCTCODE set, and its data must stay.
+         ForgetData runs after InstallFinalize, so a failed or cancelled uninstall never deletes the data. -->
+    <Binary Id="DataJs" SourceFile="data.js"/>
+    <CustomAction Id="SetData" Property="GreedsterData" Value="[AppDataFolder]fyne\$(var.AppID)"/>
+    <!-- Return="ignore": a script that fails keeps the data and never blocks the uninstall. -->
+    <CustomAction Id="AskKeepData" BinaryKey="DataJs" JScriptCall="AskKeepData" Return="ignore"/>
+    <CustomAction Id="ForgetData" BinaryKey="DataJs" JScriptCall="ForgetData" Return="ignore"/>
+
+    <!-- Numbers, not Before/After: wixl's ordering put the deferred firewall actions outside InstallInitialize..InstallFinalize.
+         RemoveExistingProducts (MajorUpgrade, 1401) must stay before them, because the old version's uninstall deletes the rules too.
+         build.sh checks it. FirewallRemove runs first on a repair too, so the rules are never added twice. -->
+    <InstallExecuteSequence>
+      <Custom Action="SetNetsh" Sequence="1410"/>
+      <Custom Action="SetData" Sequence="1411"/>
+      <Custom Action="AskKeepData" Sequence="1412">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="FirewallRemove" Sequence="1510"/>
+      <Custom Action="FirewallRollback" Sequence="1511">NOT REMOVE~="ALL"</Custom>
+      <Custom Action="FirewallAddTCP" Sequence="1512">NOT REMOVE~="ALL"</Custom>
+      <Custom Action="FirewallAddUDP" Sequence="1513">NOT REMOVE~="ALL"</Custom>
+      <Custom Action="ForgetData" Sequence="6610">GreedsterForget</Custom>
+    </InstallExecuteSequence>
+  </Product>
+</Wix>

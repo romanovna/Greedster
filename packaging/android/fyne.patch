@@ -1,0 +1,974 @@
+diff --git a/internal/driver/mobile/app/android.go b/internal/driver/mobile/app/android.go
+index 604e9f5..46fdee9 100644
+--- a/internal/driver/mobile/app/android.go
++++ b/internal/driver/mobile/app/android.go
+@@ -147,8 +147,18 @@ func onBackPressed() {
+ 	theApp.events.In() <- k
+ }
+ 
++// Android may open the app anew over itself, in the same process: the new activity gets its window and input before the
++// old one loses its own. So these are the newest, and the loss of an older one means nothing. Android's UI thread alone
++// uses them.
++var (
++	newestActivity *C.ANativeActivity
++	newestWindow   *C.ANativeWindow
++	newestQueue    *C.AInputQueue
++)
++
+ //export onCreate
+ func onCreate(activity *C.ANativeActivity) {
++	newestActivity = activity
+ 	// Set the initial configuration.
+ 	//
+ 	// Note we use unbuffered channels to talk to the activity loop, and
+@@ -159,6 +169,9 @@ func onCreate(activity *C.ANativeActivity) {
+ 
+ //export onDestroy
+ func onDestroy(activity *C.ANativeActivity) {
++	if activity != newestActivity {
++		return
++	}
+ 	activityDestroyed <- struct{}{}
+ }
+ 
+@@ -168,6 +181,7 @@ func onWindowFocusChanged(activity *C.ANativeActivity, hasFocus C.int) {
+ 
+ //export onNativeWindowCreated
+ func onNativeWindowCreated(activity *C.ANativeActivity, window *C.ANativeWindow) {
++	newestWindow = window
+ 	windowCreated <- window
+ 	// Force a redraw because Android might not call onNativeWindowRedrawNeeded
+ 	// after unlocking the screen.
+@@ -181,23 +195,33 @@ func onNativeWindowRedrawNeeded(activity *C.ANativeActivity, window *C.ANativeWi
+ 	// until a complete draw and buffer swap is completed.
+ 	// This is required by the redraw documentation to
+ 	// avoid bad draws.
++	if window != newestWindow {
++		return
++	}
+ 	windowRedrawNeeded <- window
+ 	<-windowRedrawDone
+ }
+ 
+ //export onNativeWindowDestroyed
+ func onNativeWindowDestroyed(activity *C.ANativeActivity, window *C.ANativeWindow) {
++	if window != newestWindow {
++		return
++	}
+ 	windowDestroyed <- window
+ }
+ 
+ //export onInputQueueCreated
+ func onInputQueueCreated(activity *C.ANativeActivity, q *C.AInputQueue) {
++	newestQueue = q
+ 	inputQueue <- q
+ 	<-inputQueueDone
+ }
+ 
+ //export onInputQueueDestroyed
+ func onInputQueueDestroyed(activity *C.ANativeActivity, q *C.AInputQueue) {
++	if q != newestQueue {
++		return
++	}
+ 	inputQueue <- nil
+ 	<-inputQueueDone
+ }
+@@ -612,6 +636,7 @@ func processEvent(env *C.JNIEnv, e *C.AInputEvent) bool {
+ 				Y:        float32(C.AMotionEvent_getY(e, i)),
+ 				Sequence: touch.Sequence(C.AMotionEvent_getPointerId(e, i)),
+ 				Type:     t,
++				Time:     time.Unix(0, int64(C.AMotionEvent_getEventTime(e))),
+ 			}
+ 		}
+ 	default:
+diff --git a/internal/driver/mobile/canvas.go b/internal/driver/mobile/canvas.go
+index 3de8256..7df3ce9 100644
+--- a/internal/driver/mobile/canvas.go
++++ b/internal/driver/mobile/canvas.go
+@@ -25,7 +25,17 @@ type tapCapture struct {
+ 	localPos fyne.Position
+ 	downPos  fyne.Position
+ 	touchPos fyne.Position
+-	moved    bool
++	size     fyne.Size
++
++	drag    fyne.CanvasObject // what a drag from here moves
++	dragPos fyne.Position
++}
++
++// holds tells whether pos is still on the widget pressed, where it was then, or a drift away from its edge.
++func (t tapCapture) holds(pos fyne.Position) bool {
++	at := pos.Subtract(t.downPos).Add(t.localPos)
++	return at.X > -tapMoveThreshold && at.Y > -tapMoveThreshold &&
++		at.X < t.size.Width+tapMoveThreshold && at.Y < t.size.Height+tapMoveThreshold
+ }
+ 
+ type canvas struct {
+@@ -34,6 +44,7 @@ type canvas struct {
+ 	device         *device
+ 	initialized    bool
+ 	lastTapDown    map[int]time.Time
++	touchTime      time.Time // of the touch being handled
+ 	lastTapDownPos map[int]fyne.Position
+ 	lastTapDelta   map[int]fyne.Delta
+ 	tapCaptured    map[int]tapCapture
+@@ -264,16 +275,38 @@ func matchesTapTarget(object fyne.CanvasObject) bool {
+ 	return false
+ }
+ 
++// eventTime is when the finger did what is being handled, good only to tell how long ago another touch was. A busy app gets to it late, and a quick tap must not become a long press.
++func (c *canvas) eventTime() time.Time {
++	if c.touchTime.IsZero() {
++		return time.Now()
++	}
++	return c.touchTime
++}
++
+ func (c *canvas) tapDown(pos fyne.Position, tapID int) {
+-	c.lastTapDown[tapID] = time.Now()
++	c.lastTapDown[tapID] = c.eventTime()
+ 	c.lastTapDownPos[tapID] = pos
++	if c.dragging != nil { // its finger was not seen to lift: the system took it for a gesture of its own, or this is a second one
++		c.dragging.DragEnd()
++		if c.draggingOuter != nil {
++			c.draggingOuter.DragEnd()
++		}
++	}
+ 	c.dragging = nil
+ 	c.draggingOuter = nil
+ 	delete(c.touched, tapID)
+ 
+ 	// Record the release target before TouchDown or Unfocus can resize the canvas.
+ 	tapObj, tapPos, _ := c.findObjectAtPositionMatching(pos, matchesTapTarget)
+-	c.tapCaptured[tapID] = tapCapture{obj: tapObj, localPos: tapPos, downPos: pos}
++	drag, dragPos, _ := c.findObjectAtPositionMatching(pos, func(object fyne.CanvasObject) bool {
++		_, ok := object.(fyne.Draggable)
++		return ok
++	})
++	captured := tapCapture{obj: tapObj, localPos: tapPos, downPos: pos, drag: drag, dragPos: dragPos}
++	if tapObj != nil {
++		captured.size = tapObj.Size()
++	}
++	c.tapCaptured[tapID] = captured
+ 
+ 	co, objPos, layer := c.findObjectAtPositionMatching(pos, func(object fyne.CanvasObject) bool {
+ 		switch object.(type) {
+@@ -314,10 +347,6 @@ func (c *canvas) tapMove(pos fyne.Position, tapID int,
+ 	if c.dragging == nil && (math.Abs(float64(deltaX)) < tapMoveThreshold && math.Abs(float64(deltaY)) < tapMoveThreshold) {
+ 		return
+ 	}
+-	if captured, found := c.tapCaptured[tapID]; found {
+-		captured.moved = true
+-		c.tapCaptured[tapID] = captured
+-	}
+ 	c.lastTapDownPos[tapID] = pos
+ 	offset := fyne.Delta{DX: deltaX, DY: deltaY}
+ 	c.lastTapDelta[tapID] = offset
+@@ -345,10 +374,7 @@ func (c *canvas) tapMove(pos fyne.Position, tapID int,
+ 
+ 	if c.dragging == nil {
+ 		pressPos := c.tapCaptured[tapID].downPos
+-		co, objPos, _ = c.findObjectAtPositionMatching(pressPos, func(object fyne.CanvasObject) bool {
+-			_, ok := object.(fyne.Draggable)
+-			return ok
+-		})
++		co, objPos = c.tapCaptured[tapID].drag, c.tapCaptured[tapID].dragPos
+ 		drag, ok := co.(fyne.Draggable)
+ 		if !ok {
+ 			return
+@@ -439,34 +465,16 @@ func (c *canvas) tapUp(pos fyne.Position, tapID int,
+ 		return
+ 	}
+ 
+-	if !captured.moved {
+-		dx := pos.X - captured.downPos.X
+-		dy := pos.Y - captured.downPos.Y
+-		if math.Abs(float64(dx)) >= tapMoveThreshold || math.Abs(float64(dy)) >= tapMoveThreshold {
+-			captured.moved = true
+-		}
+-	}
+-
+-	// Stationary taps stay on the widget pressed, even if relayout moved
+-	// another widget under the finger. A moved finger uses the release hit.
++	// A finger always drifts a little, and relayout can move the widget pressed from under it. The tap
++	// stays on that widget; a finger that left it, or where it was when pressed, taps nothing.
+ 	var co fyne.CanvasObject
+ 	var objPos fyne.Position
+-	if captured.moved {
+-		co, objPos, _ = c.findObjectAtPositionMatching(pos, matchesTapTarget)
+-	} else if c.tapTargetActive(captured.obj) {
++	if captured.holds(pos) && c.tapTargetActive(captured.obj) {
+ 		co = captured.obj
+ 		objPos = captured.localPos
+ 	}
+ 
+-	if captured.moved {
+-		if wid, isTouch := co.(mobile.Touchable); isTouch {
+-			touchEv := &mobile.TouchEvent{}
+-			touchEv.ID = tapID
+-			touchEv.Position = objPos
+-			touchEv.AbsolutePosition = pos
+-			wid.TouchUp(touchEv)
+-		}
+-	} else if wid := c.touched[tapID]; wid != nil {
++	if wid := c.touched[tapID]; wid != nil {
+ 		if target, isObj := wid.(fyne.CanvasObject); isObj && c.tapTargetActive(target) {
+ 			touchEv := &mobile.TouchEvent{}
+ 			touchEv.ID = tapID
+@@ -480,7 +488,7 @@ func (c *canvas) tapUp(pos fyne.Position, tapID int,
+ 		Position:         objPos,
+ 		AbsolutePosition: pos,
+ 	}
+-	duration := time.Since(downTime)
++	duration := c.eventTime().Sub(downTime)
+ 	c.clearCapturedTap(tapID)
+ 
+ 	if duration < tapSecondaryDelay {
+diff --git a/internal/driver/mobile/canvas_dragged_test.go b/internal/driver/mobile/canvas_dragged_test.go
+index e1cbfe1..a10b6ba 100644
+--- a/internal/driver/mobile/canvas_dragged_test.go
++++ b/internal/driver/mobile/canvas_dragged_test.go
+@@ -22,7 +22,7 @@ func Test_canvas_Dragged(t *testing.T) {
+ 	assert.Equal(t, float32(0), scroll.Offset.Y)
+ 
+ 	c.tapDown(fyne.NewPos(10, 5), 0)
+-	c.tapMove(fyne.NewPos(10, 10), 0, func(wid fyne.Draggable, ev *fyne.DragEvent) {
++	c.tapMove(fyne.NewPos(10, 15), 0, func(wid fyne.Draggable, ev *fyne.DragEvent) {
+ 		wid.Dragged(ev)
+ 		dragged = true
+ 		draggedObj = wid
+@@ -31,7 +31,7 @@ func Test_canvas_Dragged(t *testing.T) {
+ 	assert.True(t, dragged)
+ 	assert.Equal(t, scroll, draggedObj)
+ 	dragged = false
+-	c.tapMove(fyne.NewPos(10, 5), 0, func(wid fyne.Draggable, ev *fyne.DragEvent) {
++	c.tapMove(fyne.NewPos(10, 10), 0, func(wid fyne.Draggable, ev *fyne.DragEvent) {
+ 		wid.Dragged(ev)
+ 		dragged = true
+ 	})
+@@ -50,7 +50,7 @@ func Test_canvas_Dragged_nested(t *testing.T) {
+ 	assert.Equal(t, fyne.NewPos(0, 0), parentScroll.Offset)
+ 	assert.Equal(t, fyne.NewPos(0, 0), childScroll.Offset)
+ 
+-	c.tapDown(fyne.NewPos(10, 10), 0)
++	c.tapDown(fyne.NewPos(10, 7), 0)
+ 	c.tapMove(fyne.NewPos(15, 15), 0, func(wid fyne.Draggable, ev *fyne.DragEvent) {
+ 		wid.Dragged(ev)
+ 		dragged = true
+diff --git a/internal/driver/mobile/canvas_test.go b/internal/driver/mobile/canvas_test.go
+index 663830d..ab0b9ad 100644
+--- a/internal/driver/mobile/canvas_test.go
++++ b/internal/driver/mobile/canvas_test.go
+@@ -87,7 +87,7 @@ func Test_canvas_DraggingOutOfWidget(t *testing.T) {
+ 	lastValue := slider.Value
+ 
+ 	dragged := false
+-	c.tapDown(fyne.NewPos(23, 13), 0)
++	c.tapDown(fyne.NewPos(22, 13), 0)
+ 	c.tapMove(fyne.NewPos(30, 13), 0, func(wid fyne.Draggable, ev *fyne.DragEvent) {
+ 		assert.Equal(t, slider, wid)
+ 		wid.Dragged(ev)
+@@ -461,7 +461,7 @@ func Test_canvas_TappedSecondary(t *testing.T) {
+ 
+ 	tapPos := fyne.NewPos(6, 6)
+ 	c.tapDown(tapPos, 0)
+-	time.Sleep(310 * time.Millisecond)
++	time.Sleep(410 * time.Millisecond)
+ 	c.tapUp(tapPos, 0, func(wid fyne.Tappable, ev *fyne.PointEvent) {
+ 		obj.tap = true
+ 		wid.Tapped(ev)
+@@ -484,6 +484,30 @@ func Test_canvas_TappedSecondary(t *testing.T) {
+ 	}
+ }
+ 
++func Test_canvas_PressIsTimedByTheFinger(t *testing.T) {
++	obj := &tappableLabel{}
++	obj.ExtendBaseWidget(obj)
++	c := newCanvas(fyne.CurrentDevice()).(*canvas)
++	c.SetContent(obj)
++	c.Resize(fyne.NewSize(36, 24))
++	press := func(held, busy time.Duration) (tap, long bool) {
++		pos := fyne.NewPos(6, 6)
++		c.touchTime = time.Unix(100, 0)
++		c.tapDown(pos, 0)
++		time.Sleep(busy) // the app gets to the release late
++		c.touchTime = c.touchTime.Add(held)
++		c.tapUp(pos, 0, func(fyne.Tappable, *fyne.PointEvent) { tap = true }, func(fyne.SecondaryTappable, *fyne.PointEvent) { long = true }, nil, nil)
++		return tap, long
++	}
++
++	tap, long := press(50*time.Millisecond, tapSecondaryDelay+10*time.Millisecond)
++	assert.True(t, tap)
++	assert.False(t, long)
++	tap, long = press(tapSecondaryDelay, 0)
++	assert.False(t, tap)
++	assert.True(t, long)
++}
++
+ func Test_canvas_TapSurvivesDialogRelayout(t *testing.T) {
+ 	t.Run("growth keeps the pressed button", func(t *testing.T) {
+ 		var topTaps, bottomTaps int
+@@ -587,6 +611,69 @@ func Test_canvas_TapSurvivesDialogRelayout(t *testing.T) {
+ 	})
+ }
+ 
++func Test_canvas_DriftingTap(t *testing.T) {
++	drift := func(c *canvas, from fyne.Position, by float32) {
++		c.tapDown(from, 0)
++		c.tapMove(from.AddXY(0, by), 0, func(wid fyne.Draggable, ev *fyne.DragEvent) { wid.Dragged(ev) })
++		dispatchTap(c, from.AddXY(0, by), 0)
++	}
++
++	t.Run("the button moves away with the keyboard", func(t *testing.T) {
++		taps := 0
++		field := widget.NewEntry() // would take the finger for a drag, once it lies under it
++		button := widget.NewButton("Save", func() { taps++ })
++		c, _ := newModalTapCanvas(field, button)
++		roots := overlayRoots(c)
++		deltaY := objectOrigin(button, roots).Y - objectOrigin(field, roots).Y
++		resized := resizeOnUnfocus(c, fyne.NewSize(360, 640+deltaY*2))
++		pos := pressPos(button, roots)
++		drift(c, pos, 10)
++		assert.True(t, resized())
++		assert.True(t, objectContains(field, roots, pos))
++		assert.Equal(t, 1, taps)
++		assertNoTapState(t, c, 0)
++	})
++
++	t.Run("a field scrolled away lies under the button", func(t *testing.T) {
++		taps := 0
++		entry := widget.NewEntry()
++		scroll := container.NewVScroll(container.NewVBox(widget.NewLabel("Field"), entry))
++		button := widget.NewButton("Save", func() { taps++ })
++		c := newCanvas(fyne.CurrentDevice()).(*canvas)
++		c.SetContent(container.NewWithoutLayout(scroll, button))
++		c.Resize(fyne.NewSize(200, 200))
++		scroll.Resize(fyne.NewSize(200, 200))
++		scroll.Resize(fyne.NewSize(200, entry.Position().Y+4)) // only the top edge of the field shows
++		button.Move(fyne.NewPos(0, scroll.Size().Height))
++		button.Resize(fyne.NewSize(200, 40))
++		pos := pressPos(button, []fyne.CanvasObject{c.content})
++		assert.True(t, objectContains(entry, []fyne.CanvasObject{c.content}, pos))
++		drift(c, pos, 10)
++		assert.Equal(t, 1, taps)
++		assertNoTapState(t, c, 0)
++	})
++
++	t.Run("a button in a list is tapped, and a longer way scrolls", func(t *testing.T) {
++		taps := 0
++		button := widget.NewButton("Row", func() { taps++ })
++		tall := fynecanvas.NewRectangle(color.Transparent)
++		tall.SetMinSize(fyne.NewSize(10, 1000))
++		scroll := container.NewVScroll(container.NewVBox(tall, button, widget.NewLabel("\n\n\n\n")))
++		c := newCanvas(fyne.CurrentDevice()).(*canvas)
++		c.SetContent(scroll)
++		c.Resize(fyne.NewSize(200, 200))
++		scroll.ScrollToBottom()
++		at := scroll.Offset.Y
++		pos := pressPos(button, []fyne.CanvasObject{c.content})
++		drift(c, pos, -6) // over the edge of the button
++		assert.Equal(t, 1, taps)
++		assert.Equal(t, at, scroll.Offset.Y)
++		drift(c, pos, 10)
++		assert.Equal(t, 1, taps)
++		assert.Less(t, scroll.Offset.Y, at)
++	})
++}
++
+ func Test_canvas_TapCaptureDoesNotRetarget(t *testing.T) {
+ 	t.Run("move away then tap again", func(t *testing.T) {
+ 		var aTaps, bTaps int
+@@ -608,9 +695,9 @@ func Test_canvas_TapCaptureDoesNotRetarget(t *testing.T) {
+ 			wid.Dragged(ev)
+ 		})
+ 		got, _ := dispatchTap(c, tapB, 0)
+-		assert.Equal(t, b, got)
++		assert.Nil(t, got)
+ 		assert.Zero(t, aTaps)
+-		assert.Equal(t, 1, bTaps)
++		assert.Zero(t, bTaps)
+ 
+ 		c.tapDown(tapA, 0)
+ 		got, _ = dispatchTap(c, tapA, 0)
+diff --git a/internal/driver/mobile/device_android.go b/internal/driver/mobile/device_android.go
+index 44c0398..694da64 100644
+--- a/internal/driver/mobile/device_android.go
++++ b/internal/driver/mobile/device_android.go
+@@ -4,7 +4,7 @@ package mobile
+ 
+ import "fyne.io/fyne/v2"
+ 
+-const tapYOffset = -8.0 // to compensate for how we hold our fingers on the device
++const tapYOffset = 0 // Android tells where the finger is, and its own buttons take that as it is: with -8 the top edge of ours was dead and a strip under them pressed
+ 
+ func (*device) SystemScaleForWindow(_ fyne.Window) float32 {
+ 	if currentDPI >= 600 {
+diff --git a/internal/driver/mobile/driver.go b/internal/driver/mobile/driver.go
+index 2fb1eba..bd79fcc 100644
+--- a/internal/driver/mobile/driver.go
++++ b/internal/driver/mobile/driver.go
+@@ -32,10 +32,13 @@ import (
+ )
+ 
+ const (
+-	tapMoveDecay        = 0.92                   // how much should the scroll continue decay on each frame?
+-	tapMoveEndThreshold = 2.0                    // at what offset will we stop decaying?
+-	tapMoveThreshold    = 4.0                    // how far can we move before it is a drag
+-	tapSecondaryDelay   = 300 * time.Millisecond // how long before secondary tap
++	tapMoveDecay        = 0.97                   // how much should the scroll continue decay on each frame? As in Fyne's develop: about as far as Android itself goes
++	tapMoveEndThreshold = 1.0                    // at what offset will we stop decaying?
++	tapMoveInterval     = 16 * time.Millisecond  // how long a frame of that decay takes
++	tapMoveStart        = 2.0                    // how fast must the finger go, in an interval, for the scroll to go on after it?
++	tapMoveSpan         = 50 * time.Millisecond  // how much of the finger's last way tells its speed
++	tapMoveThreshold    = 8.0                    // how far can we move before it is a drag, as Android itself has it
++	tapSecondaryDelay   = 400 * time.Millisecond // how long before secondary tap, as Android itself has it since 11
+ 	tapDoubleDelay      = 500 * time.Millisecond // max duration between taps for a DoubleTap event
+ )
+ 
+@@ -63,6 +66,8 @@ type driver struct {
+ 	painting        bool
+ 	running         bool
+ 	queuedFuncs     *async.UnboundedChan[func()]
++	glide           *glide       // a scroll still running after its finger, nil without one
++	trail           []trailPoint // where the first finger was lately
+ }
+ 
+ // Declare conformity with Driver
+@@ -258,6 +263,7 @@ func (d *driver) Run() {
+ 				case paint.Event:
+ 					d.handlePaint(e, current)
+ 				case touch.Event:
++					current.canvas.touchTime = e.Time
+ 					switch e.Type {
+ 					case touch.TypeBegin:
+ 						d.tapDownCanvas(current, e.X, e.Y, e.Sequence)
+@@ -443,18 +449,121 @@ func (d *driver) setTheme(dark bool) {
+ 	d.theme = mode
+ }
+ 
++// trailPoint is where a finger was, and when.
++type trailPoint struct {
++	pos fyne.Position
++	at  time.Time
++}
++
++// follow adds a touch to the finger's trail and drops from it what is older than tapMoveSpan by then.
++func (d *driver) follow(pos fyne.Position, at time.Time) {
++	d.trail = append(d.trail, trailPoint{pos, at})
++	for at.Sub(d.trail[0].at) > tapMoveSpan {
++		d.trail = d.trail[1:]
++	}
++}
++
++// speed is how far the finger went in a tapMoveInterval by its trail. By time, not by events: a 120 Hz screen reports
++// twice as many, each half as long. A rest leaves too little of a trail for a speed, so a last tremble starts nothing.
++func (d *driver) speed() fyne.Delta {
++	first, last := d.trail[0], d.trail[len(d.trail)-1]
++	k := float32(tapMoveInterval) / float32(max(last.at.Sub(first.at), tapMoveSpan/2))
++	return fyne.NewDelta((last.pos.X-first.pos.X)*k, (last.pos.Y-first.pos.Y)*k)
++}
++
+ func (d *driver) tapDownCanvas(w *window, x, y float32, tapID touch.Sequence) {
+ 	tapX := scale.ToFyneCoordinate(w.canvas, int(x))
+ 	tapY := scale.ToFyneCoordinate(w.canvas, int(y))
+ 	pos := fyne.NewPos(tapX, tapY+tapYOffset)
+ 
++	if tapID == 0 {
++		d.trail = nil
++		d.follow(pos, w.canvas.eventTime())
++	}
+ 	w.canvas.tapDown(pos, int(tapID))
++	if g := d.glide; g != nil { // this touch stops the scroll, as on Android itself, and must not open what moves under it
++		captured := w.canvas.tapCaptured[int(tapID)]
++		was := g.at(captured.obj)
++		g.step()
++		if g.at(captured.obj) != was {
++			captured.obj = nil
++			w.canvas.tapCaptured[int(tapID)] = captured
++		}
++		d.stopGlide()
++	}
++}
++
++// glide is a drag that goes on without its finger: the widget dragged, and the scroll around it if that goes the other way.
++type glide struct {
++	canvas  *canvas
++	dragged []fyne.Draggable
++	events  []fyne.DragEvent
++}
++
++// step drags on, a little slower each time, and reports whether there is more to come. A scroll at its end is over: a
++// touch there has nothing to stop.
++func (g *glide) step() bool {
++	moved, fast := false, false
++	for i, wid := range g.dragged {
++		by := &g.events[i].Dragged
++		by.DX, by.DY = by.DX*tapMoveDecay, by.DY*tapMoveDecay
++		content, ev := contentOf(wid), g.events[i]
++		was := g.at(content)
++		wid.Dragged(&ev)
++		moved = moved || g.at(content) != was
++		fast = fast || math.Abs(float64(by.DX)) > tapMoveEndThreshold || math.Abs(float64(by.DY)) > tapMoveEndThreshold
++	}
++	return moved && fast
++}
++
++// at is where obj is on the screen: a widget may scroll what it lies in, not what it holds.
++func (g *glide) at(obj fyne.CanvasObject) fyne.Position {
++	return intdriver.AbsolutePositionForObject(obj, g.canvas.ObjectTrees())
++}
++
++// contentOf is what moves when wid scrolls.
++func contentOf(wid fyne.Draggable) fyne.CanvasObject {
++	if w, ok := wid.(fyne.Widget); ok {
++		if objs := cache.Renderer(w).Objects(); len(objs) > 0 {
++			return objs[0]
++		}
++	}
++	return nil
++}
++
++// stopGlide ends the scroll still running, if there is one.
++func (d *driver) stopGlide() {
++	g := d.glide
++	if g == nil {
++		return
++	}
++	d.glide = nil
++	for _, wid := range g.dragged {
++		wid.DragEnd()
++	}
++}
++
++// run steps d's glide g until it is over or another touch stopped it.
++func (d *driver) run(g *glide) {
++	frames := time.NewTicker(tapMoveInterval)
++	defer frames.Stop()
++	for on := true; on; <-frames.C {
++		d.DoFromGoroutine(func() {
++			on = d.glide == g && g.step()
++			if !on && d.glide == g {
++				d.stopGlide()
++			}
++		}, true)
++	}
+ }
+ 
+ func (d *driver) tapMoveCanvas(w *window, x, y float32, tapID touch.Sequence) {
+ 	tapX := scale.ToFyneCoordinate(w.canvas, int(x))
+ 	tapY := scale.ToFyneCoordinate(w.canvas, int(y))
+ 	pos := fyne.NewPos(tapX, tapY+tapYOffset)
++	if tapID == 0 {
++		d.follow(pos, w.canvas.eventTime())
++	}
+ 
+ 	co, posMovable, _ := w.canvas.findObjectAtPositionMatching(pos, func(object fyne.CanvasObject) bool {
+ 		if _, ok := object.(mobile.Movable); ok {
+@@ -483,7 +592,11 @@ func (d *driver) tapUpCanvas(w *window, x, y float32, tapID touch.Sequence) {
+ 	tapX := scale.ToFyneCoordinate(w.canvas, int(x))
+ 	tapY := scale.ToFyneCoordinate(w.canvas, int(y))
+ 	pos := fyne.NewPos(tapX, tapY+tapYOffset)
++	if tapID == 0 {
++		d.follow(pos, w.canvas.eventTime())
++	}
+ 
++	g := &glide{canvas: w.canvas}
+ 	w.canvas.tapUp(pos, int(tapID), func(wid fyne.Tappable, ev *fyne.PointEvent) {
+ 		wid.Tapped(ev)
+ 	}, func(wid fyne.SecondaryTappable, ev *fyne.PointEvent) {
+@@ -491,29 +604,19 @@ func (d *driver) tapUpCanvas(w *window, x, y float32, tapID touch.Sequence) {
+ 	}, func(wid fyne.DoubleTappable, ev *fyne.PointEvent) {
+ 		wid.DoubleTapped(ev)
+ 	}, func(wid fyne.Draggable, ev *fyne.DragEvent) {
+-		if math.Abs(float64(ev.Dragged.DX)) <= tapMoveEndThreshold && math.Abs(float64(ev.Dragged.DY)) <= tapMoveEndThreshold {
++		e := *ev
++		e.Dragged = d.speed()
++		if math.Abs(float64(e.Dragged.DX)) <= tapMoveStart && math.Abs(float64(e.Dragged.DY)) <= tapMoveStart {
+ 			wid.DragEnd()
+ 			return
+ 		}
+-
+-		go func() {
+-			for math.Abs(float64(ev.Dragged.DX)) > tapMoveEndThreshold || math.Abs(float64(ev.Dragged.DY)) > tapMoveEndThreshold {
+-				if math.Abs(float64(ev.Dragged.DX)) > 0 {
+-					ev.Dragged.DX *= tapMoveDecay
+-				}
+-				if math.Abs(float64(ev.Dragged.DY)) > 0 {
+-					ev.Dragged.DY *= tapMoveDecay
+-				}
+-
+-				d.DoFromGoroutine(func() {
+-					wid.Dragged(ev)
+-				}, false)
+-				time.Sleep(time.Millisecond * 16)
+-			}
+-
+-			d.DoFromGoroutine(wid.DragEnd, false)
+-		}()
++		g.dragged, g.events = append(g.dragged, wid), append(g.events, e)
+ 	})
++	if len(g.dragged) > 0 {
++		d.stopGlide()
++		d.glide = g
++		go d.run(g)
++	}
+ }
+ 
+ // scrollCanvas sends a vertical mouse wheel scroll from the simulator to the
+diff --git a/internal/driver/mobile/driver_glide_test.go b/internal/driver/mobile/driver_glide_test.go
+new file mode 100644
+index 0000000..3c8141d
+--- /dev/null
++++ b/internal/driver/mobile/driver_glide_test.go
+@@ -0,0 +1,161 @@
++//go:build !windows || !ci
++
++package mobile
++
++import (
++	"image/color"
++	"testing"
++	"time"
++
++	"fyne.io/fyne/v2"
++	fynecanvas "fyne.io/fyne/v2/canvas"
++	"fyne.io/fyne/v2/container"
++	"fyne.io/fyne/v2/internal/async"
++	"fyne.io/fyne/v2/internal/driver/mobile/event/touch"
++	"fyne.io/fyne/v2/widget"
++
++	"github.com/stretchr/testify/assert"
++)
++
++// swipe moves a finger up at speed units a second for 100 ms, seen every step, and lets go.
++func swipe(d *driver, w *window, speed float32, step time.Duration) {
++	c, at := w.canvas, time.Unix(100, 0)
++	c.touchTime = at
++	d.tapDownCanvas(w, 50, 150, touch.Sequence(0))
++	for t := step; t <= 100*time.Millisecond; t += step {
++		c.touchTime = at.Add(t)
++		d.tapMoveCanvas(w, 50, 150-speed*float32(t.Seconds()), touch.Sequence(0))
++	}
++	c.touchTime = at.Add(100 * time.Millisecond)
++	d.tapUpCanvas(w, 50, 150-speed*0.1, touch.Sequence(0))
++}
++
++func tallScroll() (*driver, *window, *container.Scroll, *tappableLabel) {
++	row := &tappableLabel{}
++	row.ExtendBaseWidget(row)
++	tall := fynecanvas.NewRectangle(color.Transparent)
++	tall.SetMinSize(fyne.NewSize(10, 5000))
++	scroll := container.NewVScroll(container.NewStack(tall, row))
++	d := &driver{queuedFuncs: async.NewUnboundedChan[func()]()} // that nobody reads: the test steps the glide itself
++	c := newCanvas(fyne.CurrentDevice()).(*canvas)
++	c.scale = 1
++	c.SetContent(scroll)
++	c.Resize(fyne.NewSize(200, 200))
++	return d, &window{canvas: c}, scroll, row
++}
++
++func Test_driver_GlideGoesByTime(t *testing.T) {
++	var way []float32
++	for _, step := range []time.Duration{16 * time.Millisecond, 8 * time.Millisecond, 4 * time.Millisecond} {
++		d, w, scroll, _ := tallScroll()
++		swipe(d, w, 1000, step)
++		at := scroll.Offset.Y
++		for d.glide != nil && d.glide.step() {
++		}
++		way = append(way, scroll.Offset.Y-at)
++	}
++	assert.InDelta(t, 500, way[0], 60, "about half a second's way, as on Android itself")
++	assert.InDelta(t, way[0], way[1], 30)
++	assert.InDelta(t, way[0], way[2], 30)
++}
++
++func Test_driver_RestedFingerStartsNoGlide(t *testing.T) {
++	d, w, _, _ := tallScroll()
++	at := time.Unix(100, 0)
++	for i, y := range []float32{150, 120, 90} {
++		w.canvas.touchTime = at.Add(time.Duration(i) * 10 * time.Millisecond)
++		if i == 0 {
++			d.tapDownCanvas(w, 50, y, 0)
++		} else {
++			d.tapMoveCanvas(w, 50, y, 0)
++		}
++	}
++	w.canvas.touchTime = at.Add(300 * time.Millisecond)
++	d.tapMoveCanvas(w, 50, 88, 0) // it trembles as it leaves
++	w.canvas.touchTime = at.Add(305 * time.Millisecond)
++	d.tapUpCanvas(w, 50, 88, 0)
++	assert.Nil(t, d.glide)
++}
++
++func Test_driver_TouchStopsGlide(t *testing.T) {
++	d, w, scroll, row := tallScroll()
++	tap := func() {
++		w.canvas.touchTime = w.canvas.touchTime.Add(time.Second)
++		d.tapDownCanvas(w, 50, 100, 0)
++		w.canvas.touchTime = w.canvas.touchTime.Add(50 * time.Millisecond)
++		d.tapUpCanvas(w, 50, 100, 0)
++	}
++	swipe(d, w, 1000, 8*time.Millisecond)
++	assert.True(t, d.glide.step())
++	at := scroll.Offset.Y
++	tap()
++	assert.Nil(t, d.glide)
++	assert.InDelta(t, at, scroll.Offset.Y, 16, "a frame at most")
++	assert.False(t, row.tap, "the touch that stops a scroll opens nothing")
++	tap()
++	assert.True(t, row.tap)
++
++	scroll.ScrollToBottom()
++	swipe(d, w, 1000, 8*time.Millisecond)
++	assert.False(t, d.glide.step(), "a scroll at its end has nothing left to stop")
++}
++
++// mover fills a scroll and takes the finger in it, to move the scroll itself.
++type mover struct {
++	widget.BaseWidget
++	content fyne.CanvasObject
++	scroll  *container.Scroll
++	ends    int
++}
++
++func (m *mover) CreateRenderer() fyne.WidgetRenderer { return widget.NewSimpleRenderer(m.content) }
++
++func (m *mover) Dragged(e *fyne.DragEvent) {
++	m.scroll.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(0, e.Dragged.DY)})
++}
++
++func (m *mover) DragEnd() { m.ends++ }
++
++// moverScroll is a tall scroll moved by what it holds.
++func moverScroll() (*driver, *window, *container.Scroll, *mover) {
++	d, w, scroll, _ := tallScroll()
++	m := &mover{content: scroll.Content, scroll: scroll}
++	m.ExtendBaseWidget(m)
++	scroll.Content = m
++	scroll.Refresh()
++	return d, w, scroll, m
++}
++
++func Test_driver_GlideOfAScrollByWhatItHolds(t *testing.T) {
++	d, w, scroll, _ := moverScroll()
++	swipe(d, w, 1000, 8*time.Millisecond)
++	at := scroll.Offset.Y
++	for d.glide.step() {
++	}
++	assert.InDelta(t, 500, scroll.Offset.Y-at, 60)
++}
++
++func Test_driver_TouchBesideGlide(t *testing.T) {
++	d, w, scroll, _ := tallScroll()
++	taps := 0
++	button := widget.NewButton("Up", func() { taps++ })
++	w.canvas.SetContent(container.NewWithoutLayout(scroll, button))
++	scroll.Resize(fyne.NewSize(200, 200))
++	button.Resize(fyne.NewSize(200, 40))
++	swipe(d, w, 1000, 8*time.Millisecond)
++	assert.True(t, d.glide.step())
++	w.canvas.touchTime = w.canvas.touchTime.Add(time.Second)
++	d.tapDownCanvas(w, 50, 20, 0)
++	assert.Nil(t, d.glide)
++	d.tapUpCanvas(w, 50, 20, 0)
++	assert.Equal(t, 1, taps, "a button that lies over the scroll does not move with it")
++}
++
++func Test_driver_NextTouchEndsDragCutShort(t *testing.T) {
++	d, w, _, m := moverScroll()
++	d.tapDownCanvas(w, 50, 150, 0)
++	d.tapMoveCanvas(w, 50, 100, 0) // and the system takes the finger for a gesture of its own
++	assert.Zero(t, m.ends)
++	d.tapDownCanvas(w, 50, 150, 0)
++	assert.Equal(t, 1, m.ends)
++}
+diff --git a/internal/driver/mobile/event/touch/touch.go b/internal/driver/mobile/event/touch/touch.go
+index c03e0b0..86b18ef 100644
+--- a/internal/driver/mobile/event/touch/touch.go
++++ b/internal/driver/mobile/event/touch/touch.go
+@@ -14,6 +14,7 @@ package touch // import "fyne.io/fyne/v2/internal/driver/mobile/event/touch"
+ 
+ import (
+ 	"fmt"
++	"time"
+ )
+ 
+ // Event is a touch event.
+@@ -29,6 +30,9 @@ type Event struct {
+ 
+ 	// Type is the touch type.
+ 	Type Type
++
++	// Time is when the finger did it, by a clock of the platform's own. Zero if the platform does not tell.
++	Time time.Time
+ }
+ 
+ // Sequence identifies a sequence of touch events.
+diff --git a/internal/driver/mobile/file.go b/internal/driver/mobile/file.go
+index 6f3d2a4..a980617 100644
+--- a/internal/driver/mobile/file.go
++++ b/internal/driver/mobile/file.go
+@@ -2,6 +2,7 @@ package mobile
+ 
+ import (
+ 	"io"
++	"sync"
+ 
+ 	"fyne.io/fyne/v2"
+ 	"fyne.io/fyne/v2/internal/driver/mobile/app"
+@@ -28,6 +29,48 @@ func fileReaderForURI(u fyne.URI) (fyne.URIReadCloser, error) {
+ 	return file, err
+ }
+ 
++// lateReader and lateWriter open a picked file at its first use, on the goroutine of the app that uses it: a picker
++// answers on Android's UI thread, and a cloud folder may take seconds to open a file.
++type (
++	lateReader struct{ open func() (io.ReadCloser, error) }
++	lateWriter struct {
++		open func() (io.WriteCloser, error)
++	}
++)
++
++func (l lateReader) Read(p []byte) (int, error) {
++	r, err := l.open()
++	if err != nil {
++		return 0, err
++	}
++	return r.Read(p)
++}
++
++func (l lateReader) Close() error {
++	r, err := l.open()
++	if err != nil {
++		return nil // Read has told
++	}
++	return r.Close()
++}
++
++func (l lateWriter) Write(p []byte) (int, error) {
++	w, err := l.open()
++	if err != nil {
++		return 0, err
++	}
++	return w.Write(p)
++}
++
++// Close opens a file nothing was written to, as that has to be emptied, and tells if it cannot.
++func (l lateWriter) Close() error {
++	w, err := l.open()
++	if err != nil {
++		return err
++	}
++	return w.Close()
++}
++
+ func mobileFilter(filter storage.FileFilter) *app.FileFilter {
+ 	mobile := &app.FileFilter{}
+ 
+@@ -55,11 +98,9 @@ func ShowFileOpenPicker(callback func(fyne.URIReadCloser, error), filter storage
+ 				callback(nil, nil)
+ 				return
+ 			}
+-			f, err := fileReaderForURI(nativeURI(uri))
+-			if f != nil {
+-				f.(*fileOpen).done = closer
+-			}
+-			callback(f, err)
++			f := &fileOpen{uri: nativeURI(uri), done: closer}
++			f.ReadCloser = lateReader{sync.OnceValues(func() (io.ReadCloser, error) { return nativeFileOpen(f) })}
++			callback(f, nil)
+ 		}, mobileFilter(filter))
+ 	}
+ }
+@@ -127,11 +168,9 @@ func ShowFileSavePicker(callback func(fyne.URIWriteCloser, error), filter storag
+ 			}
+ 
+ 			// TODO: does the save dialog want to truncate by default?
+-			f, err := fileWriterForURI(uri, true)
+-			if f != nil {
+-				f.(*fileSave).done = closer
+-			}
+-			callback(f, err)
++			f := &fileSave{uri: uri, done: closer}
++			f.WriteCloser = lateWriter{sync.OnceValues(func() (io.WriteCloser, error) { return nativeFileSave(f, true) })}
++			callback(f, nil)
+ 		}, mobileFilter(filter), filename)
+ 	}
+ }
+diff --git a/internal/driver/mobile/file_late_test.go b/internal/driver/mobile/file_late_test.go
+new file mode 100644
+index 0000000..d18de3f
+--- /dev/null
++++ b/internal/driver/mobile/file_late_test.go
+@@ -0,0 +1,54 @@
++package mobile
++
++import (
++	"errors"
++	"io"
++	"strings"
++	"sync"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++)
++
++type closer struct {
++	io.Reader
++	io.Writer
++	closed int
++}
++
++func (c *closer) Close() error { c.closed++; return nil }
++
++// A picked file opens at its first use, and only once.
++func TestLateFileOpens(t *testing.T) {
++	opened, text := 0, &strings.Builder{}
++	file := &closer{Reader: strings.NewReader("text"), Writer: text}
++	r := lateReader{sync.OnceValues(func() (io.ReadCloser, error) { opened++; return file, nil })}
++	assert.Zero(t, opened)
++	data, err := io.ReadAll(r)
++	assert.NoError(t, errors.Join(err, r.Close()))
++	assert.Equal(t, "text", string(data))
++	assert.Equal(t, []int{1, 1}, []int{opened, file.closed})
++
++	w := lateWriter{sync.OnceValues(func() (io.WriteCloser, error) { opened++; return file, nil })}
++	assert.Equal(t, 1, opened)
++	_, err = io.WriteString(w, "te")
++	assert.NoError(t, err)
++	_, err = io.WriteString(w, "xt")
++	assert.NoError(t, errors.Join(err, w.Close()))
++	assert.Equal(t, "text", text.String())
++	assert.Equal(t, []int{2, 2}, []int{opened, file.closed})
++}
++
++// The app hears that a file does not open from the first call that needs it.
++func TestLateFileDoesNotOpen(t *testing.T) {
++	gone := errors.New("gone")
++	r := lateReader{sync.OnceValues(func() (io.ReadCloser, error) { return nil, gone })}
++	_, err := io.ReadAll(r)
++	assert.Equal(t, gone, err)
++	assert.NoError(t, r.Close())
++
++	w := lateWriter{sync.OnceValues(func() (io.WriteCloser, error) { return nil, gone })}
++	assert.Equal(t, gone, w.Close()) // nothing written, but the file was to be emptied
++	_, err = w.Write([]byte("text"))
++	assert.Equal(t, gone, err)
++}
+diff --git a/internal/driver/util.go b/internal/driver/util.go
+index 786fce7..58845e9 100644
+--- a/internal/driver/util.go
++++ b/internal/driver/util.go
+@@ -168,8 +168,10 @@ func walkObjectTree(
+ 	}
+ 
+ 	if isClipWithRenderer(obj, renderer) {
+-		clipPos = pos
+-		clipSize = obj.Size()
++		// Within the clip around it: a field scrolled out of a form is not under the finger that presses a button there.
++		end := fyne.NewPos(min(clipPos.X+clipSize.Width, pos.X+obj.Size().Width), min(clipPos.Y+clipSize.Height, pos.Y+obj.Size().Height))
++		clipPos = fyne.NewPos(max(clipPos.X, pos.X), max(clipPos.Y, pos.Y))
++		clipSize = fyne.NewSize(max(end.X-clipPos.X, 0), max(end.Y-clipPos.Y, 0))
+ 	}
+ 
+ 	if beforeChildren != nil {
