@@ -309,6 +309,8 @@ var en = map[string]string{
 	"записей: %d":                      "entries: %d",
 	"В копии записей: %d, сейчас: %d.": "Entries in the backup: %d, now: %d.",
 
+	"Сделать новый код": "Make a new code",
+	"Кода семьи «%s» на этом устройстве нет. Он может быть на другом устройстве семьи. С новым кодом записи останутся, но его придётся ввести на всех её устройствах.": "This device has no code of the family “%s”. Another device of the family may have it. With a new code the entries stay, but it has to be entered on every device of the family.",
 	"Новый код семьи": "New family code",
 	"Записей в семье: %d. Новый код — для этой же семьи или для другой?\n\nФайлы семьи, сохранённые раньше, откроются только со старым кодом: сохраните новый.": "Entries in the family: %d. Is the new code for this family or another one?\n\nFamily files saved before open only with the old code: save a new one.",
 	"Та же семья — записи остаются":     "Same family: entries stay",
@@ -335,7 +337,7 @@ var en = map[string]string{
 	"Выйти":                "Leave",
 	"Выйти из семьи «%s»?": "Leave the family “%s”?",
 	"Это код семьи «%s»":   "This is the code of the family “%s”",
-	"код семьи больше не читается на этом устройстве. Введите его ещё раз: он есть в настройках на других устройствах семьи": "the family code can no longer be read on this device. Enter it again: it is in the settings on the family's other devices",
+	"код семьи больше не читается на этом устройстве. Введите его ещё раз в настройках семьи: он есть на других её устройствах": "the family code can no longer be read on this device. Enter it again in the family's settings: its other devices have it",
 	"Семья «%s»: %w": "Family “%s”: %w",
 	"Эта семья уже есть на устройстве":                                                          "This family is on the device already",
 	"На других устройствах семьи записи останутся. До %s можно вернуться без кода.":             "The entries stay on the family's other devices. You can come back without the code until %s.",

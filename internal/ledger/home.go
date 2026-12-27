@@ -198,32 +198,34 @@ func (h *Home) create() (*Store, error) {
 	return s, nil
 }
 
-// Add puts the device in the ledger of code, as typed or pasted: back in it whole if it left within LeaveDays,
-// otherwise in a ledger without a code yet (a blank one, or one of v0.1.0 put in by hand) or a new one. Beside others,
-// one with backups is a family's that lost its database, and one whose code is lost has a family's entries. Whose code this is
-// nobody can tell: such a one gets it in its settings.
+// Add puts the device in the ledger of code, as typed or pasted: the one here that lost this code, back in it whole if it
+// left within LeaveDays, otherwise in a ledger without a code yet (a blank one, or one of v0.1.0 put in by hand) or a new one.
+// Beside others, one with backups is a family's that lost its database, and whose code this is nobody can tell: it gets one
+// in its settings.
 // It returns the ledger and its sync key.
 func (h *Home) Add(code string) (*Store, []byte, error) {
 	code, err := CleanFamilyCode(code)
 	if err != nil {
 		return nil, nil, err
 	}
-	var free *Store
+	var own, free *Store
 	for _, s := range h.Ledgers {
 		c, lost, err := s.code()
-		if err != nil {
-			return nil, nil, err
-		}
-		if c == code {
+		has, herr := s.HasCode(code)
+		switch {
+		case err != nil || herr != nil:
+			return nil, nil, cmp.Or(err, herr)
+		case has && !lost:
 			return nil, nil, ErrAlreadyIn
-		}
-		if c == "" && free == nil && (len(h.Ledgers)+len(h.Failed) == 1 || !lost && !s.hasFiles()) {
+		case has:
+			own = s
+		case c == "" && !lost && free == nil && (len(h.Ledgers)+len(h.Failed) == 1 || !s.hasFiles()):
 			free = s
 		}
 	}
 	for _, l := range h.Left() {
-		c, _, err := l.Store.code()
-		if err == nil && c != code {
+		has, err := l.Store.HasCode(code)
+		if own != nil || err == nil && !has {
 			continue
 		}
 		if err == nil {
@@ -232,16 +234,16 @@ func (h *Home) Add(code string) (*Store, []byte, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		key, err := l.Store.Key()
-		return l.Store, key, err
+		own = l.Store
 	}
-	if free == nil {
-		if free, err = h.create(); err != nil {
+	s := cmp.Or(own, free)
+	if s == nil {
+		if s, err = h.create(); err != nil {
 			return nil, nil, err
 		}
 	}
-	key, err := free.SetFamily(code)
-	return free, key, err
+	key, err := s.SetFamily(code)
+	return s, key, err
 }
 
 // ComeBack puts the device back in s, a ledger it left within LeaveDays, whole; one that lost its database or its code has

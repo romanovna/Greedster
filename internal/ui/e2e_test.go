@@ -2049,60 +2049,111 @@ func TestE2ELostDatabase(t *testing.T) {
 	papa.wantRow("Здоровье", "Папа")
 }
 
-// TestE2ELostCode: a code that no longer opens on this device, as on a disk moved to another computer. The start says so,
-// the entries are there, and the code typed again brings the family back into sync. Beside another family that one opens.
+// TestE2ELostCode: codes that no longer open on this device, as on a disk moved to another computer. The start says so, the
+// entries are there, and a code typed again brings its own family back into sync, whichever is on screen.
 func TestE2ELostCode(t *testing.T) {
 	test.NewTempApp(t)
 	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
+	granny := install(t, "Бабушка", "", "Русский")
+	theirs := granny.code()
 	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
 	lose := func() {
 		t.Helper()
-		if err := papa.u.store.Set("family", "dpapi:b3RoZXIgY29tcHV0ZXI="); err != nil {
-			t.Fatal(err)
+		for _, s := range papa.u.home.Ledgers {
+			code, err := s.Family()
+			if err == nil {
+				err = s.Set("family", "dpapi:"+code[len(code)-4:]+":b3RoZXIgY29tcHV0ZXI=")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
 		papa.restart()
 	}
 	const lost = "од семьи больше не читается на этом устройстве"
+	start := func(code string) {
+		t.Helper()
+		papa.key(fyne.KeyEscape) // the error; the first-run settings come after it
+		if got := papa.value("Пользователь"); got != "Папа" {
+			t.Errorf("the first-run settings sign as %q, want the name as it was", got)
+		}
+		papa.set(papa.item("Код семьи"), code)
+		papa.tap("Начать")
+	}
 
 	lose()
 	papa.want(strings.Join(papa.screenTexts(), " "), lost)
-	papa.key(fyne.KeyEscape)
-	if got := papa.value("Пользователь"); got != "Папа" {
-		t.Errorf("the first-run settings sign as %q, want the name as it was", got)
+	start(theirs)
+	papa.want(texts(papa.screen()), "Новый код — для этой же семьи или для другой?") // no code of this family: it may have a new one
+	papa.tap("Другая семья — откроется отдельно")
+	papa.wantNoRow("Продукты")
+	exchange(papa, granny)
+	granny.wantNoRow("Продукты")
+	papa.add(field{"Категория", "Аптека"}, field{"Сумма", "300"})
+	exchange(papa, granny)
+	granny.wantRow("Аптека", "Папа")
+
+	papa.pickFamily("Без названия 3A3W")
+	papa.familySettings()
+	papa.form(field{"Код семьи", family}) // its own: nothing to ask
+	exchange(papa, mama)
+	mama.wantRow("Продукты", "Папа", "1 500,00 RUB")
+	papa.familySettings()
+	papa.form(field{"Название семьи", "Ивановы"})
+	papa.pickFamily("Без названия " + theirs[len(theirs)-4:])
+	papa.familySettings()
+	papa.form(field{"Название семьи", "Бабушка"})
+
+	// Both lost: either code will do, whichever family the start has on screen.
+	lose()
+	papa.want(strings.Join(papa.screenTexts(), " "), "Семья «Ивановы»", "Семья «Бабушка»", lost)
+	first, code, second, other := "Бабушка", theirs, "Ивановы", family
+	if familyName(papa.u.store) == first {
+		first, code, second, other = second, other, first, code
 	}
-	papa.set(papa.item("Код семьи"), family)
-	papa.tap("Начать")
+	start(code)
 	if top := papa.w.Canvas().Overlays().Top(); top != nil {
 		t.Fatalf("a dialog over the family: %s", texts(top))
 	}
-	exchange(papa, mama)
-	mama.wantRow("Продукты", "Папа", "1 500,00 RUB")
+	if got := familyName(papa.u.store); got != first || len(papa.u.home.Ledgers) != 2 {
+		t.Errorf("the code of «%s» opened «%s», one of %d families", first, got, len(papa.u.home.Ledgers))
+	}
 
+	// Saved without a code, the family's settings do not give it a new one on their own.
+	papa.pickFamily(second)
+	was, _ := papa.u.store.Get("family")
 	papa.familySettings()
-	papa.form(field{"Название семьи", "Ивановы"})
-	papa.allFamilies()
-	papa.tap("Добавить семью")
-	papa.way("")
-	papa.set(papa.item("Название семьи"), "Бабушка")
-	papa.tap("Добавить")
-	papa.add(field{"Категория", "Аптека"}, field{"Сумма", "300"})
-	papa.pickFamily("Ивановы")
-	lose()
-	papa.want(strings.Join(papa.screenTexts(), " "), "Семья «Ивановы»", lost)
-	papa.key(fyne.KeyEscape)
-	papa.wantRow("Аптека", "300,00 RUB")
-	papa.pickFamily("Ивановы")
-	papa.wantRow("Продукты", "1 500,00 RUB")
+	if papa.submit(field{"Пользователь", "Папуля"}) {
+		t.Error("a family with a lost code is saved without a word about it")
+	}
+	papa.want(texts(papa.screen()), "Сделать новый код")
+	papa.tap("Отмена")
+	name, _ := papa.u.store.Get("name")
+	if now, _ := papa.u.store.Get("family"); now != was || name != "Папуля" {
+		t.Errorf("after Cancel the code is %q, want %q; signed as %q", now, was, name)
+	}
 	papa.familySettings()
-	papa.form(field{"Код семьи", family})
-	mama.add(field{"Категория", "Кафе"}, field{"Сумма", "200"})
-	exchange(mama, papa)
-	papa.tap("Записи")
-	papa.wantRow("Кафе", "Мама")
+	papa.form(field{"Код семьи", other})
+	exchange(papa, mama)
+	exchange(papa, granny)
+	mama.wantNoRow("Аптека")
+	granny.wantNoRow("Продукты")
 	papa.restart()
 	if top := papa.w.Canvas().Overlays().Top(); top != nil {
 		t.Errorf("the next start still says: %s", texts(top))
 	}
+
+	// No other device has the code: a new one, asked for, keeps the entries.
+	papa.pickFamily("Бабушка")
+	lose()
+	papa.key(fyne.KeyEscape)
+	papa.way("")
+	name = familyName(papa.u.store)
+	papa.tap("Начать")
+	if got, err := papa.u.store.Family(); err != nil || got == family || got == theirs || familyName(papa.u.store) != name || len(papa.u.home.Ledgers) != 2 {
+		t.Errorf("a new code for «%s»: %q, %v, on screen «%s» of %d", name, got, err, familyName(papa.u.store), len(papa.u.home.Ledgers))
+	}
+	papa.wantEntries(1)
 }
 
 // TestE2EComeBackWithoutCode: a family without a code, its entries back from a backup, is left and brought back whole. Beside

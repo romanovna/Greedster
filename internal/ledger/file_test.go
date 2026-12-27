@@ -192,8 +192,8 @@ func TestFamilyFileIsNoSyncStep(t *testing.T) {
 	}
 }
 
-// TestFamilyFileWithoutCode: a ledger that has not joined a family has no key, so it neither saves a file nor stands
-// in the way of loading one into another family.
+// TestFamilyFileWithoutCode: a ledger that has not joined a family, or lost its code, has no key, so it neither saves a file
+// nor stands in the way of loading one into another family. A file of none of the others may be of the one with the lost code.
 func TestFamilyFileWithoutCode(t *testing.T) {
 	blank, papa := newNode(t, nil), member(t, testCode)
 	if data, err := blank.File(); err == nil {
@@ -203,6 +203,15 @@ func TestFamilyFileWithoutCode(t *testing.T) {
 	mama := member(t, testCode)
 	if store, _, err := newLAN(blank, mama).LoadFile(must(papa.File())); err != nil || store != mama.Store {
 		t.Errorf("a ledger without a code stopped the load: %v", err)
+	}
+	if err := blank.Store.Set("family", foreign(otherCode)); err != nil {
+		t.Fatal(err)
+	}
+	if store, _, err := newLAN(blank, mama).LoadFile(must(papa.File())); err != nil || store != mama.Store {
+		t.Errorf("a ledger with a lost code stopped the load: %v", err)
+	}
+	if _, _, err := newLAN(blank, member(t, NewFamilyCode())).LoadFile(must(papa.File())); !errors.Is(err, ErrCodeLost) {
+		t.Errorf("a file that no code here opens, one of them lost: %v, want ErrCodeLost", err)
 	}
 }
 

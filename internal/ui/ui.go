@@ -1517,29 +1517,36 @@ func (u *ui) settings(first bool) {
 				return err
 			}
 		}
-		family, _ := u.store.Family() // a try before this one may have got into it, and no further
+		family, ferr := u.store.Family() // a try before this one may have got into it, and no further
+		lost := errors.Is(ferr, ledger.ErrCodeLost)
 		me := strings.TrimSpace(name.Text)
 		err := u.store.Set("name", me)
 		if t := strings.TrimSpace(title.Text); t != was { // untouched, it must not overwrite a name another device gave since
 			err = errors.Join(err, u.store.SetTitle(t))
 		}
+		has, herr := u.store.HasContent()
+		has = has || herr != nil // only a ledger with content has something to carry over or keep back
 		if c == "" {
+			if !first && has && family == "" { // the field was empty before: nobody has cleared it for a new code
+				u.askNewCode(fresh)
+				return err
+			}
 			c = fresh
 		}
 		// Checked again: Enter can submit past the form, and a bad code must not drop the device into a new family.
 		if c, cerr := ledger.CleanFamilyCode(c); cerr != nil {
 			err = errors.Join(err, errors.New(tr("код неполный или с опечаткой")))
-		} else if other := u.otherFamily(c); err == nil && other != nil {
+		} else if other := u.otherFamily(c); err == nil && other != nil && !(first && lost) {
 			err = fmt.Errorf(tr("Это код семьи «%s»"), familyName(other))
 		} else if err == nil && c != family {
-			// Only a ledger with content has something to carry over or keep back.
-			has, herr := u.store.HasContent()
-			has = has || herr != nil
 			alone := len(u.home.Ledgers)+len(u.home.Failed) == 1
+			own, _ := u.store.HasCode(c) // a lost one, typed in again
 			switch {
-			case first && (alone || !has):
-				err = u.addFamily(c, "", me) // back into a family left lately, or into this ledger
-			case has && (family != "" || first && c != fresh):
+			case own || first && c == fresh && has:
+				err = u.changeCode(c)
+			case other != nil || first && !lost && (alone || !has):
+				err = u.addFamily(c, "", me) // into the family of that code, one left lately included, or into this ledger
+			case has && (family != "" || lost || first):
 				u.askFamily(c) // the same family's code or another's
 			default:
 				err = u.changeCode(c)
@@ -1596,6 +1603,20 @@ func (u *ui) changeCode(code string) error {
 	u.startSync()
 	u.showStatus()
 	return err
+}
+
+// askNewCode asks before the family on screen, with entries but no code, gets the new code: its other devices then need it.
+func (u *ui) askNewCode(code string) {
+	msg := widget.NewLabel(fmt.Sprintf(tr("Кода семьи «%s» на этом устройстве нет. Он может быть на другом устройстве семьи. С новым кодом записи останутся, но его придётся ввести на всех её устройствах."), familyName(u.store)))
+	msg.Wrapping = fyne.TextWrapWord
+	u.showFitted(dialog.NewCustomConfirm(tr("Новый код семьи"), tr("Сделать новый код"), tr("Отмена"), msg, func(ok bool) {
+		if !ok {
+			return
+		}
+		if err := u.changeCode(code); err != nil {
+			u.showError(err)
+		}
+	}, u.w))
 }
 
 // askFamily asks whether a new code is the same family's or another's: the ledger must go only to its own family.

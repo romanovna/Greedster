@@ -160,10 +160,10 @@ func (u *ui) sign(s *ledger.Store, title, name string) error {
 	return err
 }
 
-// otherFamily is the device's other family with that code, if any.
+// otherFamily is the device's other family with that code, a lost one included, if any.
 func (u *ui) otherFamily(code string) *ledger.Store {
 	for _, s := range u.home.Ledgers {
-		if c, _ := s.Family(); c == code && s != u.store {
+		if has, _ := s.HasCode(code); has && s != u.store {
 			return s
 		}
 	}
@@ -359,9 +359,8 @@ func familyName(s *ledger.Store) string {
 	if t, _ := s.Title(); t != "" {
 		return t
 	}
-	code, _ := s.Family()
-	if i := strings.LastIndex(code, "-"); i >= 0 {
-		return tr("Без названия") + " " + code[i+1:]
+	if end, _ := s.CodeEnd(); end != "" {
+		return tr("Без названия") + " " + end
 	}
 	return tr("Новая семья")
 }

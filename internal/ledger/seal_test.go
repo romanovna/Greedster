@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,6 +39,9 @@ func swapSealer(t *testing.T, p, u func([]byte) ([]byte, error)) {
 	t.Cleanup(func() { protect, unprotect = wasP, wasU })
 	protect, unprotect = p, u
 }
+
+// foreign is code as sealed on another computer.
+func foreign(code string) string { return sealedMark + codeEnd(code) + ":b3RoZXIgY29tcHV0ZXI=" }
 
 // inClear is what the file at path holds of the codes and of the LAN keys made from them.
 func inClear(t *testing.T, path string, codes ...string) (found []string) {
@@ -93,73 +97,83 @@ func TestCodeKeptWithoutSealer(t *testing.T) {
 	}
 }
 
-// TestCodeLost: a code sealed on another computer costs neither the start nor an entry. Its family takes a code typed again
-// when it is the only one here. Beside others another family's code goes to a ledger of its own, never to those entries.
+// TestCodeLost: codes sealed on another computer cost neither the start nor an entry. A code typed again finds its own family,
+// here or left lately, and never another's entries.
 func TestCodeLost(t *testing.T) {
-	const foreign = sealedMark + "b3RoZXIgY29tcHV0ZXI="
 	granny := NewFamilyCode()
 	dir := t.TempDir()
 	h := must(OpenHome(dir))
 	defer func() { h.Close() }()
-	restart := func() {
-		t.Helper()
-		h.Close()
-		h = must(OpenHome(dir))
-	}
 	add := func(code string) *Store {
 		t.Helper()
-		s, _, err := h.Add(code)
-		if err != nil {
-			t.Fatal(err)
+		s, key, err := h.Add(code)
+		if err != nil || key == nil || must(s.Family()) != code {
+			t.Fatalf("added with the key %x, %v", key, err)
 		}
 		return s
 	}
-	lose := func(s *Store) {
+	// lose has every family's code sealed elsewhere, as when the folder moves to another computer, and starts again.
+	lose := func() {
 		t.Helper()
-		if err := errors.Join(s.Set("family", foreign), s.Set("was", foreign)); err != nil {
-			t.Fatal(err)
+		for _, s := range append(slices.Collect(maps.Keys(h.left)), h.Ledgers...) {
+			if code, _ := s.Family(); code != "" { // else lost before
+				if err := errors.Join(s.Set("family", foreign(code)), s.Set("was", foreign(""))); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
-		restart()
+		h.Close()
+		h = must(OpenHome(dir))
+	}
+	// at is the ledger that holds an entry of category, among those here and those left.
+	at := func(category string) *Store {
+		t.Helper()
+		for _, s := range append(slices.Collect(maps.Keys(h.left)), h.Ledgers...) {
+			if es := must(s.Entries()); len(es) == 1 && es[0].Category == category {
+				return s
+			}
+		}
+		t.Fatalf("no ledger holds %s alone", category)
+		return nil
 	}
 
-	lose(add(testCode))
-	s := h.Opened()
-	if key, err := s.Key(); key != nil || !errors.Is(err, ErrCodeLost) || must(s.Get("family")) != foreign {
+	mustSave(t, add(testCode), expense("Еда", 100))
+	lose()
+	s := at("Еда")
+	if key, err := s.Key(); key != nil || !errors.Is(err, ErrCodeLost) || must(s.Get("family")) != foreign(testCode) {
 		t.Errorf("the key is %x, %v; want ErrCodeLost, and the seal as it was: it may open at the next start", key, err)
 	}
-	mustSave(t, s, expense("Еда", 100))
-	if add(testCode) != s || must(s.Family()) != testCode || len(h.Formers()) != 0 {
-		t.Errorf("typed again, the code went to another ledger, or left %d former families", len(h.Formers()))
+	if other := add(granny); other == s {
+		t.Error("another family's code took the entries of the only family here")
+	}
+	if add(testCode) != s || len(h.Ledgers) != 2 || len(h.Formers()) != 0 {
+		t.Errorf("typed again, the code went to another ledger, one of %d, or left %d former families", len(h.Ledgers), len(h.Formers()))
 	}
 	if _, err := s.SetFamily(otherCode); err != nil || len(h.Formers()) != 1 { // its old keys are still lost
 		t.Errorf("a new code after that: %v, %d former families, want the one of the code before", err, len(h.Formers()))
 	}
+	mustSave(t, h.Ledgers[slices.IndexFunc(h.Ledgers, func(x *Store) bool { return x != s })], expense("Дом", 100))
 
-	lose(s)
-	s = h.Ledgers[0]
-	other := must(h.create())
-	if _, err := other.SetFamily(testCode); err != nil {
-		t.Fatal(err)
-	}
-	if h.Opened() != other {
-		t.Error("a start opens the family with the lost code, though another has one")
-	}
-	third := add(granny)
-	if third == s || third == other || len(h.Ledgers) != 3 {
-		t.Errorf("a third family's code opened one of the two here, %d ledgers", len(h.Ledgers))
-	}
-	path := s.path
-	lose(third) // joined and not synced yet: without entries it must not pass for a blank ledger
+	add(testCode) // joined and not synced yet: without entries it must not pass for a blank ledger
+	lose()
 	if len(h.Ledgers) != 3 {
-		t.Errorf("%d ledgers after a start, want all 3", len(h.Ledgers))
+		t.Errorf("%d ledgers after a start without codes, want all 3", len(h.Ledgers))
 	}
-	s = h.Ledgers[slices.IndexFunc(h.Ledgers, func(x *Store) bool { return x.path == path })]
+	if g := at("Дом"); add(granny) != g || h.Opened() != g || len(h.Ledgers) != 3 {
+		t.Errorf("Grandma's code did not go to her entries, or a start opens another family of %d", len(h.Ledgers))
+	}
 
+	s = at("Еда")
 	if err := h.Leave(s); err != nil {
 		t.Fatal(err)
 	}
 	add(NewFamilyCode()) // a lost code among the families left does not stand in its way
-	if err := h.ComeBack(s); err != nil || !slices.Contains(h.Ledgers, s) || len(must(s.Entries())) != 1 {
-		t.Errorf("the family with the lost code came back with %v", err)
+	if add(otherCode) != s || len(h.Left()) != 0 {
+		t.Error("the code of a family left lately, its own one lost, did not bring it back")
+	}
+	lose()
+	s = at("Еда")
+	if err := errors.Join(h.Leave(s), h.ComeBack(s)); err != nil || !slices.Contains(h.Ledgers, s) {
+		t.Errorf("a family left without a code to read came back with %v", err)
 	}
 }

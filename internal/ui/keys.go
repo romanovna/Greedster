@@ -29,7 +29,7 @@ func (u *ui) showDialog(d dialog.Dialog, dismiss func()) {
 
 func (u *ui) showError(err error) { u.openDialog(dialog.NewError(plain(err), u.w)) }
 
-// showErrorFirst shows err and, once it is closed, the first-run settings if they are due: over it they would hide it.
+// showErrorFirst shows err and, once it is closed, the first-run settings if they are due: opened at once, they would cover it.
 func (u *ui) showErrorFirst(err error) {
 	d := dialog.NewError(plain(err), u.w)
 	d.SetOnClosed(u.setUp)

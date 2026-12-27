@@ -86,9 +86,14 @@ func (l *LAN) LoadFile(data []byte) (*Store, int, error) {
 
 // fileFor returns the Node of the family a file's box is sealed for, and the key that opens it.
 func (l *LAN) fileFor(box []byte) (*Node, []byte, error) {
+	none := ErrOtherFamily
 	for _, n := range l.Nodes() {
 		key, err := n.Store.fileKey()
 		if errors.Is(err, errNoKey) {
+			continue
+		}
+		if errors.Is(err, ErrCodeLost) {
+			none = err // it may be that family's
 			continue
 		}
 		if err != nil {
@@ -98,7 +103,7 @@ func (l *LAN) fileFor(box []byte) (*Node, []byte, error) {
 			return n, key, nil
 		}
 	}
-	return nil, nil, ErrOtherFamily
+	return nil, nil, none
 }
 
 // differ counts the entries added, edited or deleted between two lists.
