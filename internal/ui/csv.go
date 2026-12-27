@@ -71,7 +71,7 @@ func (u *ui) importFile() {
 					u.importPicked(r)
 				}
 			})
-		}, fileWindow{u.w}))
+		}, u.fileWindow()))
 	}, u.w)
 	u.showFitted(d)
 }

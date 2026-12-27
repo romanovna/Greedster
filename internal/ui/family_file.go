@@ -46,7 +46,7 @@ func (u *ui) saveFile(name string, data []byte, saved func()) {
 				}
 			})
 		})
-	}, fileWindow{u.w})
+	}, u.fileWindow())
 	d.SetFileName(name)
 	u.openDialog(d)
 }

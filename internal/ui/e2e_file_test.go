@@ -218,10 +218,166 @@ func TestE2EFileDialogSpeaksTheAppsLanguage(t *testing.T) {
 			papa.tap(tr("Выбрать файл"))
 			papa.wantFolders(say.folders)
 			test.Tap(find(papa.screen(), func(b *widget.Button) bool { return b.Icon == theme.FolderNewIcon() }))
-			find[*widget.Entry](papa.screen(), nil).SetText(name + "/2026")
+			find[*entry](papa.screen(), nil).SetText(name + "/2026")
 			papa.tap(fynelang.L("Create Folder"))
 			papa.want(texts(papa.screen()), say.noFolder)
 		})
+	}
+}
+
+// TestE2EEscapeInFileWindows: Escape closes one window of the file picker at a time, as its No, OK or Cancel does,
+// with the cursor in a name and after a click on a folder too. What was typed or picked is still the name saved under.
+func TestE2EEscapeInFileWindows(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "") // it may name other folders
+	documents := filepath.Join(home, "Documents")
+	if err := os.Mkdir(documents, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	test.NewTempApp(t)
+	papa := install(t, "Папа", family, "Русский")
+	if err := papa.u.store.SetTitle("Дом"); err != nil {
+		t.Fatal(err)
+	}
+	name := "Дом-" + time.Now().Format(time.DateOnly) + ".greedster"
+	canvas := papa.w.Canvas()
+	openSave := func() {
+		t.Helper()
+		papa.u.saveFamily()
+		papa.u.parsing.Wait()
+	}
+	escape := func(what string, left int) {
+		t.Helper()
+		papa.key(fyne.KeyEscape)
+		if n := len(canvas.Overlays().List()); n != left {
+			t.Fatalf("Escape on %s leaves %d windows open, want %d: %s", what, n, left, texts(papa.screen()))
+		}
+	}
+	click := func(label string) {
+		t.Helper()
+		l := find(papa.screen(), func(l *widget.Label) bool { return l.Text == label })
+		if l == nil {
+			t.Fatalf("no %q in the picker: %s", label, texts(papa.screen()))
+		}
+		test.TapCanvas(canvas, fyne.CurrentApp().Driver().AbsolutePositionForObject(l).AddXY(2, 2))
+	}
+
+	openSave()
+	if field := find[*entry](papa.screen(), nil); canvas.Focused() != fyne.Focusable(field) {
+		t.Errorf("the save window opens with the cursor in %T, not in the name", canvas.Focused())
+	}
+	escape("the save window, the cursor in the name", 0)
+	for _, folder := range []string{"Личная папка", "Документы"} { // the first is open already
+		openSave()
+		click(folder)
+		escape("the save window after a click on "+folder, 0)
+	}
+	papa.u.importFile()
+	papa.tap("Выбрать файл")
+	click("Личная папка")
+	escape("the window to pick a file after a click on a folder", 0)
+
+	// A folder has the name already.
+	at := filepath.Join(home, name)
+	if err := os.Mkdir(at, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	openSave()
+	papa.pickSave()
+	papa.want(texts(papa.screen()), "Папка с таким именем уже есть")
+	escape("«Файл не сохранён»", 1)
+	escape("the save window under it", 0)
+	if err := os.Remove(at); err != nil {
+		t.Fatal(err)
+	}
+
+	// A file has it: Escape keeps the old one.
+	old := []byte("saved in the morning")
+	if err := os.WriteFile(at, old, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	openSave()
+	papa.pickSave()
+	papa.want(texts(papa.screen()), "Заменить файл?")
+	escape("«Заменить файл?»", 1)
+	if got, err := os.ReadFile(at); err != nil || !bytes.Equal(got, old) {
+		t.Fatalf("after Escape the old file is %q, %v", got, err)
+	}
+
+	newFolder := func() {
+		t.Helper()
+		test.Tap(find(papa.screen(), func(b *widget.Button) bool { return b.Icon == theme.FolderNewIcon() }))
+	}
+	newFolder()
+	escape("«Новая папка»", 1)
+	newFolder()
+	canvas.FocusNext()
+	test.Type(canvas.Focused(), "Архив")
+	escape("«Новая папка», the cursor in the name", 1)
+	if _, err := os.Stat(filepath.Join(home, "Архив")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Escape made the folder: %v", err)
+	}
+	newFolder()
+	canvas.FocusNext()
+	test.Type(canvas.Focused(), name+"/2026") // a file stands there
+	papa.tap(fynelang.L("Create Folder"))
+	papa.want(texts(papa.screen()), "Папка не создана")
+	escape("«Папка не создана»", 1)
+
+	// The name typed after all that, before the one offered, is the one saved under, and Enter saves.
+	canvas.Focus(find[*entry](papa.screen(), nil)) // a click on a button took the cursor out of it
+	test.Type(canvas.Focused(), "Наш ")
+	papa.key(fyne.KeyReturn)
+	papa.u.parsing.Wait()
+	papa.want(texts(papa.screen()), "Файл сохранён")
+	if got, err := os.ReadFile(filepath.Join(home, "Наш "+name)); err != nil || !ledger.IsFamilyFile(got) {
+		t.Errorf("the file under the typed name is %q, %v", got, err)
+	}
+	escape("«Файл сохранён»", 0)
+
+	// A file picked on the right gives its name to the field.
+	openSave()
+	picked := find[*entry](papa.screen(), nil)
+	picked.SetText("")
+	click(strings.TrimSuffix(name, ".greedster"))
+	if picked.Text != name {
+		t.Errorf("the field says %q after a click on %s", picked.Text, name)
+	}
+
+	// A folder picked on the left is the one saved in, and going away from it and back works.
+	for _, folder := range []string{"Документы", "Личная папка", "Документы"} {
+		click(folder)
+	}
+	papa.pickSave()
+	papa.want(texts(papa.screen()), "Файл сохранён")
+	if got, err := os.ReadFile(filepath.Join(documents, name)); err != nil || !ledger.IsFamilyFile(got) {
+		t.Errorf("the file in the folder picked is %q, %v", got, err)
+	}
+	escape("«Файл сохранён»", 0)
+
+	// The left side shows the folder open, also one gone into on the right, and leads back home from it.
+	openSave()
+	lit := func(row int) {
+		t.Helper()
+		l := find[*folderList](papa.screen(), nil)
+		open := l.OnSelected
+		l.OnSelected = func(int) { t.Errorf("row %d on the left is not the one lit", row) } // silent for the one that is
+		l.Select(row)
+		l.OnSelected = open
+	}
+	lit(2) // «Документы», where the last file went
+	for _, to := range []struct {
+		folder string
+		row    int
+	}{{"Личная папка", 0}, {"Documents", 2}, {"Личная папка", 0}} {
+		click(to.folder)
+		lit(to.row)
+	}
+	find[*entry](papa.screen(), nil).SetText("Дома.greedster")
+	papa.pickSave()
+	if _, err := os.Stat(filepath.Join(home, "Дома.greedster")); err != nil {
+		t.Errorf("a click on the home folder did not go back there: %v", err)
 	}
 }
 
@@ -229,7 +385,7 @@ func TestE2EFileDialogSpeaksTheAppsLanguage(t *testing.T) {
 func (d *device) wantFolders(want []string) {
 	d.t.Helper()
 	var got []string
-	walk(find[*widget.List](d.screen(), nil), func(o fyne.CanvasObject) bool {
+	walk(find[*folderList](d.screen(), nil), func(o fyne.CanvasObject) bool {
 		if l, ok := o.(*widget.Label); ok {
 			got = append(got, l.Text)
 		}
