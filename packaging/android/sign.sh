@@ -15,7 +15,7 @@ grep -q '^Verified using v[23] scheme.*: true' /tmp/signature || fail "no v2 or 
 grep -q "certificate SHA-256 digest: $(cat /key.sha256)\$" /tmp/signature || fail "signed by a key other than the one pinned in packaging/android/key.sha256"
 
 aapt2 dump badging "$apk" >/tmp/badging
-grep -q "^package: name='$app_id' versionCode='$build' versionName='$version'" /tmp/badging || fail "ID, version or build is not the one in FyneApp.toml"
+grep -q "^package: name='$app_id' versionCode='$build' versionName='$version'" /tmp/badging || fail "the package name is not ANDROID_ID of packaging/Taskfile.yml, or the version or build is not the one in FyneApp.toml"
 grep -q "^targetSdkVersion:'36'" /tmp/badging || fail "targetSdk is not 36"
 grep -q "^minSdkVersion:'29'" /tmp/badging || fail "minSdk is not 29, and before Android 10 uninstalling deletes the entries without asking"
 ! grep -q debuggable /tmp/badging || fail "it is debuggable, so anyone with a cable reads the entries"

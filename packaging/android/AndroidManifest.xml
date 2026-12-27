@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.greedster.app" android:versionCode="@BUILD@" android:versionName="@VERSION@">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.romanovna.greedster" android:versionCode="@BUILD@" android:versionName="@VERSION@">
 	<uses-sdk android:minSdkVersion="29" />
 	<application android:label="Greedster" android:debuggable="false" android:allowBackup="false" android:hasFragileUserData="true" android:enableOnBackInvokedCallback="false"
 		android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">

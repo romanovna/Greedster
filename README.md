@@ -45,9 +45,11 @@ A device away from home gets the entries by file. "Settings" → "Save a family 
 
 ## On an Android phone
 
-You need Android 10 or later and a 64-bit phone. Send `Greedster-<version>-android-arm64.apk` to the phone and tap the file there. When Android refuses, tap "Settings" and turn on "Allow from this source".
+You need Android 10 or later and a 64-bit phone. Send `Greedster-<version>-android-arm64.apk` to the phone and tap the file there. When Android refuses, tap "Settings" and turn on "Allow from this source". If Android blocks the app because of its developer check, ask whoever gave you the file to add your phone to the list in Android Developer Console.
 
 A new version installs the same way, over the old one. **Do not uninstall the old version first: the entries are in it.** If Android says that the "package conflicts with an existing package", the file was signed by someone else: ask whoever gave you the file. If it calls the package invalid, the file did not arrive whole or is older than the installed app.
+
+To Android, version 0.3.0 and older are another app: a newer one installs beside them, without the entries. Let the old one sync with a computer, or save a family file in it, and close it. In the new one join the same family by its code, then wait for the entries or load the file. **Uninstall the old one only after you have checked the entries in the new one.**
 
 The phone syncs only while Greedster is on its screen.
 
