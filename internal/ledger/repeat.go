@@ -87,7 +87,7 @@ func (s *Store) Repeat(today string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	// A year back at most: a series started on a mistyped year would fill the journal with decades of entries.
+	// A year back at most: a series started on a mistyped year would fill the ledger with decades of entries.
 	since := t.AddDate(-1, 0, 0).Format(time.DateOnly)
 	running, err := rules(s.db)
 	if err != nil {

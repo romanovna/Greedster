@@ -976,7 +976,7 @@ func TestSettingsPersist(t *testing.T) {
 	}
 }
 
-func TestHasJournal(t *testing.T) {
+func TestHasContent(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "j.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -984,12 +984,12 @@ func TestHasJournal(t *testing.T) {
 	defer s.Close()
 	check := func(want bool, what string) {
 		t.Helper()
-		got, err := s.HasJournal()
+		got, err := s.HasContent()
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got != want {
-			t.Fatalf("HasJournal() after %s = %v, want %v", what, got, want)
+			t.Fatalf("HasContent() after %s = %v, want %v", what, got, want)
 		}
 	}
 	check(false, "open")
@@ -1015,8 +1015,8 @@ func TestHasJournal(t *testing.T) {
 	if err := named.SetTitle("Ивановы"); err != nil {
 		t.Fatal(err)
 	}
-	if has, err := named.HasJournal(); err != nil || !has {
-		t.Fatalf("HasJournal() with only a name = %v, %v, want true", has, err)
+	if has, err := named.HasContent(); err != nil || !has {
+		t.Fatalf("HasContent() with only a name = %v, %v, want true", has, err)
 	}
 }
 

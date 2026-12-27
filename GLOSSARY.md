@@ -12,6 +12,7 @@ _Avoid_: household, group
 
 **Ledger**:
 A family's entries and all that is kept with them. Every device of the family holds it whole, and sync makes them alike. The app's own texts only say family.
+_Avoid_: journal
 
 **Family account**:
 A bank account of a family member, learned from the statements imported into the family.

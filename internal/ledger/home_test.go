@@ -182,9 +182,9 @@ func TestLostDatabaseKeepsBackups(t *testing.T) {
 	}
 }
 
-// TestAddTakesTheOnlyJournal: a journal without a code, the device's only one, gets the code typed at the first start,
+// TestAddTakesTheOnlyLedger: a ledger without a code, the device's only one, gets the code typed at the first start,
 // though a backup of it is there already.
-func TestAddTakesTheOnlyJournal(t *testing.T) {
+func TestAddTakesTheOnlyLedger(t *testing.T) {
 	h := must(OpenHome(t.TempDir()))
 	defer h.Close()
 	s := h.Ledgers[0]
@@ -193,7 +193,7 @@ func TestAddTakesTheOnlyJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, _, err := h.Add(testCode); err != nil || got != s {
-		t.Errorf("Add = %v, %v, want the journal already there", got, err)
+		t.Errorf("Add = %v, %v, want the ledger already there", got, err)
 	}
 }
 
@@ -477,7 +477,7 @@ func TestDamagedOnlyFamily(t *testing.T) {
 	}
 }
 
-// TestAddBesideDamaged: a family added again by its code gets a folder of its own, not the only open journal, which has
+// TestAddBesideDamaged: a family added again by its code gets a folder of its own, not the only open ledger, which has
 // no code to tell whose it is.
 func TestAddBesideDamaged(t *testing.T) {
 	dir := t.TempDir()

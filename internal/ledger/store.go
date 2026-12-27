@@ -452,8 +452,8 @@ func allCells(db *sql.DB, order string) ([]Cell, error) {
 	return out, rows.Err()
 }
 
-// HasJournal reports whether the store holds anything besides exchange rates and the device registry.
-func (s *Store) HasJournal() (bool, error) {
+// HasContent reports whether the ledger holds anything besides exchange rates and the device registry.
+func (s *Store) HasContent() (bool, error) {
 	var any bool
 	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM cells WHERE entity NOT GLOB 'rates/*' AND entity NOT GLOB 'device/*')`).Scan(&any)
 	return any, err

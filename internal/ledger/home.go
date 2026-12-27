@@ -199,7 +199,7 @@ func (h *Home) create() (*Store, error) {
 }
 
 // Add puts the device in the ledger of code, as typed or pasted: back in it whole if it left within LeaveDays,
-// otherwise in a ledger without a code yet (a blank one, or a v0.1.0 journal put in by hand) or a new one. Beside others,
+// otherwise in a ledger without a code yet (a blank one, or one of v0.1.0 put in by hand) or a new one. Beside others,
 // one with backups is a family's that lost its database, and whose code this is nobody can tell: it gets one in its settings.
 // It returns the ledger and its sync key.
 func (h *Home) Add(code string) (*Store, []byte, error) {

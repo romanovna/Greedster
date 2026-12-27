@@ -290,7 +290,7 @@ func TestRevivePaymentOnce(t *testing.T) {
 		}
 	}
 	for name, c := range map[string]struct {
-		lose func(t *testing.T, papa, mama *Node, typed Entry) // the entry in question goes from Papa's journal
+		lose func(t *testing.T, papa, mama *Node, typed Entry) // the entry in question goes from Papa's ledger
 		come func(t *testing.T, papa, mama *Node, typed Entry) // and its payment gets there
 	}{
 		"the statement read again": {func(t *testing.T, papa, _ *Node, typed Entry) {
@@ -370,7 +370,7 @@ func TestRevivePaymentOnce(t *testing.T) {
 			c.lose(t, papa, mama, typed)
 			open := must(papa.Store.Deleted(t.Context()))
 			if len(open) != 1 {
-				t.Fatalf("deleted entries %v, want the one whose payment is not in the journal", open)
+				t.Fatalf("deleted entries %v, want the one whose payment is not in the ledger", open)
 			}
 			c.come(t, papa, mama, typed)
 			want := only(t, papa.Store)
@@ -381,7 +381,7 @@ func TestRevivePaymentOnce(t *testing.T) {
 				t.Errorf("%d entries are back, want none", n)
 			}
 			if got := only(t, papa.Store); got != want {
-				t.Errorf("the journal holds %v, want %v", got, want)
+				t.Errorf("the ledger holds %v, want %v", got, want)
 			}
 		})
 	}
@@ -398,11 +398,11 @@ func TestReviveAfterLostPayment(t *testing.T) {
 	syncTo(t, papa, mama)
 	revive(t, papa.Store)
 	if e := only(t, papa.Store); e.ID != bankID {
-		t.Errorf("the journal holds %v, want the payment", e)
+		t.Errorf("the ledger holds %v, want the payment", e)
 	}
 }
 
-// With its payment not in the journal the entry comes back whole, its match included. It is offered again once the
+// With its payment not in the ledger the entry comes back whole, its match included. It is offered again once the
 // person deletes the payment that came in its place.
 func TestReviveWithMatch(t *testing.T) {
 	s := newNode(t, testKey()).Store
@@ -469,13 +469,13 @@ func TestReviveTwoOfOnePayment(t *testing.T) {
 				t.Errorf("%s: %d entries are back, want one", name, n)
 			}
 			if got := only(t, s); got.ID != revived(es[first].ID) {
-				t.Errorf("%s: the journal holds %v, want %v", name, got, es[first])
+				t.Errorf("%s: the ledger holds %v, want %v", name, got, es[first])
 			}
 		}
 	}
 }
 
-// Payments of two statements claimed the entry, and only the one it lost to the other match is in the journal.
+// Payments of two statements claimed the entry, and only the one it lost to the other match is in the ledger.
 func TestReviveOneOfTwoClaims(t *testing.T) {
 	papa, mama := newNode(t, testKey()).Store, newNode(t, testKey()).Store
 	typed := mustSave(t, papa, expense("Продукты", 150000))
