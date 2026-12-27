@@ -219,7 +219,7 @@ func withPairs(changed, all map[string]string) {
 }
 
 // Delete marks an entry deleted on every device and blanks its other fields, so its amount and note
-// stop travelling with every sync and sitting in every new copy. There is no undelete.
+// stop travelling with every sync and sitting in every new backup. There is no undelete.
 func (s *Store) Delete(id string) error {
 	tx, err := s.db.Begin()
 	if err != nil {

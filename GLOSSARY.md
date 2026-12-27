@@ -8,7 +8,10 @@ Greedster keeps a family's income and expenses on each of its devices, and the d
 
 **Family**:
 One or more people whose money is one financial history. Grandma, whose books Mama keeps, is a family of her own. A family is in Greedster when some device keeps its entries, whether or not its members have one.
-_Avoid_: household, group, burrow
+_Avoid_: household, group
+
+**Ledger**:
+A family's entries and all that is kept with them. Every device of the family holds it whole, and sync makes them alike. The app's own texts only say family.
 
 **Family account**:
 A bank account of a family member, learned from the statements imported into the family.
@@ -23,7 +26,7 @@ One income or expense of a family: a date, an amount in one currency, a category
 _Avoid_: record, transaction, operation, row
 
 **Kind**:
-Whether an entry is an expense or an income. In Russian they are «расход» and «доход», never «трата».
+Whether an entry is an expense or an income. In Russian they are «расход» and «доход», never «трата». Forms and CSV files label it «Тип», "Type".
 _Avoid_: type, sign
 
 **Category**:
@@ -31,7 +34,7 @@ What an entry was for, such as Food or Rent, under one name on every device of t
 _Avoid_: tag, group
 
 **Preset category**:
-A category that comes with the app.
+A category that comes with the app; any other is the family's own.
 _Avoid_: default category, system category
 
 **Note**:
@@ -67,7 +70,7 @@ A new entry prefilled from an existing one.
 _Avoid_: copy
 
 **Series**:
-The entries that repeat monthly on one day of the month, from the one where repeating was ticked until it is unticked.
+The entries that repeat monthly on one day of the month, from the one where repeating was ticked until it is unticked. Ticking it again goes on with the same series.
 _Avoid_: recurring payment, template, subscription, repeat rule
 
 **Monthly entry**:
@@ -78,23 +81,36 @@ _Avoid_: copy, recurring entry
 An account statement in PDF issued by a bank, imported as entries.
 _Avoid_: extract, bank PDF
 
+**Payment**:
+One line of a statement: money that came into the account or left it. An import makes an entry of each one the family has not imported yet, unless it is a transfer within the family or matches an entry typed by hand. The app's own texts call it «операция», "transaction".
+
+**Filing**:
+Giving an entry its category. A person does it by hand; a payment's entry the app files on its own, under the category the family chose for that shop or person, else the one the shop is known for, else Other. The app never changes a category a person chose.
+_Avoid_: auto-categorization
+
 **Match**:
 A payment in a statement and the entry typed by hand that stands for it: the payment is not imported on its own. If the entry is gone and nobody left the payment out knowingly, the payment comes in as if imported.
 _Avoid_: reconciliation, link
 
 **Confirmed entry**:
-An entry that a statement shows with its sum, and whose sum, type and date nobody has changed since: imported from it, or typed by hand and matched with a payment in it. In Russian it is «сверено».
+An entry that a statement shows with its sum, and whose sum, kind and date nobody has changed since: imported from it, or typed by hand and matched with a payment in it. In Russian it is «сверено».
 _Avoid_: verified, reconciled, checked
 
 **Family code**:
 The random secret that lets a device into a family; devices with the same code sync. A device shows it as letters or as a QR code for a phone to read.
-_Avoid_: password, burrow code, PIN
+_Avoid_: password, PIN
 
 **Family file**:
 A file with everything a family keeps, sealed with its family code. It carries entries to a device the home network does not reach, and is a copy off the device.
 _Avoid_: sync file, export, backup
 
+**Leave**:
+To stop keeping a family on one device. Its entries stay on the family's other devices; on this one they can be brought back without the code for 30 days, and then they are deleted, or sooner if someone asks.
+_Avoid_: log out, delete
+
 ### Tabs
+
+Planned: the app has no tabs yet. How they are to be stored is in [ADR 0001](docs/adr/0001-tabs-are-a-signed-log.md).
 
 **Tab**:
 The bills of one evening or one trip, shared by several people who each keep their own money, in one currency. It lives days or weeks, until everyone has settled; costs shared for months, as roommates share them, are not a tab.
@@ -155,17 +171,17 @@ How many units of a currency one US dollar bought on a date: the rate source's f
 _Avoid_: course
 
 **Missing rate**:
-An entry whose date has no rate yet. Sums leave it out until the rate arrives, except that an entry in RUB counts in ₽ at once and only the sums in $ wait for it.
+No rate for the date of an entry, as a rule because it is not out or not loaded yet. Sums leave the entry out while it is missing, except that one in RUB counts in ₽ at once and only the sums in $ wait. Meanwhile only the hamster's mood and a search by amount go by the last rate before that date.
 _Avoid_: provisional rate, estimated rate
 
 ### Reports
 
 **Hamster mood**:
-How the hamster shows a month: thin and sad by its last coin when spending outran income, winking over a few coins when under a fifth of income was saved, fat and laughing over a heap of them from a fifth up, asleep without any on an empty month.
+How the hamster shows a month: thin and sad by its last coin when spending outran income, winking over a few coins when under a fifth of income was saved, fat and laughing over a heap of them from a fifth up, asleep without any on an empty month or one it cannot judge for want of a rate. In the header a running month goes by its forecast. Beside a problem with a family or its sync the hamster is worried.
 
 **Hamster's stash**:
-What a month, a quarter or a year kept back: its income minus its expense.
-_Avoid_: savings, balance
+What a month, a quarter or a year kept back: its income minus its expense. For the month on screen the app calls it the balance.
+_Avoid_: savings
 
 **Usual month**:
 The median spending of the three months before that spent anything.
@@ -187,7 +203,7 @@ _Avoid_: projection, estimate
 ### Devices
 
 **Device**:
-One installation of Greedster on a computer or phone, holding every entry of each family and each tab it is in.
+One installation of Greedster on a computer or phone, holding every entry of each family it is in, and every tab once the app has them.
 _Avoid_: client, node, peer
 
 **Device address**:
@@ -199,8 +215,11 @@ A Greedster device on the same network that is in none of this device's families
 _Avoid_: stranger, another family
 
 **Quiet device**:
-A family device that has not synced for 7 to 90 days.
+A family device that has not synced for 7 to 90 days. After that it counts as gone.
 _Avoid_: offline device, lost device
+
+**Farewell**:
+A device's answer to devices of a family it left, or took a new code for, within the last 7 days: it says why they no longer sync.
 
 **Tip**:
 A few words on what one part of the app does. All of them are in the list "How to use Greedster"; some also stand on the page they are about until someone closes them on that device. A new version of the app is told the same way. In Russian it is «подсказка».
@@ -209,7 +228,7 @@ _Avoid_: hint, tour, onboarding card
 ### Backups
 
 **Backup**:
-A copy of a family's entries that a device saves once a day.
+A family's entries as they were at one moment, saved by a device once a day and before each restore. In Russian it is «копия».
 _Avoid_: copy, snapshot, dump
 
 **Undo backup**:
@@ -218,6 +237,9 @@ The backup taken right before a restore, so the restore can be undone.
 **Restore**:
 Bringing the entries on every device of the family back to a backup.
 _Avoid_: rollback, revert
+
+**Damaged family**:
+A family whose database on one device is damaged. The device can bring it back from its newest whole backup and what can still be read of the database; unlike a restore, that undoes nobody's edits.
 
 **Deleted entry**:
 An entry someone in the family deleted. While a backup still holds it, it can be brought back on every device, and unlike a restore that leaves all other entries as they are.

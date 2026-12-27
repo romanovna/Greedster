@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// takeCopy copies s as the daily copy of 2026-11-<day>.
-func takeCopy(t *testing.T, s *Store, day int) {
+// takeBackup backs s up as the daily backup of 2026-11-<day>.
+func takeBackup(t *testing.T, s *Store, day int) {
 	t.Helper()
 	name := time.Date(2026, 11, day, 0, 0, 0, 0, time.Local).Format(dailyName) + ".db"
 	if err := s.snapshot(filepath.Join(s.backupDir(), name)); err != nil {
@@ -50,28 +50,28 @@ func syncTo(t *testing.T, to, from *Node) {
 	}
 }
 
-// Bringing an entry back leaves everything done since the copy as it is, unlike a restore of that copy.
+// Bringing an entry back leaves everything done since the backup as it is, unlike a restore of that backup.
 func TestRevive(t *testing.T) {
 	papa, mama := newNode(t, testKey()), newNode(t, testKey())
 	s := papa.Store
 	food := mustSave(t, s, Entry{Kind: Expense, Date: "2026-11-01", Category: "Еда", Amount: 150000, Currency: "RUB",
 		Note: "рынок", Author: "Мама", Checked: "import"})
 	cat := mustSave(t, s, expense("Кот", 70000))
-	takeCopy(t, s, 1)
+	takeBackup(t, s, 1)
 	food.Amount = 152000
 	mustSave(t, s, food)
-	takeCopy(t, s, 2)
+	takeBackup(t, s, 2)
 	cat.Amount = 90000
 	mustSave(t, s, cat)
 	cafe := mustSave(t, s, expense("Кафе", 30000))
 	brief := mustSave(t, s, expense("Такси", 40000))
-	mustDelete(t, s, brief.ID) // no copy ever held it
+	mustDelete(t, s, brief.ID) // no backup ever held it
 	mustDelete(t, s, food.ID)
-	takeCopy(t, s, 3) // the day after: the newest copy knows only that they are deleted
+	takeBackup(t, s, 3) // the day after: the newest backup knows only that they are deleted
 
 	es := must(s.Deleted(t.Context()))
 	if len(es) != 1 || es[0].Entry != food {
-		t.Fatalf("deleted entries %v, want the last copy of %v", es, food)
+		t.Fatalf("deleted entries %v, want the last backup of %v", es, food)
 	}
 	if ago := time.Since(es[0].Deleted); ago < 0 || ago > time.Minute {
 		t.Errorf("deleted %v ago, want just now", ago)
@@ -100,16 +100,16 @@ func TestRevive(t *testing.T) {
 	}
 }
 
-// Papa brings an entry back and corrects it; Mama, not synced since, brings it back later from an older copy.
+// Papa brings an entry back and corrects it; Mama, not synced since, brings it back later from an older backup.
 // The family ends up with one entry, and it is the corrected one.
 func TestReviveTwoDevices(t *testing.T) {
 	papa, mama := newNode(t, testKey()), newNode(t, testKey())
 	food := mustSave(t, papa.Store, expense("Еда", 100))
 	syncTo(t, mama, papa)
-	takeCopy(t, mama.Store, 1)
+	takeBackup(t, mama.Store, 1)
 	food.Note = "рынок"
 	mustSave(t, papa.Store, food)
-	takeCopy(t, papa.Store, 2)
+	takeBackup(t, papa.Store, 2)
 	mustDelete(t, papa.Store, food.ID)
 	syncTo(t, mama, papa)
 
@@ -128,11 +128,11 @@ func TestReviveTwoDevices(t *testing.T) {
 	}
 }
 
-// An entry brought back and deleted again the same day is in no copy under its new ID, only under the old one.
+// An entry brought back and deleted again the same day is in no backup under its new ID, only under the old one.
 func TestReviveAgain(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	food := mustSave(t, s, expense("Еда", 100))
-	takeCopy(t, s, 1)
+	takeBackup(t, s, 1)
 	id := food.ID
 	for range 3 {
 		mustDelete(t, s, id)
@@ -142,7 +142,7 @@ func TestReviveAgain(t *testing.T) {
 			t.Fatalf("entries %v, want the entry under %s", got, id)
 		}
 	}
-	// A restore of the copy that knows the first ID only keeps the entry where it is.
+	// A restore of the backup that knows the first ID only keeps the entry where it is.
 	if err := s.Restore(must(s.Backups(t.Context()))[0].Path); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestReviveMonth(t *testing.T) {
 	if n := must(s.Repeat("2026-11-10")); n != 2 {
 		t.Fatalf("%d months added, want October and November", n)
 	}
-	takeCopy(t, s, 10)
+	takeBackup(t, s, 10)
 	mustDelete(t, s, must(s.Entries())[0].ID)
 	revive(t, s, "Дом")
 	if n := must(s.Repeat("2026-11-10")); n != 0 {
@@ -185,7 +185,7 @@ func TestReviveWakesSeries(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(s.Repeat("2026-11-10"))
-	takeCopy(t, s, 10)
+	takeBackup(t, s, 10)
 	for _, e := range must(s.Entries()) {
 		mustDelete(t, s, e.ID)
 	}
@@ -204,13 +204,13 @@ func TestReviveWakesSeries(t *testing.T) {
 	}
 }
 
-// A restore deletes what the family added since the copy; its undo copy still holds that.
+// A restore deletes what the family added since the backup; its undo backup still holds that.
 func TestReviveAfterRestore(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	mustSave(t, s, expense("Еда", 100))
-	takeCopy(t, s, 1)
+	takeBackup(t, s, 1)
 	mustSave(t, s, expense("Кафе", 300))
-	if err := s.Restore(must(s.copies())[0].Path); err != nil {
+	if err := s.Restore(must(s.backupFiles())[0].Path); err != nil {
 		t.Fatal(err)
 	}
 	revive(t, s, "Кафе")
@@ -223,9 +223,9 @@ func TestReviveAfterRestore(t *testing.T) {
 func TestReviveLosesToNewerDelete(t *testing.T) {
 	papa, mama := newNode(t, testKey()), newNode(t, testKey())
 	food := mustSave(t, papa.Store, expense("Еда", 100))
-	takeCopy(t, papa.Store, 1)
+	takeBackup(t, papa.Store, 1)
 	syncTo(t, mama, papa)
-	takeCopy(t, mama.Store, 1)
+	takeBackup(t, mama.Store, 1)
 	mustDelete(t, papa.Store, food.ID)
 	syncTo(t, mama, papa)
 	open := must(mama.Store.Deleted(t.Context()))
@@ -239,13 +239,13 @@ func TestReviveLosesToNewerDelete(t *testing.T) {
 
 // Anyone can drop a file into the backups folder. Its half entries are not offered, and a timestamp at the ceiling
 // must not reach the family: no edit would ever win over it.
-func TestRevivePlantedCopy(t *testing.T) {
+func TestRevivePlantedBackup(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	food, junk := mustSave(t, s, expense("Еда", 100)), mustSave(t, s, expense("Дом", 200))
 	mustDelete(t, s, food.ID)
 	mustDelete(t, s, junk.ID)
-	takeCopy(t, s, 1) // a whole database, with the cells below planted into it
-	p := must(Open(must(s.copies())[0].Path))
+	takeBackup(t, s, 1) // a whole database, with the cells below planted into it
+	p := must(Open(must(s.backupFiles())[0].Path))
 	if _, err := p.db.Exec(`DELETE FROM cells`); err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +295,7 @@ func TestRevivePaymentOnce(t *testing.T) {
 	}{
 		"the statement read again": {func(t *testing.T, papa, _ *Node, typed Entry) {
 			match(t, papa.Store, typed, bank)
-			takeCopy(t, papa.Store, 2)
+			takeBackup(t, papa.Store, 2)
 			mustDelete(t, papa.Store, typed.ID)
 		}, func(t *testing.T, papa, _ *Node, _ Entry) {
 			must(papa.Store.Import([]Entry{bank}))
@@ -305,7 +305,7 @@ func TestRevivePaymentOnce(t *testing.T) {
 			typed = only(t, papa.Store)
 			typed.Amount = 170000
 			mustSave(t, papa.Store, typed)
-			takeCopy(t, papa.Store, 2)
+			takeBackup(t, papa.Store, 2)
 			mustDelete(t, papa.Store, typed.ID)
 		}, func(t *testing.T, papa, _ *Node, _ Entry) {
 			must(papa.Store.Import([]Entry{bank}))
@@ -314,12 +314,12 @@ func TestRevivePaymentOnce(t *testing.T) {
 			if err := papa.Store.write(typed.ID, map[string]string{"statement": stated(bankID, typed)}, false); err != nil {
 				t.Fatal(err)
 			}
-			takeCopy(t, papa.Store, 2)
+			takeBackup(t, papa.Store, 2)
 			mustDelete(t, papa.Store, typed.ID)
 		}, func(t *testing.T, papa, _ *Node, _ Entry) {
 			must(papa.Store.Import([]Entry{bank}))
 		}},
-		"no copy since the match": {func(t *testing.T, papa, _ *Node, typed Entry) {
+		"no backup since the match": {func(t *testing.T, papa, _ *Node, typed Entry) {
 			match(t, papa.Store, typed, bank)
 			mustDelete(t, papa.Store, typed.ID)
 		}, func(t *testing.T, papa, _ *Node, _ Entry) {
@@ -333,14 +333,14 @@ func TestRevivePaymentOnce(t *testing.T) {
 		}},
 		"another entry matched": {func(t *testing.T, papa, _ *Node, typed Entry) {
 			match(t, papa.Store, typed, bank)
-			takeCopy(t, papa.Store, 2)
+			takeBackup(t, papa.Store, 2)
 			mustDelete(t, papa.Store, typed.ID)
 		}, func(t *testing.T, papa, _ *Node, _ Entry) {
 			match(t, papa.Store, mustSave(t, papa.Store, expense("Еда", 152000)), bank)
 		}},
 		"the payment deleted, a typed entry matched": {func(t *testing.T, papa, _ *Node, typed Entry) {
 			must(papa.Store.Import([]Entry{bank}))
-			takeCopy(t, papa.Store, 2)
+			takeBackup(t, papa.Store, 2)
 			mustDelete(t, papa.Store, bankID)
 		}, func(t *testing.T, papa, mama *Node, typed Entry) {
 			match(t, mama.Store, typed, bank)
@@ -348,7 +348,7 @@ func TestRevivePaymentOnce(t *testing.T) {
 		}},
 		"the payment of an older version deleted, a typed entry matched": {func(t *testing.T, papa, _ *Node, typed Entry) {
 			importOld(t, papa.Store)
-			takeCopy(t, papa.Store, 2)
+			takeBackup(t, papa.Store, 2)
 			mustDelete(t, papa.Store, bankID)
 		}, func(t *testing.T, papa, mama *Node, typed Entry) {
 			match(t, mama.Store, typed, bank)
@@ -356,7 +356,7 @@ func TestRevivePaymentOnce(t *testing.T) {
 		}},
 		"the payment imported by an older version": {func(t *testing.T, papa, _ *Node, typed Entry) {
 			match(t, papa.Store, typed, bank)
-			takeCopy(t, papa.Store, 2)
+			takeBackup(t, papa.Store, 2)
 			mustDelete(t, papa.Store, typed.ID)
 		}, func(t *testing.T, papa, _ *Node, _ Entry) {
 			importOld(t, papa.Store)
@@ -366,7 +366,7 @@ func TestRevivePaymentOnce(t *testing.T) {
 			papa, mama := newNode(t, testKey()), newNode(t, testKey())
 			typed := mustSave(t, papa.Store, expense("Продукты", 150000))
 			syncTo(t, mama, papa)
-			takeCopy(t, papa.Store, 1)
+			takeBackup(t, papa.Store, 1)
 			c.lose(t, papa, mama, typed)
 			open := must(papa.Store.Deleted(t.Context()))
 			if len(open) != 1 {
@@ -393,7 +393,7 @@ func TestReviveAfterLostPayment(t *testing.T) {
 	typed := mustSave(t, mama.Store, expense("Продукты", 150000))
 	syncTo(t, papa, mama)
 	match(t, papa.Store, typed, payment(bankID, 150000))
-	takeCopy(t, papa.Store, 1)
+	takeBackup(t, papa.Store, 1)
 	mustDelete(t, mama.Store, typed.ID)
 	syncTo(t, papa, mama)
 	revive(t, papa.Store)
@@ -410,7 +410,7 @@ func TestReviveWithMatch(t *testing.T) {
 	match(t, s, mustSave(t, s, expense("Продукты", 150000)), bank)
 	typed := only(t, s)
 	kept := must(cellsOf(s.db, typed.ID))
-	takeCopy(t, s, 1)
+	takeBackup(t, s, 1)
 	mustDelete(t, s, typed.ID)
 	revive(t, s, "Продукты")
 	typed.ID = revived(typed.ID)
@@ -441,25 +441,25 @@ func TestReviveTwoOfOnePayment(t *testing.T) {
 	for name, lose := range map[string]func(t *testing.T, s *Store, typed Entry){
 		"both matched": func(t *testing.T, s *Store, typed Entry) {
 			match(t, s, typed, bank)
-			takeCopy(t, s, 2)
+			takeBackup(t, s, 2)
 			mustDelete(t, s, typed.ID)
 			other := mustSave(t, s, expense("Еда", 152000))
 			match(t, s, other, bank)
-			takeCopy(t, s, 3)
+			takeBackup(t, s, 3)
 			mustDelete(t, s, other.ID)
 		},
-		"the payment and one matched after the last copy": func(t *testing.T, s *Store, typed Entry) {
+		"the payment and one matched after the last backup": func(t *testing.T, s *Store, typed Entry) {
 			match(t, s, typed, bank)
 			mustDelete(t, s, typed.ID)
 			must(s.Import([]Entry{bank}))
-			takeCopy(t, s, 2)
+			takeBackup(t, s, 2)
 			mustDelete(t, s, bankID)
 		},
 	} {
 		for _, first := range []int{0, 1} {
 			s := newNode(t, testKey()).Store
 			typed := mustSave(t, s, expense("Продукты", 150000))
-			takeCopy(t, s, 1)
+			takeBackup(t, s, 1)
 			lose(t, s, typed)
 			es := must(s.Deleted(t.Context()))
 			if len(es) != 2 {
@@ -479,7 +479,7 @@ func TestReviveTwoOfOnePayment(t *testing.T) {
 func TestReviveOneOfTwoClaims(t *testing.T) {
 	papa, mama := newNode(t, testKey()).Store, newNode(t, testKey()).Store
 	typed := mustSave(t, papa, expense("Продукты", 150000))
-	takeCopy(t, papa, 1)
+	takeBackup(t, papa, 1)
 	syncBoth(t, papa, mama)
 	match(t, papa, typed, payment(bankID, 152000))
 	match(t, mama, typed, payment(bankID2, 150000))
@@ -493,9 +493,9 @@ func TestReviveOneOfTwoClaims(t *testing.T) {
 func TestReviveAlreadyBack(t *testing.T) {
 	papa, mama := newNode(t, testKey()), newNode(t, testKey())
 	match(t, papa.Store, mustSave(t, papa.Store, expense("Продукты", 150000)), payment(bankID, 152000))
-	takeCopy(t, papa.Store, 1)
+	takeBackup(t, papa.Store, 1)
 	syncTo(t, mama, papa)
-	takeCopy(t, mama.Store, 1)
+	takeBackup(t, mama.Store, 1)
 	mustDelete(t, papa.Store, only(t, papa.Store).ID)
 	syncTo(t, mama, papa)
 	open := must(mama.Store.Deleted(t.Context()))

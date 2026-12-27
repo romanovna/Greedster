@@ -25,33 +25,33 @@ const (
 // Backup is one copy of the database in the backups folder next to it.
 type Backup struct {
 	Path  string
-	Taken time.Time // the day for a daily copy, the second for an undo copy
+	Taken time.Time // the day for a daily backup, the second for an undo backup
 	Undo  bool      // the state right before a restore: restoring it undoes that restore
-	// Entries the copy holds, deleted ones not counted: a date alone hides a copy taken before the family's entries arrived.
+	// Entries the backup holds, deleted ones not counted: a date alone hides a backup taken before the family's entries arrived.
 	Entries int
 }
 
-// ErrBadCopy is what a restore answers for a file that is gone or is not a whole Greedster database.
-var ErrBadCopy = errors.New("not a whole Greedster database")
+// ErrBadBackup is what a restore answers for a file that is gone or is not a whole Greedster database.
+var ErrBadBackup = errors.New("not a whole Greedster database")
 
-// KeepBackups copies the database once a day until ctx is done. It tells tried how each try went, nil when today's
-// backup is there, and tries again an hour later or when nudged.
+// KeepBackups backs the database up once a day until ctx is done. It tells tried how each try went, nil when today's
+// backup is there or there is nothing to back up, and tries again an hour later or when nudged.
 func (s *Store) KeepBackups(ctx context.Context, now *Nudge, tried func(error)) {
 	every(ctx, time.Hour, now, func() { tried(s.Backup()) })
 }
 
-// Backup takes today's copy unless there is one already.
+// Backup takes today's backup unless there is one already.
 func (s *Store) Backup() error { return s.backup(time.Now()) }
 
 func (s *Store) backupDir() string { return filepath.Join(filepath.Dir(s.path), "backups") }
 
 func (s *Store) backup(now time.Time) error {
-	pruneUnfinished(s.backupDir(), now) // before the copy, not in prune after it: a leftover may be what fills the disk
+	pruneUnfinished(s.backupDir(), now) // before the backup, not in prune after it: a leftover may be what fills the disk
 	name := filepath.Join(s.backupDir(), now.Format(dailyName)+".db")
 	if _, err := os.Stat(name); err == nil {
 		return nil
 	}
-	// An empty copy is worth nothing, and kept as the month's copy for a year it would let a restore wipe the family.
+	// An empty backup is worth nothing, and kept as the month's backup for a year it would let a restore wipe the family.
 	if es, err := s.Entries(); err != nil || len(es) == 0 {
 		return err
 	}
@@ -75,8 +75,8 @@ func snapshot(db execer, name string) error {
 		return err
 	}
 	tmp := name + ".partial"
-	_ = os.Remove(tmp) // left by a crash mid-copy; VACUUM INTO refuses an existing file
-	// A failed copy takes room and may still hold the family code; after the rename there is nothing to remove.
+	_ = os.Remove(tmp) // left by a crash midway; VACUUM INTO refuses an existing file
+	// A failed one takes room and may still hold the family code; after the rename there is nothing to remove.
 	defer func() {
 		_ = os.Remove(tmp)
 		_ = os.Remove(tmp + "-journal")
@@ -87,7 +87,7 @@ func snapshot(db execer, name string) error {
 	if err := forgetFamily(tmp); err != nil {
 		return err
 	}
-	// VACUUM INTO does not fsync, and a dated name must only ever point at a whole copy. Windows syncs only a file open for writing.
+	// VACUUM INTO does not fsync, and a dated name must only ever point at a whole file. Windows syncs only a file open for writing.
 	f, err := os.OpenFile(tmp, os.O_RDWR, 0)
 	if err != nil {
 		return err
@@ -100,7 +100,7 @@ func snapshot(db execer, name string) error {
 	if err := os.Rename(tmp, name); err != nil {
 		return err
 	}
-	syncDir(filepath.Dir(name)) // before a restore or a family switch commits
+	syncDir(filepath.Dir(name)) // before a restore commits
 	return nil
 }
 
@@ -112,9 +112,9 @@ func syncDir(dir string) {
 	}
 }
 
-// forgetFamily wipes the family code, and the key of the one it replaced, from a fresh copy: copies pile up and travel
-// with system backups, and every one of them would open the whole published history. A copy put back in place asks
-// for the code again. The day the device left goes too: one put back in place would be deleted by it.
+// forgetFamily wipes the family code, and the keys of those it replaced, from a fresh backup: backups pile up and travel
+// with the system's own, and any of them would let its finder sync with the family and open its files. One put back in
+// place asks for the code again. The day the device left goes too: a ledger put back with it would be deleted by it.
 func forgetFamily(path string) error {
 	db, err := sql.Open("sqlite3", path)
 	if err != nil {
@@ -122,15 +122,15 @@ func forgetFamily(path string) error {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1) // the pragmas hold per connection
-	// secure_delete zeroes the deleted bytes; no journal, so no file ever holds the old page (an unfinished copy is thrown away anyway).
+	// secure_delete zeroes the deleted bytes; no journal, so no file ever holds the old page (an unfinished backup is thrown away anyway).
 	_, err = db.Exec(`PRAGMA secure_delete = ON; PRAGMA journal_mode = OFF; DELETE FROM meta WHERE key IN ('family', 'was', 'left')`)
 	return err
 }
 
-// prune keeps the 7 newest daily copies and, of those before them, the first copy of each of the 12 newest months,
-// so a bug noticed weeks later still has a copy from before it. The clock may be wrong, so it counts copies, not days
+// prune keeps the 7 newest daily backups and, of those before them, the first backup of each of the 12 newest months,
+// so a bug noticed weeks later still has a backup from before it. The clock may be wrong, so it counts backups, not days
 // back from now, and one dated after today takes no place: it goes once the 7 days and 12 months are all there.
-// Of the undo copies it keeps the 3 newest and any younger than 30 days, so the state before a series of tried
+// Of the undo backups it keeps the 3 newest and any younger than 30 days, so the state before a series of tried
 // restores is not lost at once.
 func prune(dir string, now time.Time) error {
 	names, err := filepath.Glob(filepath.Join(dir, "greedster-????-??-??.db"))
@@ -154,7 +154,7 @@ func prune(dir string, now time.Time) error {
 	if len(months) >= 12 {
 		gone = append(gone, ahead...)
 	}
-	var errs []error // a copy that cannot be removed (open in another program on Windows) must not keep the rest
+	var errs []error // a backup that cannot be removed (open in another program on Windows) must not keep the rest
 	for _, n := range gone {
 		errs = append(errs, os.Remove(n))
 	}
@@ -172,10 +172,10 @@ func prune(dir string, now time.Time) error {
 	return errors.Join(errs...)
 }
 
-// pruneUnfinished removes what a killed app or a power cut left of a copy: snapshot had no chance to.
+// pruneUnfinished removes what a killed app or a power cut left of a backup: snapshot had no chance to.
 // Only a day later, as a fresh one may belong to a restore at work. One that cannot be removed waits for the next try.
 func pruneUnfinished(dir string, now time.Time) {
-	des, _ := os.ReadDir(dir) // no folder before the first copy
+	des, _ := os.ReadDir(dir) // no folder before the first backup
 	for _, de := range des {
 		name, ok := strings.CutSuffix(strings.TrimSuffix(de.Name(), "-journal"), ".db.partial")
 		_, notDaily := time.Parse(dailyName, name)
@@ -190,9 +190,9 @@ func pruneUnfinished(dir string, now time.Time) {
 	}
 }
 
-// Backups lists the copies, newest first. Once ctx is done it ends with ctx's error, after the copy at hand.
+// Backups lists the backups, newest first. Once ctx is done it ends with ctx's error, after the backup at hand.
 func (s *Store) Backups(ctx context.Context) ([]Backup, error) {
-	bs, err := s.copies()
+	bs, err := s.backupFiles()
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +201,7 @@ func (s *Store) Backups(ctx context.Context) ([]Backup, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if b.Entries, err = countCopy(b.Path); err != nil {
+		if b.Entries, err = countBackup(b.Path); err != nil {
 			continue // a broken or planted file cannot be restored anyway
 		}
 		out = append(out, b)
@@ -209,10 +209,10 @@ func (s *Store) Backups(ctx context.Context) ([]Backup, error) {
 	return out, nil
 }
 
-// copies lists the files in the backups folder named as copies, newest first, without opening them.
-func (s *Store) copies() ([]Backup, error) { return copiesIn(s.backupDir()) }
+// backupFiles lists the files in the backups folder named as backups, newest first, without opening them.
+func (s *Store) backupFiles() ([]Backup, error) { return backupFilesIn(s.backupDir()) }
 
-func copiesIn(dir string) ([]Backup, error) {
+func backupFilesIn(dir string) ([]Backup, error) {
 	names, err := filepath.Glob(filepath.Join(dir, "*.db"))
 	if err != nil {
 		return nil, err
@@ -233,20 +233,20 @@ func copiesIn(dir string) ([]Backup, error) {
 	return out, nil
 }
 
-// Restore brings the entries of the whole family back to a copy, as new edits that sync like any other:
+// Restore brings the entries of the whole family back to a backup, as new edits that sync like any other:
 // entries added since get deleted, marked so that an import can bring them back (undoneField), changed fields get
 // their old values, and deleted entries come back under revived IDs, because a delete is permanent. Months the app added
-// to a series that runs in the copy stay, as the copy's entries have them. A category nobody chose, neither in the copy
+// to a series that runs in the backup stay, as the backup's entries have them. A category nobody chose, neither in the backup
 // nor since, stays nobody's choice (AutoFiled). Rates, the rules of monthly entries and entities of newer versions are left alone.
-// The state before is saved as an undo copy first, so a restore can itself be undone.
+// The state before is saved as an undo backup first, so a restore can itself be undone.
 func (s *Store) Restore(path string) error {
 	was, err := readForRestore(path)
 	if err != nil {
 		return err
 	}
 	old, oldAuto := was.cells, was.unchosen
-	// The store's one connection, held until the commit: an entry synced in after the undo copy would be deleted
-	// below as added since, and be in no copy. VACUUM INTO cannot run inside the transaction.
+	// The store's one connection, held until the commit: an entry synced in after the undo backup would be deleted
+	// below as added since, and be in no backup. VACUUM INTO cannot run inside the transaction.
 	conn, err := s.db.Conn(context.Background())
 	if err != nil {
 		return err
@@ -276,13 +276,13 @@ func (s *Store) Restore(path string) error {
 		_, err := tx.Exec(upsertSQL, id, f, v, ts, s.writer)
 		return err
 	}
-	// Where each entry of the copy goes, worked out before any delete: an entry already brought back lives under
-	// an ID the copy does not hold, and the loop below would delete it as added since.
-	// In ID order, skipping IDs taken: a copy holding both an ID and its revived one keeps two entries, the same on every device.
+	// Where each entry of the backup goes, worked out before any delete: an entry already brought back lives under
+	// an ID the backup does not hold, and the loop below would delete it as added since.
+	// In ID order, skipping IDs taken: a backup holding both an ID and its revived one keeps two entries, the same on every device.
 	to, back := map[string]string{}, map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(old)) {
 		if _, ok := entryAmount(id, old[id]); !ok || old[id]["deleted"] == "1" {
-			continue // a planted copy's junk would sync to the family and land in its category list
+			continue // a planted backup's junk would sync to the family and land in its category list
 		}
 		at := id
 		for cur[at]["deleted"] == "1" || back[at] {
@@ -362,7 +362,7 @@ func (s *Store) Restore(path string) error {
 	return s.commit(tx)
 }
 
-// forRestore is what Restore reads of a copy.
+// forRestore is what Restore reads of a backup.
 type forRestore struct {
 	cells    map[string]map[string]string // of every entry, by ID
 	unchosen map[string]int64
@@ -371,7 +371,7 @@ type forRestore struct {
 }
 
 func readForRestore(path string) (c forRestore, err error) {
-	db, err := openCopy(path)
+	db, err := openBackup(path)
 	if err != nil {
 		return c, err
 	}
@@ -389,8 +389,8 @@ func readForRestore(path string) (c forRestore, err error) {
 	return c, err
 }
 
-// monthAt returns the ID a month of a series that runs in the copy has after a restore, "" for none. The app would add the
-// month to the copy, but adds none twice (Repeat), so nothing else would fill the hole: it stays if it is in cur, the
+// monthAt returns the ID a month of a series that runs in the backup has after a restore, "" for none. The app would add the
+// month to the backup, but adds none twice (Repeat), so nothing else would fill the hole: it stays if it is in cur, the
 // entries here, and comes back if a restore took it away. Not one a person deleted, nor one matched with a payment that
 // can come back with its statement and would count beside it.
 func monthAt(q rowQuerier, cur map[string]map[string]string, id string) (string, error) {
@@ -413,7 +413,7 @@ func monthAt(q rowQuerier, cur map[string]map[string]string, id string) (string,
 	return place(q, id)
 }
 
-// undoneField is "1" on an entry a restore deleted as added since its copy: no person chose to be without it. A person may
+// undoneField is "1" on an entry a restore deleted as added since its backup: no person chose to be without it. A person may
 // have deleted it on another device, before or after, unheard of here: that blanked its fields, and a blank one of those
 // every entry has makes the delete theirs. Frozen once shipped.
 const undoneField = "undone"
@@ -465,23 +465,23 @@ func quickCheck(db rowQuerier) error {
 	return err
 }
 
-// openCopy opens a copy for reading only, and only a whole Greedster database: anyone can drop a file into the backups folder.
-func openCopy(path string) (*sql.DB, error) {
+// openBackup opens a backup for reading only, and only a whole Greedster database: anyone can drop a file into the backups folder.
+func openBackup(path string) (*sql.DB, error) {
 	db, err := openUnchecked(path)
 	if err != nil {
 		return nil, err
 	}
 	if err := quickCheck(db); err != nil {
 		db.Close()
-		return nil, errors.Join(ErrBadCopy, err)
+		return nil, errors.Join(ErrBadBackup, err)
 	}
 	return db, nil
 }
 
-// openUnchecked is openCopy of a copy whose pages may be damaged.
+// openUnchecked is openBackup of a backup whose pages may be damaged.
 func openUnchecked(path string) (*sql.DB, error) {
 	if _, err := os.Stat(path); err != nil {
-		return nil, errors.Join(ErrBadCopy, err) // sql.Open would create an empty database there
+		return nil, errors.Join(ErrBadBackup, err) // sql.Open would create an empty database there
 	}
 	db, err := sql.Open("sqlite3", path+"?_query_only=1")
 	if err != nil {
@@ -489,23 +489,23 @@ func openUnchecked(path string) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1) // the pragma holds per connection
 	var kind string
-	_, err = db.Exec(`PRAGMA trusted_schema = OFF`) // no functions with side effects run from the copy's own schema
+	_, err = db.Exec(`PRAGMA trusted_schema = OFF`) // no functions with side effects run from the backup's own schema
 	if err == nil {
 		// A view could hand Restore any rows, or endless ones.
 		err = db.QueryRow(`SELECT type FROM sqlite_schema WHERE name = 'cells'`).Scan(&kind)
 	}
 	if err == nil && kind != "table" {
-		err = ErrBadCopy
+		err = ErrBadBackup
 	}
 	if err != nil {
 		db.Close()
-		return nil, errors.Join(ErrBadCopy, err)
+		return nil, errors.Join(ErrBadBackup, err)
 	}
 	return db, nil
 }
 
 // readable returns the cells of the database at path that can still be read: from either end up to a damaged page. An amount
-// without its currency, or a kind without its category, stays out: beside it the copy may hold what it does not belong to.
+// without its currency, or a kind without its category, stays out: beside it the backup may hold what it does not belong to.
 func readable(path string) []Cell {
 	db, err := openUnchecked(path)
 	if err != nil {
@@ -532,9 +532,9 @@ func readable(path string) []Cell {
 	})
 }
 
-// countCopy is Store.Count of a copy.
-func countCopy(path string) (int, error) {
-	db, err := openCopy(path)
+// countBackup is Store.Count of a backup.
+func countBackup(path string) (int, error) {
+	db, err := openBackup(path)
 	if err != nil {
 		return 0, err
 	}

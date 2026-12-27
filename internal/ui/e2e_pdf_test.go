@@ -401,7 +401,7 @@ func TestE2EStatementFollowsRewrittenNotes(t *testing.T) {
 		t.Errorf("October's notes are %q, want the family's own %q", notes, want)
 	}
 
-	// A copy of such a payment is typed by hand: it takes the family's words alone.
+	// A duplicate of such a payment is typed by hand: it takes the family's words alone.
 	papa.u.edit(es[slices.IndexFunc(es, func(e ledger.Entry) bool { return e.Note == "Масло и фильтр" })])
 	papa.tap("Дублировать")
 	papa.form(field{"Сумма", "77"})
@@ -409,7 +409,7 @@ func TestE2EStatementFollowsRewrittenNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c := es[slices.IndexFunc(es, func(e ledger.Entry) bool { return e.Amount == 7700 })]; c.Note != "Масло и фильтр" || c.Bank != "" {
-		t.Errorf("the copy has the note %q and the bank's %q", c.Note, c.Bank)
+		t.Errorf("the duplicate has the note %q and the bank's %q", c.Note, c.Bank)
 	}
 }
 
@@ -782,11 +782,11 @@ func TestE2EKnownShopsFiledAtStart(t *testing.T) {
 	papa.wantRow("Дом и быт", "4 дек", "SOMCHAI")
 	papa.wantRow("Подарки", "5 дек", "BIG C")
 	papa.wantRow("Продукты", "6 дек", "BIG C")
-	copies, err := papa.u.store.Backups(t.Context())
-	if err != nil || len(copies) != 1 {
-		t.Fatalf("copies %v, %v, want one taken before the filing", copies, err)
+	backups, err := papa.u.store.Backups(t.Context())
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("backups %v, %v, want one taken before the filing", backups, err)
 	}
-	if err := papa.u.store.Restore(copies[0].Path); err != nil {
+	if err := papa.u.store.Restore(backups[0].Path); err != nil {
 		t.Fatal(err)
 	}
 	papa.u.reload()
@@ -801,7 +801,7 @@ func TestE2EKnownShopsFiledAtStart(t *testing.T) {
 }
 
 // A new version may bring a preset for a category the family has made itself, in other letters or in English. At the
-// start its entries go into the preset, a copy taken first, and those the app filed go on following the family's choices.
+// start its entries go into the preset, a backup taken first, and those the app filed go on following the family's choices.
 func TestE2EOwnCategoryJoinsNewPresetAtStart(t *testing.T) {
 	defer func(f upkeepFunc) { upkeep = f }(upkeep)
 	test.NewTempApp(t)
@@ -832,9 +832,9 @@ func TestE2EOwnCategoryJoinsNewPresetAtStart(t *testing.T) {
 	if auto, err := papa.u.store.AutoFiled(); err != nil || len(auto) != 1 || auto[es[0].ID] == 0 {
 		t.Errorf("the app's own choices are %v, %v; want the statement's entry alone", auto, err)
 	}
-	copies, err := papa.u.store.Backups(t.Context())
-	if err != nil || len(copies) != 1 || copies[0].Entries != 4 {
-		t.Fatalf("copies %v, %v, want one taken before", copies, err)
+	backups, err := papa.u.store.Backups(t.Context())
+	if err != nil || len(backups) != 1 || backups[0].Entries != 4 {
+		t.Fatalf("backups %v, %v, want one taken before", backups, err)
 	}
 }
 
@@ -911,7 +911,7 @@ func TestE2EDeleteAsksAgainAfterMatch(t *testing.T) {
 
 // Mama's statement confirmed the entry she typed, and Papa imported the same one before her entry reached him: the
 // purchase is there twice on both devices. The next import of the statement says so and leaves the choice to a person.
-func TestE2EStatementTellsOfExtraCopy(t *testing.T) {
+func TestE2EStatementTellsOfExtraEntry(t *testing.T) {
 	test.NewTempApp(t)
 	papa := install(t, "Папа", family, "Русский")
 	mama := install(t, "Мама", family, "Русский")
@@ -926,7 +926,7 @@ func TestE2EStatementTellsOfExtraCopy(t *testing.T) {
 	exchange(papa, mama)
 	for _, d := range []*device{papa, mama} {
 		if es, err := d.u.store.Entries(); err != nil || len(es) != 2 {
-			t.Fatalf("%v, %v: the purchase is not there twice, so this test sees no extra copy", es, err)
+			t.Fatalf("%v, %v: the purchase is not there twice, so this test sees no extra entry", es, err)
 		}
 	}
 

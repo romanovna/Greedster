@@ -39,8 +39,6 @@ func (t variantTheme) Color(n fyne.ThemeColorName, _ fyne.ThemeVariant) color.Co
 	return t.Theme.Color(n, t.v)
 }
 
-// TestScreens opens every screen with sample data at desktop and phone width.
-// Set GREEDSTER_SHOTS to a directory to draw them as PNGs, in both languages and themes.
 // testHome is a device's storage in a temp folder, in one family with a code.
 func testHome(t *testing.T) (*ledger.Home, *ledger.Store) {
 	home, err := ledger.OpenHome(t.TempDir())
@@ -55,6 +53,8 @@ func testHome(t *testing.T) (*ledger.Home, *ledger.Store) {
 	return home, store
 }
 
+// TestScreens opens every screen with sample data at desktop and phone width.
+// Set GREEDSTER_SHOTS to a directory to draw them as PNGs, in both languages and themes.
 func TestScreens(t *testing.T) {
 	test.NewTempApp(t)
 	defer func() { Scan = nil }()

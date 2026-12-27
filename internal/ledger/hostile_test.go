@@ -261,7 +261,7 @@ func TestDeleteBlanksContent(t *testing.T) {
 
 // A file dropped into the backups folder is neither offered nor restored unless it is a whole Greedster database:
 // here a view posing as the cells table, which would delete every entry, and plain garbage.
-func TestPlantedCopy(t *testing.T) {
+func TestPlantedBackup(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	if _, err := s.Save(expense("Еда", 100)); err != nil {
 		t.Fatal(err)
@@ -285,10 +285,10 @@ func TestPlantedCopy(t *testing.T) {
 	}
 	bs, err := s.Backups(t.Context())
 	if err != nil || len(bs) != 1 {
-		t.Fatalf("offered copies: %v, %v; want only the real one", bs, err)
+		t.Fatalf("offered backups: %v, %v; want only the real one", bs, err)
 	}
 	for _, p := range []string{view, garbage} {
-		if err := s.Restore(p); !errors.Is(err, ErrBadCopy) {
+		if err := s.Restore(p); !errors.Is(err, ErrBadBackup) {
 			t.Errorf("restore of %s: %v", filepath.Base(p), err)
 		}
 	}

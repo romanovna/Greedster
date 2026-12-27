@@ -370,7 +370,7 @@ func TestBankField(t *testing.T) {
 	back := only(t, s)
 	back.ID = revived(back.ID)
 	if !back.NoteAsRead() {
-		t.Error("an entry back from a copy, under another ID, no longer tells the bank's note")
+		t.Error("an entry back from a backup, under another ID, no longer tells the bank's note")
 	}
 	edit(func(e *Entry) { e.Note = own })
 	if got := edit(func(e *Entry) { e.Note = own + " и фильтр" }); got.Bank != printed {
@@ -380,12 +380,12 @@ func TestBankField(t *testing.T) {
 		t.Errorf("the cell says %q, want %q", v, printed)
 	}
 
-	// Next month's copy is typed, not the bank's.
+	// Next month's entry is typed, not the bank's.
 	must(s.SetRepeat(only(t, s), true))
 	must(s.Repeat("2027-01-01"))
 	es2 := must(s.Entries())
 	if len(es2) != 2 || es2[0].Note != own+" и фильтр" || es2[0].Bank != "" {
-		t.Errorf("the monthly copy is %+v, want the person's note alone", es2)
+		t.Errorf("the monthly entry is %+v, want the person's note alone", es2)
 	}
 
 	// A person's words are never taken for the bank's, not even of a CSV row whose ID follows from its fields too.
@@ -456,10 +456,10 @@ func TestImportIDsStable(t *testing.T) {
 	}
 }
 
-// TestMonthlyCopyCells: every device gives a month's copy of a series the same ID, a hash of the series and the
+// TestMonthlyEntryCells: every device gives a month's entry of a series the same ID, a hash of the series and the
 // month, and stamps its cells ts = 1, so two devices add a month once and a person's edit on any device beats it.
 // A version that changed either would add months twice or undo edits.
-func TestMonthlyCopyCells(t *testing.T) {
+func TestMonthlyEntryCells(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	const series = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
 	if _, err := s.Import([]Entry{{ID: series, Kind: Expense, Date: "2026-11-05", Category: "Жильё", Amount: 50000_00, Currency: "RUB", Author: "Папа"}}); err != nil {
@@ -496,7 +496,7 @@ func TestMonthlyCopyCells(t *testing.T) {
 
 // TestRevivedID: a restore brings a deleted entry back under sha256("revived " + id), its first 16 bytes in base32,
 // and an ID deleted in its turn under revived of that ID. Every device must derive the same, or two devices that
-// restore one copy add the entry twice.
+// restore one backup add the entry twice.
 func TestRevivedID(t *testing.T) {
 	const id = "AAAAAAAAAAAAAAAAAAAAAAAAAA"
 	if got := revived(id); got != "XE75KDIOCOJIYN7RZPBLUT7ORY" {

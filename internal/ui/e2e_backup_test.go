@@ -1,6 +1,6 @@
 package ui
 
-// End-to-end scenario for daily copies: one device brings the whole family back to a copy, then undoes it.
+// End-to-end scenario for daily backups: one device brings the whole family back to a backup, then undoes it.
 // Same devices and helpers as e2e_test.go.
 
 import (
@@ -52,7 +52,7 @@ func TestE2ERestoreFromBackup(t *testing.T) {
 		d.wantNoRow("Кафе")
 	}
 
-	// The restore was a mistake too: its undo copy brings the bad day back, everywhere.
+	// The restore was a mistake too: its undo backup brings the bad day back, everywhere.
 	papa.restoreFrom(true)
 	papa.u.parsing.Wait()
 	exchange(mama, papa)
@@ -63,8 +63,8 @@ func TestE2ERestoreFromBackup(t *testing.T) {
 	}
 }
 
-// A copy that is not a Greedster database says so in Russian, not with SQLite's own text.
-func TestE2ERestoreDamagedCopy(t *testing.T) {
+// A backup that is not a Greedster database says so in Russian, not with SQLite's own text.
+func TestE2ERestoreDamagedBackup(t *testing.T) {
 	test.NewTempApp(t)
 	papa := install(t, "Папа", family, "Русский")
 	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
@@ -94,18 +94,18 @@ func TestE2ERestoreDamagedCopy(t *testing.T) {
 	}
 }
 
-// restoreFrom picks the newest daily copy, or with undo the newest copy taken before a restore, and confirms.
+// restoreFrom picks the newest daily backup, or with undo the newest backup taken before a restore, and confirms.
 func (d *device) restoreFrom(undo bool) {
 	d.t.Helper()
 	d.u.restore()
 	d.u.parsing.Wait()
 	pick, ok := d.item("Копия").(*picker)
 	if !ok {
-		d.t.Fatal("no list of copies")
+		d.t.Fatal("no list of backups")
 	}
 	i := slices.IndexFunc(pick.Options, func(o string) bool { return strings.Contains(o, "до восстановления") == undo })
 	if i < 0 {
-		d.t.Fatalf("no such copy among %q", pick.Options)
+		d.t.Fatalf("no such backup among %q", pick.Options)
 	}
 	pick.SetSelectedIndex(i)
 	d.tap("Восстановить")
@@ -189,7 +189,7 @@ func TestE2ECSVAgainAfterRestore(t *testing.T) {
 	papa.wantRow("Такси", "300,00")
 }
 
-// A restore leaves the rents the app added since the copy, on every device. One a statement has confirmed goes with that
+// A restore leaves the rents the app added since the backup, on every device. One a statement has confirmed goes with that
 // statement: loaded again, it counts the rent once.
 func TestE2EMonthlyEntriesAfterRestore(t *testing.T) {
 	test.NewTempApp(t)
@@ -304,7 +304,7 @@ func TestE2ECSVBetweenRestores(t *testing.T) {
 	}
 }
 
-// Bringing deleted entries back leaves alone what the family did since the copy, which a restore would take back.
+// Bringing deleted entries back leaves alone what the family did since the backup, which a restore would take back.
 func TestE2EBringBackDeleted(t *testing.T) {
 	test.NewTempApp(t)
 	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
@@ -370,7 +370,7 @@ func TestE2EBringBackDeleted(t *testing.T) {
 	mama.openDeleted()
 	mama.want(texts(mama.screen()), "Возвращать нечего")
 	mama.key(fyne.KeyEscape)
-	mama.delete("Кафе") // added since the copy: no copy holds it
+	mama.delete("Кафе") // added since the backup: no backup holds it
 	mama.delete("Продукты")
 	mama.openDeleted()
 	if s := texts(mama.screen()); strings.Contains(s, "Кафе") || !strings.Contains(s, "Продукты") {
@@ -504,8 +504,8 @@ func TestE2ERestoreRunsBehindProgress(t *testing.T) {
 	}
 }
 
-// On a phone the closed list of copies shows how many entries the undo copy holds: the count tells a nearly empty copy.
-func TestE2EUndoCopyShowsItsCount(t *testing.T) {
+// On a phone the closed list of backups shows how many entries the undo backup holds: the count tells a nearly empty backup.
+func TestE2EUndoBackupShowsItsCount(t *testing.T) {
 	test.NewTempApp(t)
 	papa := install(t, "Папа", family, "Русский")
 	papa.w.Resize(fyne.NewSize(360, 780))
@@ -519,7 +519,7 @@ func TestE2EUndoCopyShowsItsCount(t *testing.T) {
 	papa.u.parsing.Wait()
 	pick := papa.item("Копия").(*picker)
 	if !strings.Contains(pick.Selected, "до восстановления") {
-		t.Fatalf("%q comes first, want the undo copy", pick.Selected)
+		t.Fatalf("%q comes first, want the undo backup", pick.Selected)
 	}
 	if find(pick, func(c *canvas.Text) bool { return strings.Contains(c.Text, "записей: 1") }) == nil {
 		var shown []string

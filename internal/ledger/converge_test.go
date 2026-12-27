@@ -21,7 +21,7 @@ import (
 // is in as an entry, or was till a person deleted it, or an entry stands for it. A statement just imported, for the first time or again after
 // restores, has each payment in that ledger once, but for those a person deleted. Neither that nor bringing entries back makes a payment count
 // once more; two devices still apart can, one with a match and one with an import. A restore keeps the months the app added to a
-// series that runs in the copy, but for those matched with a payment. After every step the device it changed has the sync tree
+// series that runs in the backup, but for those matched with a payment. After every step the device it changed has the sync tree
 // and the months' totals of its cells as they are now.
 func TestRandomFamiliesConverge(t *testing.T) {
 	for seed := range uint64(65) {
@@ -34,8 +34,8 @@ func randomFamily(t *testing.T, seed uint64) {
 	r := rand.New(rand.NewPCG(seed, 21))
 	dir := t.TempDir()
 	var stores []*Store
-	// copies are the per-device database snapshots kept for Restore; indexed like stores.
-	var copies [][]string
+	// backups are those each device keeps for Restore, indexed like stores.
+	var backups [][]string
 	// files are the family files saved so far: one may be loaded much later, on any device.
 	var files [][]byte
 	node := func(s *Store) *Node {
@@ -61,7 +61,7 @@ func randomFamily(t *testing.T, seed uint64) {
 	}
 	for i := range 3 {
 		stores = append(stores, open(filepath.Join(dir, fmt.Sprintf("d%d", i), "greedster.db")))
-		copies = append(copies, nil)
+		backups = append(backups, nil)
 		pastForms = append(pastForms, nil)
 	}
 	defer func() {
@@ -169,7 +169,7 @@ func randomFamily(t *testing.T, seed uint64) {
 			pastForms[i] = pastForms[i][len(pastForms[i])-12:]
 		}
 	}
-	copySeq := 0
+	backupSeq := 0
 	for range 90 {
 		i := r.IntN(len(stores))
 		s := stores[i]
@@ -319,23 +319,23 @@ func randomFamily(t *testing.T, seed uint64) {
 				t.Fatal(err)
 			}
 			stores = append(stores, open(path))
-			copies = append(copies, nil)
+			backups = append(backups, nil)
 			pastForms = append(pastForms, nil)
-		case op < 93: // take a copy on this device for a possible restore
-			copySeq++
-			path := filepath.Join(s.backupDir(), time.Date(2026, 1, copySeq, 0, 0, 0, 0, time.Local).Format(dailyName)+".db") // where Deleted looks
+		case op < 93: // back this device up for a possible restore
+			backupSeq++
+			path := filepath.Join(s.backupDir(), time.Date(2026, 1, backupSeq, 0, 0, 0, 0, time.Local).Format(dailyName)+".db") // where Deleted looks
 			if err := s.snapshot(path); err != nil {
 				t.Fatal(err)
 			}
-			copies[i] = append(copies[i], path)
-		case op < 97 && len(copies[i]) > 0: // restore one of this device's earlier copies
+			backups[i] = append(backups[i], path)
+		case op < 97 && len(backups[i]) > 0: // restore one of this device's earlier backups
 			leaves(s, "")
 			for id := range standing(s) { // in by itself, with no match left to tell
 				if matched[id] {
 					matched[id] = false
 				}
 			}
-			from := copies[i][r.IntN(len(copies[i]))]
+			from := backups[i][r.IntN(len(backups[i]))]
 			stay := monthsToKeep(t, s, from)
 			mustRestore(t, s, from)
 			for _, id := range stay {
@@ -485,16 +485,16 @@ func randomFamily(t *testing.T, seed uint64) {
 	}
 }
 
-// monthsToKeep returns the entries of s a restore of the copy must leave: months the app added since to a series whose
-// rule runs in the copy, unless they stand for a payment.
+// monthsToKeep returns the entries of s a restore of the backup must leave: months the app added since to a series whose
+// rule runs in the backup, unless they stand for a payment.
 func monthsToKeep(t *testing.T, s *Store, path string) (ids []string) {
 	t.Helper()
-	db, err := openCopy(path)
+	db, err := openBackup(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	first := map[string]string{} // the oldest entry of each series in the copy
+	first := map[string]string{} // the oldest entry of each series in the backup
 	for _, e := range must(entries(db, "%")) {
 		first[e.Series] = e.Date
 	}

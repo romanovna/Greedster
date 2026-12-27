@@ -56,7 +56,7 @@ func TestMain(m *testing.M) {
 	http.DefaultTransport = offline{http.DefaultTransport}
 	// Nor the real sync port: devices meet through exchange().
 	runSync = func(*ledger.LAN, context.Context) {}
-	// Nor copies and monthly entries on their own clock: tests take them when they choose.
+	// Nor backups and monthly entries on their own clock: tests take them when they choose.
 	upkeep = func(context.Context, *ledger.Store, *ledger.Nudge, func(), func(error), func(error)) {}
 	// Nor timers that take lines off the dock: tests move what they tell back in time instead.
 	later = func(time.Duration, func()) {}
@@ -940,7 +940,7 @@ func TestE2ECloseWaitsForBackgroundWork(t *testing.T) {
 	upkeep = func(ctx context.Context, _ *ledger.Store, _ *ledger.Nudge, _ func(), _, _ func(error)) {
 		once.Do(func() { close(started) })
 		<-ctx.Done()
-		time.Sleep(20 * time.Millisecond) // a daily copy being finished
+		time.Sleep(20 * time.Millisecond) // a daily backup being finished
 		finished.Store(true)
 	}
 	d := install(t, "Папа", family, "Русский")
@@ -1045,7 +1045,7 @@ func TestE2ESignalQuits(t *testing.T) {
 }
 
 // A saved entry leaves for the family at once: a phone is put away seconds after. Back on the screen, the app catches up
-// with what it slept through: the family's entries and, away for long, the copy of the day.
+// with what it slept through: the family's entries and, away for long, the backup of the day.
 func TestE2EPhoneSyncsOnSaveAndOnReturn(t *testing.T) {
 	a := test.NewTempApp(t)
 	defer func(f upkeepFunc) { upkeep = f }(upkeep)
@@ -1375,7 +1375,7 @@ func (d *device) askBack(name string) {
 	test.Tap(find(row, func(b *widget.Button) bool { return b.Text == "Вернуть" }))
 }
 
-// bringBackDamaged brings the damaged family name back, wanting the question to name today's copy.
+// bringBackDamaged brings the damaged family name back, wanting the question to name today's backup.
 func (d *device) bringBackDamaged(name string) {
 	d.t.Helper()
 	d.askBack(name)
@@ -1385,7 +1385,7 @@ func (d *device) bringBackDamaged(name string) {
 }
 
 // TestE2EDamagedFamilyBackDevice: one of two families is damaged. The dock says where to bring it back, "All families"
-// lists it under its name, and from its copy it is on screen again, syncing once its code is typed in.
+// lists it under its name, and from its backup it is on screen again, syncing once its code is typed in.
 func TestE2EDamagedFamilyBackDevice(t *testing.T) {
 	test.NewTempApp(t)
 	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
@@ -1396,7 +1396,7 @@ func TestE2EDamagedFamilyBackDevice(t *testing.T) {
 	if err := papa.u.store.Backup(); err != nil { // what the app does once a day
 		t.Fatal(err)
 	}
-	papa.add(field{"Категория", "Кафе"}, field{"Сумма", "300"}) // after the copy, and synced
+	papa.add(field{"Категория", "Кафе"}, field{"Сумма", "300"}) // after the backup, and synced
 	exchange(papa, mama)
 	mama.delete("Такси")
 	exchange(papa, mama)
@@ -1446,7 +1446,7 @@ func TestE2EDamagedFamilyBackDevice(t *testing.T) {
 	}
 }
 
-// TestE2EDamagedOnlyFamilyBackDevice: the only family is damaged. The window says so and offers its copy; from it the app
+// TestE2EDamagedOnlyFamilyBackDevice: the only family is damaged. The window says so and offers its backup; from it the app
 // goes on into the family without a restart, asks for the code, and syncs.
 func TestE2EDamagedOnlyFamilyBackDevice(t *testing.T) {
 	test.NewTempApp(t)
@@ -1477,7 +1477,7 @@ func TestE2EDamagedOnlyFamilyBackDevice(t *testing.T) {
 	papa.bringBackDamaged("Ивановы")
 
 	if got := papa.value("Пользователь"); got != "Папа" {
-		t.Errorf("the first-run settings sign as %q, want the name in the copy", got)
+		t.Errorf("the first-run settings sign as %q, want the name in the backup", got)
 	}
 	papa.set(papa.item("Код семьи"), family)
 	papa.tap("Начать")
@@ -1536,7 +1536,7 @@ func TestE2EDamagedAllFamiliesBackDevice(t *testing.T) {
 }
 
 // TestE2EDamagedInsideDevice: the only family's database opens, but one page inside it is damaged. The window offers its
-// copy as for one that does not open, and the family from it syncs with its other device.
+// backup as for one that does not open, and the family from it syncs with its other device.
 func TestE2EDamagedInsideDevice(t *testing.T) {
 	test.NewTempApp(t)
 	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
@@ -1554,7 +1554,7 @@ func TestE2EDamagedInsideDevice(t *testing.T) {
 	if err := papa.u.store.Backup(); err != nil {
 		t.Fatal(err)
 	}
-	papa.add(field{"Категория", "Кафе"}, field{"Сумма", "300"}) // after the copy, and synced
+	papa.add(field{"Категория", "Кафе"}, field{"Сумма", "300"}) // after the backup, and synced
 	exchange(papa, mama)
 
 	if err := papa.u.home.SetOpened(papa.u.store); err != nil { // which names its folder
@@ -1593,8 +1593,8 @@ func TestE2EDamagedInsideDevice(t *testing.T) {
 	}
 }
 
-// TestE2EDamagedNoCopyDevice: a damaged family is not offered back without a whole copy, nor one out of reach with it.
-func TestE2EDamagedNoCopyDevice(t *testing.T) {
+// TestE2EDamagedNoBackupDevice: a damaged family is not offered back without a whole backup, nor one out of reach with it.
+func TestE2EDamagedNoBackupDevice(t *testing.T) {
 	test.NewTempApp(t)
 	papa := install(t, "Папа", family, "Русский")
 	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
@@ -1602,16 +1602,16 @@ func TestE2EDamagedNoCopyDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	folder := papa.damage(familyName(papa.u.store))
-	copies, err := filepath.Glob(filepath.Join(folder, "backups", "*.db"))
-	if err != nil || len(copies) != 1 {
-		t.Fatalf("copies %q, %v", copies, err)
+	backups, err := filepath.Glob(filepath.Join(folder, "backups", "*.db"))
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("backups %q, %v", backups, err)
 	}
-	if err := os.WriteFile(copies[0], []byte("garbage too"), 0o600); err != nil {
+	if err := os.WriteFile(backups[0], []byte("garbage too"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	papa.restart()
 	if s := texts(papa.screen()); !strings.Contains(s, "файл повреждён") || strings.Contains(s, "Вернуть") {
-		t.Errorf("with no whole copy the window shows %s", s)
+		t.Errorf("with no whole backup the window shows %s", s)
 	}
 }
 
@@ -2675,10 +2675,10 @@ func TestE2EMonthlyEntry(t *testing.T) {
 	}
 	exchange(mama, papa)
 
-	// Mama unticks it in the January copy: no device adds rent any more.
+	// Mama unticks it in January's rent: no device adds rent any more.
 	mama.open("Аренда")
 	if !mama.tick(false) {
-		t.Fatal("a copy does not show that it repeats")
+		t.Fatal("January's rent does not show that it repeats")
 	}
 	mama.form()
 	exchange(papa, mama)
@@ -2688,10 +2688,10 @@ func TestE2EMonthlyEntry(t *testing.T) {
 		}
 	}
 
-	// Mama ticks it again in that copy: the same series goes on, so February stays one rent.
+	// Mama ticks it again in that entry: the same series goes on, so February stays one rent.
 	mama.open("Аренда")
 	if mama.tick(true) {
-		t.Fatal("a stopped copy shows that it repeats")
+		t.Fatal("an entry of a stopped series shows that it repeats")
 	}
 	mama.form()
 	exchange(papa, mama)
@@ -3295,7 +3295,7 @@ func TestE2ENoGrowthOverPartOfAMonth(t *testing.T) {
 	}
 }
 
-// TestE2EDynamics: the Totals tab compares the month on screen with the month before and the same month a year ago,
+// TestE2EDynamics: the Totals page compares the month on screen with the month before and the same month a year ago,
 // in total, since January and by category, sets its pace against the usual and charts what 12 months kept back. Entries synced from another device count too.
 func TestE2EDynamics(t *testing.T) {
 	test.NewTempApp(t)
@@ -4569,7 +4569,7 @@ func (d *device) launch() {
 	d.w.Canvas().Capture()
 	d.w.Resize(fyne.NewSize(520, 700))
 	d.u = show(d.w, home)
-	d.u.parsing.Wait()    // a start with a damaged family looks for its copy
+	d.u.parsing.Wait()    // a start with a damaged family looks for its backup
 	d.t.Cleanup(d.u.stop) // before home.Close above: cleanups run last first
 }
 

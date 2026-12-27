@@ -1,6 +1,6 @@
 package ui
 
-// End-to-end scenarios for features taken from Actual Budget: categories typed before, copies, CSV.
+// End-to-end scenarios for features taken from Actual Budget: categories typed before, duplicates, CSV.
 // Same devices and helpers as e2e_test.go.
 
 import (
@@ -18,14 +18,14 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-func TestE2ECopyEntry(t *testing.T) {
+func TestE2EDuplicateEntry(t *testing.T) {
 	test.NewTempApp(t)
 	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
 	lastMonth := time.Now().AddDate(0, 0, -time.Now().Day()).Format(time.DateOnly)
 	mama.add(field{"Дата", lastMonth}, field{"Категория", "Коммуналка"}, field{"Сумма", "4200"}, field{"Заметка", "свет"})
 	exchange(papa, mama)
 
-	// Papa repeats last month's bill: the copy is dated today and signed by him.
+	// Papa repeats last month's bill: the duplicate is dated today and signed by him.
 	papa.tapIcon(theme.NavigateBackIcon())
 	papa.open("Коммуналка")
 	papa.tap("Дублировать")

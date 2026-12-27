@@ -20,7 +20,7 @@ import (
 const repeatPrefix = "repeat/"
 
 // generatedTS stamps the cells of an entry the app adds on its own or reads from a file: an edit a person makes on any device beats them,
-// and two devices that add the same entry tie on every cell, so the family keeps one device's copy whole.
+// and two devices that add the same entry tie on every cell, so the family keeps one device's version whole.
 const generatedTS = 1
 
 // KeepRepeating adds monthly entries as they fall due until ctx is done, and calls added when it adds any. It tells
@@ -52,7 +52,7 @@ func (s *Store) RepeatDay(series string) (int, error) {
 	return repeatDay(v), err
 }
 
-// SetRepeat starts or stops monthly copies of a saved entry. Starting an entry without a series makes it the first
+// SetRepeat starts or stops the monthly entries after a saved one. Starting an entry without a series makes it the first
 // of a new series on the day of its date; one that belongs to a series goes on with it on that day, and the months up
 // to its own that the series lacks stay out. Stopping ends the series it is in, on every device.
 func (s *Store) SetRepeat(e Entry, on bool) (Entry, error) {
@@ -165,7 +165,7 @@ func months(es []Entry, running map[string]rule, today string) iter.Seq[Entry] {
 				}
 				i := slices.IndexFunc(list, func(e Entry) bool { return e.Date < m.Date })
 				c := list[i]                                                            // found: the oldest entry is before every month after it
-				c.Date, c.ID, c.Checked, c.Statement, c.Bank = m.Date, m.ID, "", "", "" // a copy is not a statement's entry
+				c.Date, c.ID, c.Checked, c.Statement, c.Bank = m.Date, m.ID, "", "", "" // a monthly entry is not a statement's
 				if !yield(c) {
 					return
 				}
