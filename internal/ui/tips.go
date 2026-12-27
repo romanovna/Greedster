@@ -85,11 +85,7 @@ func (u *ui) guidePage() {
 		return menu(rows...)
 	}
 	entries, totals, family := u.guide()
-	news := container.NewVBox()
-	if t := u.newRelease(); t.key != "" { // the way back to it once its card is closed
-		news.Add(card([]tip{t}))
-	}
-	u.subPage(tr("Как пользоваться"), container.NewVBox(news,
+	u.subPage(tr("Как пользоваться"), container.NewVBox(
 		groupTitle(tr("Записи")), card(entries),
 		groupTitle(tr("Итоги")), card(totals),
 		groupTitle(tr("Семья и устройства")), card(family),
@@ -131,8 +127,7 @@ func (u *ui) showTips() {
 // newRelease tells of a newer version of the app, until it is installed or closed: then it is back with the next one.
 // It is empty without one.
 func (u *ui) newRelease() tip {
-	app := fyne.CurrentApp()
-	version := u.home.NewRelease(app.Metadata().Version)
+	version := u.home.NewRelease(fyne.CurrentApp().Metadata().Version)
 	if version == "" {
 		return tip{}
 	}
@@ -141,14 +136,19 @@ func (u *ui) newRelease() tip {
 		how = tr("Скачайте её, закройте Greedster и установите поверх старой: записи останутся.")
 	}
 	return tip{version, categoryColors[0], theme.DownloadIcon(), fmt.Sprintf(tr("Вышла версия %s"), version), how, tr("Скачать"), func() {
-		link, err := url.Parse(ledger.ReleaseFile(version, runtime.GOOS, runtime.GOARCH))
-		if err == nil {
-			err = app.OpenURL(link)
-		}
-		if err != nil {
-			u.showError(err)
-		}
+		u.browse(ledger.ReleaseFile(version, runtime.GOOS, runtime.GOARCH))
 	}}
+}
+
+// browse opens link in the browser.
+func (u *ui) browse(link string) {
+	to, err := url.Parse(link)
+	if err == nil {
+		err = fyne.CurrentApp().OpenURL(to)
+	}
+	if err != nil {
+		u.showError(err)
+	}
 }
 
 // tipCard is t on the page it is about, with a cross. Closing it runs shut to keep it closed. Its button does too, unless

@@ -228,7 +228,8 @@ func (g *gitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 // TestE2ENewRelease: a new version of the app is told on the entries, a month without any too, and stays there with the
-// link to its file until it is installed or closed; closed, it is still in the list of tips. GitHub is asked once a day, however often the app starts.
+// link to its file until it is installed or closed; closed, it is still in "О программе", by the version installed and
+// the links to the source and the license. GitHub is asked once a day, however often the app starts.
 func TestE2ENewRelease(t *testing.T) {
 	app := &packagedApp{App: test.NewTempApp(t), version: "0.3.1"}
 	fyne.SetCurrentApp(app)
@@ -251,10 +252,22 @@ func TestE2ENewRelease(t *testing.T) {
 	d.wantTip(0, "")
 	d.restart()
 	d.wantTip(0, "")
-	d.u.guidePage()
-	find(d.u.view, func(r *menuRow) bool { return r.title == "Вышла версия 0.4.0" }).onTap()
-	if len(app.opened) != 2 {
-		t.Error("closed, it cannot be downloaded from the list of tips either")
+	row := func(title string) *menuRow {
+		return find(d.u.view, func(r *menuRow) bool { return r.title == title })
+	}
+	d.tap("Настройки")
+	d.want(texts(d.u.view), "Вышла версия 0.4.0")
+	if got := row("О программе").value.Text; got != "0.3.1" {
+		t.Errorf("the settings say version %q, want 0.3.1", got)
+	}
+	row("О программе").onTap()
+	d.want(texts(d.u.view), "Версия 0.3.1")
+	app.opened = nil
+	for _, title := range []string{"Вышла версия 0.4.0", "Исходный код", "Лицензия"} {
+		row(title).onTap()
+	}
+	if want := []string{ledger.ReleaseFile("0.4.0", runtime.GOOS, runtime.GOARCH), "https://github.com/romanovna/Greedster", "https://github.com/romanovna/Greedster/blob/main/LICENSE"}; !slices.Equal(app.opened, want) {
+		t.Errorf("opened %q, want %q", app.opened, want)
 	}
 	if err := d.u.home.Set("release", "0.5.0"); err != nil {
 		t.Fatal(err)
@@ -264,6 +277,12 @@ func TestE2ENewRelease(t *testing.T) {
 	app.version = "0.5.0"
 	d.restart()
 	d.wantTip(0, "")
+	d.tap("Настройки")
+	settings := texts(d.u.view)
+	row("О программе").onTap()
+	if s := texts(d.u.view); !strings.Contains(s, "Версия 0.5.0") || strings.Contains(settings+s, "Вышла версия") {
+		t.Errorf("the latest version tells of itself as %s, in the settings %s", s, settings)
+	}
 
 	app.version = "0.0.1" // as Fyne has it for go build
 	own := install(t, "Мама", family, "Русский")

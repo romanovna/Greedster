@@ -169,6 +169,16 @@ func openTips(t *testing.T, u *ui) {
 	closeTips(t, u.home)
 }
 
+// outdated runs show as in an app that knows of a newer release.
+func outdated(u *ui, show func()) {
+	app := fyne.CurrentApp()
+	fyne.SetCurrentApp(&packagedApp{App: app, version: "0.3.1"})
+	_ = u.home.Set("release", "0.4.0")
+	show()
+	_ = u.home.Set("release", "")
+	fyne.SetCurrentApp(app)
+}
+
 // firstRun opens the app in w as on a device it is new to.
 func firstRun(t *testing.T, w fyne.Window, lang string) {
 	t.Helper()
@@ -220,14 +230,9 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 					_ = u.store.Set("joined", "")
 				}},
 				{"tip", func(u *ui) { openTips(t, u) }},
-				{"new-release", func(u *ui) {
-					app := fyne.CurrentApp()
-					fyne.SetCurrentApp(&packagedApp{App: app, version: "0.3.1"})
-					_ = u.home.Set("release", "0.4.0")
-					u.reload()
-					_ = u.home.Set("release", "")
-					fyne.SetCurrentApp(app)
-				}},
+				{"new-release", func(u *ui) { outdated(u, u.reload) }},
+				{"settings-new-release", func(u *ui) { outdated(u, func() { u.showPage(2) }) }},
+				{"about", func(u *ui) { outdated(u, func() { u.showPage(2); u.aboutPage() }) }},
 				{"tip-overview", func(u *ui) { u.showPage(1); openTips(t, u) }},
 				{"tip-trends", func(u *ui) { u.showPage(1); u.showSection(sectionTrends); openTips(t, u) }},
 				{"guide", func(u *ui) { u.showPage(2); u.guidePage() }},

@@ -31,7 +31,7 @@ A family income and expense tracker. Every device keeps its own copy of the entr
 Devices of a family on the same network find each other and exchange entries while Greedster is open on both. When something needs you, a line above the buttons at the bottom says so.
 
 If devices don't see each other:
-- Install the same version of Greedster on all of them.
+- Install the same version of Greedster on all of them. The version is in "Settings" → "About".
 - Let port 47231 (TCP and UDP) through the firewall. The Windows installer does it for the local network.
 - Add their IP addresses or computer names in "Settings" → "Sync" → "Device addresses".
 

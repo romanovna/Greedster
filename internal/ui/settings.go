@@ -56,10 +56,17 @@ func (u *ui) settingsMenu() {
 		return nil
 	})
 
+	var news []string
+	if t := u.newRelease(); t.key != "" {
+		news = append(news, t.title)
+	}
+	about := newMenuRow(hued(categoryColors[4], theme.InfoIcon()), tr("О программе"), u.aboutPage, news...)
+	about.setValue(fyne.CurrentApp().Metadata().Version)
+
 	u.setView(container.NewVBox(
 		pageTitle(tr("Настройки")),
 		menu(family, newMenuRow(hued(categoryColors[5], theme.HomeIcon()), tr("Все семьи"), u.familyList, u.aboutFamilies()...), sync,
-			newMenuRow(hued(categoryColors[0], theme.QuestionIcon()), tr("Как пользоваться"), u.guidePage)),
+			newMenuRow(hued(categoryColors[0], theme.QuestionIcon()), tr("Как пользоваться"), u.guidePage), about),
 		groupTitle(tr("Записи и файлы")),
 		// Arrows say where the data goes from the app: out of it up, into it down.
 		menu(
@@ -72,6 +79,20 @@ func (u *ui) settingsMenu() {
 		groupTitle(tr("Внешний вид")),
 		menu(look, speech, week),
 	))
+}
+
+// aboutPage tells which version this is, offers a newer one and links to the source and its license.
+func (u *ui) aboutPage() {
+	name := widget.NewRichText(line("Greedster", theme.ColorNameForeground, theme.SizeNameText, true), caption(fmt.Sprintf(tr("Версия %s"), fyne.CurrentApp().Metadata().Version)))
+	page := container.NewVBox(container.NewHBox(newPicture(hamsterIcon(moodPlus), 64, 64), container.NewCenter(name)))
+	if t := u.newRelease(); t.key != "" { // the way back to it once its card is closed
+		page.Add(menu(newMenuRow(t.chip(), t.title, t.open, t.text)))
+	}
+	page.Add(menu(
+		newMenuRow(hued(categoryColors[5], theme.ComputerIcon()), tr("Исходный код"), func() { u.browse(ledger.Repository) }, strings.TrimPrefix(ledger.Repository, "https://")),
+		newMenuRow(hued(categoryColors[2], theme.DocumentIcon()), tr("Лицензия"), func() { u.browse(ledger.Repository + "/blob/main/LICENSE") }, tr("GNU GPL v3.0 или более поздняя")),
+	))
+	u.subPage(tr("О программе"), page)
 }
 
 // aboutFamilies names the device's families once it has more than the one on screen, and those left lately.

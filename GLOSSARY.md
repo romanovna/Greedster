@@ -203,7 +203,7 @@ A family device that has not synced for 7 to 90 days.
 _Avoid_: offline device, lost device
 
 **Tip**:
-A few words on what one part of the app does. All of them are in the list "How to use Greedster"; some also stand on the page they are about until someone closes them on that device. A new version of the app is told the same way. In Russian it is «подсказка».
+A few words on what one part of the app does. All of them are in the list "How to use Greedster"; some also stand on the page they are about until someone closes them on that device. A new version of the app is told by the same kind of card, and in "About" instead of that list. In Russian it is «подсказка».
 _Avoid_: hint, tour, onboarding card
 
 ### Backups
