@@ -169,7 +169,7 @@ func randomFamily(t *testing.T, seed uint64) {
 			pastForms[i] = pastForms[i][len(pastForms[i])-12:]
 		}
 	}
-	copySeq := 0
+	backupSeq := 0
 	for range 90 {
 		i := r.IntN(len(stores))
 		s := stores[i]
@@ -322,8 +322,8 @@ func randomFamily(t *testing.T, seed uint64) {
 			backups = append(backups, nil)
 			pastForms = append(pastForms, nil)
 		case op < 93: // back this device up for a possible restore
-			copySeq++
-			path := filepath.Join(s.backupDir(), time.Date(2026, 1, copySeq, 0, 0, 0, 0, time.Local).Format(dailyName)+".db") // where Deleted looks
+			backupSeq++
+			path := filepath.Join(s.backupDir(), time.Date(2026, 1, backupSeq, 0, 0, 0, 0, time.Local).Format(dailyName)+".db") // where Deleted looks
 			if err := s.snapshot(path); err != nil {
 				t.Fatal(err)
 			}

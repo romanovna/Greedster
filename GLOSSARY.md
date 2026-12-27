@@ -11,7 +11,7 @@ One or more people whose money is one financial history. Grandma, whose books Ma
 _Avoid_: household, group
 
 **Ledger**:
-A family's entries and all that is kept with them, as one device holds them. Every device of the family has its own, and sync makes them alike. The app's own texts only say family.
+A family's entries and all that is kept with them. Every device of the family holds it whole, and sync makes them alike. The app's own texts only say family.
 
 **Family account**:
 A bank account of a family member, learned from the statements imported into the family.
@@ -82,10 +82,10 @@ An account statement in PDF issued by a bank, imported as entries.
 _Avoid_: extract, bank PDF
 
 **Payment**:
-One line of a statement: money that came into the account or left it. An import makes an entry of it, unless it is a transfer within the family or matches an entry typed by hand. The app's own texts call it «операция», "transaction".
+One line of a statement: money that came into the account or left it. An import makes an entry of each one the family has not imported yet, unless it is a transfer within the family or matches an entry typed by hand. The app's own texts call it «операция», "transaction".
 
 **Filing**:
-The app giving a payment's entry a category on its own: the one the family chose for that shop or person, else the one the shop is known for, else Other. It never changes a category a person chose.
+Giving an entry its category. A person does it by hand; a payment's entry the app files on its own, under the category the family chose for that shop or person, else the one the shop is known for, else Other. The app never changes a category a person chose.
 _Avoid_: auto-categorization
 
 **Match**:
@@ -105,7 +105,7 @@ A file with everything a family keeps, sealed with its family code. It carries e
 _Avoid_: sync file, export, backup
 
 **Leave**:
-To stop keeping a family on one device. Its entries stay on the family's other devices; on this one they can be brought back without the code for 30 days, and then they are deleted.
+To stop keeping a family on one device. Its entries stay on the family's other devices; on this one they can be brought back without the code for 30 days, and then they are deleted, or sooner if someone asks.
 _Avoid_: log out, delete
 
 ### Tabs
@@ -171,7 +171,7 @@ How many units of a currency one US dollar bought on a date: the rate source's f
 _Avoid_: course
 
 **Missing rate**:
-A rate that is not out yet for the date of an entry. Sums leave the entry out until it arrives, except that one in RUB counts in ₽ at once and only the sums in $ wait. Until then only the hamster's mood and a search by amount go by the last rate before that date.
+No rate for the date of an entry, as a rule because it is not out or not loaded yet. Sums leave the entry out while it is missing, except that one in RUB counts in ₽ at once and only the sums in $ wait. Meanwhile only the hamster's mood and a search by amount go by the last rate before that date.
 _Avoid_: provisional rate, estimated rate
 
 ### Reports
@@ -203,7 +203,7 @@ _Avoid_: projection, estimate
 ### Devices
 
 **Device**:
-One installation of Greedster on a computer or phone, holding every entry of each family and each tab it is in.
+One installation of Greedster on a computer or phone, holding every entry of each family it is in, and every tab once the app has them.
 _Avoid_: client, node, peer
 
 **Device address**:
@@ -228,7 +228,7 @@ _Avoid_: hint, tour, onboarding card
 ### Backups
 
 **Backup**:
-A copy of a family's entries that a device saves once a day.
+A family's entries as they were at one moment, saved by a device once a day and before each restore. In Russian it is «копия».
 _Avoid_: copy, snapshot, dump
 
 **Undo backup**:
@@ -240,7 +240,6 @@ _Avoid_: rollback, revert
 
 **Damaged family**:
 A family whose database on one device is damaged. The device can bring it back from its newest whole backup and what can still be read of the database; unlike a restore, that undoes nobody's edits.
-_Avoid_: lost family
 
 **Deleted entry**:
 An entry someone in the family deleted. While a backup still holds it, it can be brought back on every device, and unlike a restore that leaves all other entries as they are.
