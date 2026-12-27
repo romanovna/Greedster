@@ -10,8 +10,11 @@ import (
 	"time"
 )
 
+// Repository is the page of the app's source.
+const Repository = "https://github.com/romanovna/Greedster"
+
 // releasesURL is the page of the app's releases. Var so tests can point it elsewhere.
-var releasesURL = "https://github.com/romanovna/Greedster/releases"
+var releasesURL = Repository + "/releases"
 
 // WatchReleases asks once a day which release of the app is the latest until ctx is done, and keeps it for NewRelease.
 // Without an answer it asks again an hour later or when nudged. changed runs when it is another one than before.

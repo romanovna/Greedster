@@ -223,7 +223,7 @@ _Avoid_: offline device, lost device
 A device's answer to devices of a family it left, or took a new code for, within the last 7 days: it says why they no longer sync.
 
 **Tip**:
-A few words on what one part of the app does. All of them are in the list "How to use Greedster"; some also stand on the page they are about until someone closes them on that device. A new version of the app is told the same way. In Russian it is «подсказка».
+A few words on what one part of the app does. All of them are in the list "How to use Greedster"; some also stand on the page they are about until someone closes them on that device. A new version of the app is told by the same kind of card, and in "About" instead of that list. In Russian it is «подсказка».
 _Avoid_: hint, tour, onboarding card
 
 ### Backups

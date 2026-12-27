@@ -31,7 +31,7 @@ A family income and expense tracker. Every device keeps its own copy of the entr
 Devices of a family on the same network find each other and exchange entries while Greedster is open on both. When something needs you, a line above the buttons at the bottom says so.
 
 If devices don't see each other:
-- Install the same version of Greedster on all of them.
+- Install the same version of Greedster on all of them. The version is in "Settings" → "About".
 - Let port 47231 (TCP and UDP) through the firewall. The Windows installer does it for the local network.
 - Add their IP addresses or computer names in "Settings" → "Sync" → "Device addresses".
 
@@ -48,7 +48,7 @@ A device away from home gets the entries by file. "Settings" → "Save a family 
 
 You need Android 10 or later and a 64-bit phone. Download `Greedster-<version>-android-arm64.apk` to the phone from the [releases page](https://github.com/romanovna/Greedster/releases/latest) and tap the file. When Android refuses, tap "Settings" and turn on "Allow from this source". If Android blocks the app because of its developer check, ask the author to add your phone to the list in Android Developer Console: it holds 50 phones at most.
 
-When a new version is out, a card above the entries says so. Tap "Download" in it and install the file the same way, over the old version. **Do not uninstall the old version first: the entries are in it.** If Android says that the "package conflicts with an existing package", the file was signed by someone else: download it from the releases page. If it calls the package invalid, the file did not arrive whole or is older than the installed app.
+When a new version is out, a card above the entries says so. Tap "Download" in it and install the file the same way, over the old version. If you closed the card, the new version is still in "Settings" → "About". **Do not uninstall the old version first: the entries are in it.** If Android says that the "package conflicts with an existing package", the file was signed by someone else: download it from the releases page. If it calls the package invalid, the file did not arrive whole or is older than the installed app.
 
 To Android, version 0.3.0 and older are another app: a newer one installs beside them, without the entries. Let the old one sync with a computer, or save a family file in it, and close it. In the new one join the same family by its code, then wait for the entries or load the file. **Uninstall the old one only after you have checked the entries in the new one.**
 

@@ -139,11 +139,14 @@ func OpenFailed(w fyne.Window, err error) {
 	w.SetContent(widget.NewLabel(notOpened(err)))
 }
 
-// notOpened says why a database cannot be opened.
+// notOpened says why a database cannot be opened, and in which version of the app: there are no settings to tell it.
 func notOpened(err error) string {
 	text := fmt.Sprintf(tr("Не удалось открыть базу: %v"), plain(err))
 	if !strings.HasSuffix(text, err.Error()) && !ledger.Damaged(err) { // SQLite says no more of a damaged file than that
 		text += "\n\n" + err.Error() // it may name the file, and the app does not start, so nothing else tells
+	}
+	if v := appVersion(); v != "" {
+		text += "\n\n" + fmt.Sprintf(tr("Версия %s"), v)
 	}
 	return text
 }
@@ -299,8 +302,7 @@ func (u *ui) begin() {
 	if err != nil {
 		u.showError(err)
 	}
-	// Fyne calls an app that was built but not packaged 0.0.1, and its test app nothing: every release would be newer.
-	if v := fyne.CurrentApp().Metadata().Version; v != "" && v != "0.0.1" {
+	if appVersion() != "" { // else there is nothing to compare a release with
 		u.bg.Go(func() { u.home.WatchReleases(u.ctx, &u.overdue, func() { fyne.Do(u.reload) }) })
 	}
 }
