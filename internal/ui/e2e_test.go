@@ -2360,12 +2360,12 @@ func TestE2EBack(t *testing.T) {
 	d.syncPage()
 	d.key(fyne.KeyEscape)
 	at("Escape", 2)
-	if !d.u.inside {
+	if d.u.back == nil {
 		t.Error("Escape closed a category of settings with what was typed there")
 	}
 	d.key(mobile.KeyBack)
 	at("Back from a category of settings", 2)
-	if d.u.inside {
+	if d.u.back != nil {
 		t.Error("Back left the category of settings open")
 	}
 	d.key(mobile.KeyBack)

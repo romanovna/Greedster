@@ -57,12 +57,12 @@ tasks:
     cmds:
       - go run {{.GOLANGCI_LINT}} run ./internal/...
       - patches=$PWD/packaging/android && cd "$(go list -m -f '{{`{{.Dir}}`}}' fyne.io/fyne/v2)" && git apply --check "$patches/fyne.patch" && cd internal/driver/mobile/app && git apply --check "$patches/back.patch"
-      - sh packaging/licenses.sh | diff internal/ui/licenses.txt - || { echo "internal/ui/licenses.txt is out of date, run task licenses" >&2; exit 1; }
+      - texts=$(sh packaging/licenses.sh) && echo "$texts" | diff internal/ui/licenses.txt - || { echo "internal/ui/licenses.txt is out of date, run task licenses" >&2; exit 1; }
 
   licenses:
     desc: Write internal/ui/licenses.txt, the licenses that go with every copy of the app, from the modules it links and packaging/licenses/
     cmds:
-      - sh packaging/licenses.sh >internal/ui/licenses.txt
+      - texts=$(sh packaging/licenses.sh) && echo "$texts" >internal/ui/licenses.txt # not straight into the file, which a failure would leave cut short
 
   arch:
     desc: Check layer imports - ledger and importer without Fyne, ui without the app driver (.go-arch-lint.yml)

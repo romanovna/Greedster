@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/driver/mobile"
 	fynelang "fyne.io/fyne/v2/lang"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
@@ -278,12 +279,15 @@ func TestE2ENewRelease(t *testing.T) {
 		"Nunito":          "The Nunito Project Authors",
 		"Phosphor Icons":  "Copyright (c) 2023 Phosphor Icons",
 		"ZXing":           "Apache License",
+		"MinGW-w64":       "David M. Gay",              // the author of a part of it
 		"fyne.io/fyne/v2": "The Inter Project Authors", // a font inside it
 	} {
 		row(name).onTap()
 		d.want(texts(d.screen()), want)
 		d.tap("Закрыть")
 	}
+	d.key(mobile.KeyBack)
+	d.want(texts(d.u.view), "© 2026 romanovna")
 	if err := d.u.home.Set("release", "0.5.0"); err != nil {
 		t.Fatal(err)
 	}

@@ -123,7 +123,7 @@ func (u *ui) licensesPage() {
 			u.openDialog(d) // sized by now, or a long text wraps at its narrowest first, for seconds on a phone
 		}))
 	}
-	u.subPage(tr("Лицензии"), menu(rows...))
+	u.pageUnder(tr("О программе"), u.aboutPage, tr("Лицензии"), menu(rows...))
 }
 
 // aboutFamilies names the device's families once it has more than the one on screen, and those left lately.

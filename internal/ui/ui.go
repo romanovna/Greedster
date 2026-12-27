@@ -121,8 +121,8 @@ type ui struct {
 	tabs      [3]*navItem          // their buttons in the dock
 	page      int                  // the one shown
 	trail     []int                // the other pages shown before it, the last one last, for a phone's Back
-	view      *fyne.Container      // the settings page's one child: their list or one category
-	inside    bool                 // it is a category
+	view      *fyne.Container      // the settings page's one child: their list or a page under it
+	back      func()               // shows the page over the one in view, nil for their list
 	dock      fyne.CanvasObject    // the frosted bar at the bottom, floating over the pages
 	up        *navItem             // the button back to the top of a page scrolled far down, over the dock
 	statusRow fyne.CanvasObject    // status with its hamsters, hidden with nothing to say
@@ -551,14 +551,14 @@ func (u *ui) showUp() {
 	setVisible(u.up, u.withMonth(u.page) && s.Offset.Y > s.Size().Height/2)
 }
 
-// goBack does what Back on a phone does with nothing left to close: it goes from a category of settings to their list,
+// goBack does what Back on a phone does with nothing left to close: it goes from a page of settings to the one over it,
 // else to the page shown before, and to the entries last. It reports whether it did; if not, Back leaves the app.
 func (u *ui) goBack() bool {
 	switch last := len(u.trail) - 1; {
 	case u.w.Canvas().Overlays().Top() != nil: // a dialog that stays, like the one over work in progress
 		return false
-	case u.page == 2 && u.inside:
-		u.settingsMenu()
+	case u.page == 2 && u.back != nil:
+		u.back()
 	case last >= 0:
 		u.showPage(u.trail[last])
 		u.trail = u.trail[:last] // without the page just left
@@ -1386,10 +1386,15 @@ func (u *ui) codeEntry(family string) *entry {
 
 // subPage shows one category of settings in place of their list, under a row back to it.
 func (u *ui) subPage(title string, body fyne.CanvasObject) {
-	back := widget.NewButtonWithIcon(tr("Настройки"), theme.NavigateBackIcon(), u.settingsMenu)
-	back.Alignment, back.Importance = widget.ButtonAlignLeading, widget.LowImportance
-	u.setView(container.NewVBox(back, pageTitle(title), body))
-	u.inside = true
+	u.pageUnder(tr("Настройки"), u.settingsMenu, title, body)
+}
+
+// pageUnder shows a page of settings under a row back to the page parent, which back shows.
+func (u *ui) pageUnder(parent string, back func(), title string, body fyne.CanvasObject) {
+	row := widget.NewButtonWithIcon(parent, theme.NavigateBackIcon(), back)
+	row.Alignment, row.Importance = widget.ButtonAlignLeading, widget.LowImportance
+	u.setView(container.NewVBox(row, pageTitle(title), body))
+	u.back = back
 }
 
 // formPage shows a category of settings as a form on a card, with below under it.
@@ -1419,7 +1424,7 @@ func (u *ui) pageForm(items []*widget.FormItem, onSubmit func() error) *widget.F
 
 // setView puts v on the settings page in place of what was there, scrolled to its top.
 func (u *ui) setView(v fyne.CanvasObject) {
-	u.view.Objects, u.inside = []fyne.CanvasObject{v}, false
+	u.view.Objects, u.back = []fyne.CanvasObject{v}, nil
 	u.view.Refresh()
 	u.pages[2].ScrollToTop()
 }

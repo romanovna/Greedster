@@ -1,6 +1,6 @@
 # Builds, signs and checks the Android APK (task package:android): the fyne-cross image plus what it lacks.
 # Its own zipalign misses libc++.so, so `fyne release` fails; android.jar of API 36 is for our manifest and Fyne's Java code; zxing.jar reads QR codes in ScanActivity.java; readelf is for sign.sh.
-# Pinned by digest and checksum like the images in packaging/Taskfile.yml, because the APK is a release artifact.
+# Pinned by digest and checksum like the images in packaging/Taskfile.yml, because the APK is a release artifact. For a new zxing.jar check packaging/licenses/ZXing.
 FROM fyneio/fyne-cross-images@sha256:8293173ef4b30568a0ce1690ec9948b99fbf72cf385960d29f0e8d7d25d32e8c
 RUN apt-get update && apt-get install -y --no-install-recommends binutils && rm -rf /var/lib/apt/lists/*
 ENV BUILD_TOOLS=$ANDROID_HOME/build-tools/36.1.0
