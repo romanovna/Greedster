@@ -3,8 +3,8 @@ name: greedster-lan
 
 x-device: &device
   build:
-    context: ..
-    dockerfile: lan/Dockerfile
+    context: ../..
+    dockerfile: test/lan/Dockerfile
   image: greedster-lan
   volumes: [done:/done]
   networks: [home]

@@ -1,8 +1,8 @@
 version: '3'
 
 # Included by the root Taskfile.yml as `package`: task package, task package:windows, task package:linux, task package:android. Tasks run from the repository root.
-# fyne-cross builds each desktop binary in Docker inside fyne-cross/, its own work folder; task windows wraps it in an MSI and task linux copies it, both into dist/.
-# fyne-cross reads FyneApp.toml and Icon.png from the root and passes them to `fyne package -src ./cmd/greedster` as flags,
+# fyne-cross builds each desktop binary in Docker inside fyne-cross/, its own work folder; task windows wraps it in an MSI and task linux copies it, both into dist/, then remove the folder: the cache is in ~/.cache/fyne-cross.
+# fyne-cross reads FyneApp.toml from the root, and packaging/Icon.png as it says there, and passes them to `fyne package -src ./cmd/greedster` as flags,
 # so Build no longer auto-increments. Bump it and Version in FyneApp.toml by hand before a release.
 vars:
   FYNE_CROSS: github.com/fyne-io/fyne-cross@v1.6.3
@@ -32,6 +32,7 @@ tasks:
   windows:
     desc: Windows installer (packaging/windows/) in Docker; output in dist/Greedster-<version>-windows-amd64.msi
     cmds:
+      - defer: rm -rf fyne-cross
       - go run {{.FYNE_CROSS}} windows -arch=amd64 -image={{.WINDOWS_IMAGE}} {{.FYNE_ENV}} ./cmd/greedster
       - docker build -q -t greedster-msi packaging/windows >/dev/null
       - mkdir -p dist
@@ -57,6 +58,7 @@ tasks:
   linux:
     desc: Linux bundle in Docker; output in dist/Greedster-<version>-linux-amd64.tar.xz
     cmds:
+      - defer: rm -rf fyne-cross
       - go run {{.FYNE_CROSS}} linux -arch=amd64 -image={{.LINUX_IMAGE}} {{.FYNE_ENV}} ./cmd/greedster
       - mkdir -p dist
       - cp fyne-cross/dist/linux-amd64/Greedster.tar.xz dist/Greedster-{{.VERSION}}-linux-amd64.tar.xz

@@ -425,7 +425,7 @@ What each screen shows is in the code. Here is what a change to them must not br
   - `fyne.patch`: how Fyne follows a finger, a window opened anew over itself, and files opened off the thread Android draws on. Only the Android build has it. Its tests are inside it, and `task package:android:test` runs them. It may go once a Fyne release has the same.
   - `AndroidManifest.xml` turns `enableOnBackInvokedCallback` off, as Fyne does not register for the new callback and would never hear of the press, and keeps the app in one window (`singleTop`).
   - `ScanActivity.java` is the scanner of QR codes, since Fyne has no camera. ZXing, a jar pinned by checksum in the `Dockerfile`, reads the frames in memory; none is stored or sent.
-- `FyneApp.toml` and `Icon.png` at the repository root carry the app ID, version and build number; Android's package name is `ANDROID_ID` in `packaging/Taskfile.yml`. Android installs only a build whose number is not lower than that of the installed app.
+- `FyneApp.toml` at the repository root carries the app ID, version, build number and the path of the icon; Android's package name is `ANDROID_ID` in `packaging/Taskfile.yml`. Android installs only a build whose number is not lower than that of the installed app.
 
 ## Known limits
 

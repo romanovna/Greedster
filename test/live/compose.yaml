@@ -3,10 +3,10 @@ name: greedster-live
 
 x-device: &device
   build:
-    context: ..
-    dockerfile: live/Dockerfile
+    context: ../..
+    dockerfile: test/live/Dockerfile
   image: greedster-live
-  user: ${LIVE_USER} # the host's, so screenshots and logs in live/out are the host user's
+  user: ${LIVE_USER} # the host's, so screenshots and logs in test/live/out are the host user's
   volumes: [./out/e2e:/out]
   networks: [home]
   command: [/live.test, -test.run=TestLive, -test.v, -test.timeout=5m]

@@ -1,4 +1,4 @@
-# One image for every device of lan/compose.yaml: the ledger LAN test, plus iptables for the firewalled one.
+# One image for every device of test/lan/compose.yaml: the ledger LAN test, plus iptables for the firewalled one.
 # Same Go as go.mod's toolchain and same Debian release in both stages: the test binary links glibc (CGO sqlite).
 FROM golang:1.27-trixie AS build
 WORKDIR /src

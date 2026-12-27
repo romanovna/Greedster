@@ -1,4 +1,4 @@
-# fyne-cross build output
+# fyne-cross work folder; the package tasks remove it when they end
 fyne-cross/
 # go build and `fyne package` output
 /greedster
@@ -12,8 +12,6 @@ fyne-cross/
 *.keystore
 *.jks
 # task live screenshots: they show whatever was imported, real statements included
-live/out/
-# task samples output
-/samples/
-# task package output: the installers
+test/live/out/
+# task package output (the installers) and task samples output
 /dist/
