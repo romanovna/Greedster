@@ -18,6 +18,8 @@ vars:
     sh: grep '^Build =' FyneApp.toml | tr -dc 0-9
   APP_ID:
     sh: grep '^ID =' FyneApp.toml | cut -d '"' -f 2
+  # Not APP_ID: Google's free developer account registers only a package name no phone has seen, and APP_ID names the folder with the entries on Windows and Linux.
+  ANDROID_ID: io.github.romanovna.greedster
 
 tasks:
   default:
@@ -80,11 +82,11 @@ tasks:
         work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
         docker run --rm --init --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOTOOLCHAIN=auto -e GOCACHE=/go/go-build -e 'CGO_LDFLAGS_ALLOW=-Wl,-z,common-page-size=.*' \
           -v "${XDG_CACHE_HOME:-$HOME/.cache}/fyne-cross:/go" -v "$PWD:/src:ro" -v "$work:/work" \
-          greedster-android sh /src/packaging/android/build.sh {{.VERSION}} {{.BUILD}} {{.APP_ID}}
+          greedster-android sh /src/packaging/android/build.sh {{.VERSION}} {{.BUILD}} {{.ANDROID_ID}}
         docker run --rm --init -i $(test ! -t 0 || echo -t) --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
           -v "$(realpath "{{.KEYS}}/android.keystore"):/key:ro" -v "$(realpath "{{.PRINT}}/key.sha256"):/key.sha256:ro" \
           -v "$PWD/packaging/android/sign.sh:/sign.sh:ro" -v "$work:/work" -v "$PWD/dist:/out" \
-          greedster-android sh /sign.sh {{.VERSION}} {{.BUILD}} {{.APP_ID}}
+          greedster-android sh /sign.sh {{.VERSION}} {{.BUILD}} {{.ANDROID_ID}}
 
   android:test:
     desc: Run Fyne's own touch tests, and ours, on Fyne with packaging/android/fyne.patch, in Docker
