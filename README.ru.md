@@ -90,4 +90,4 @@ task check    # линтеры, проверка слоёв и тесты
 
 ## Лицензия
 
-[GNU GPL v3.0 или более поздняя](LICENSE). Шрифт Nunito в `internal/ui/fonts` распространяется под [SIL Open Font License](internal/ui/fonts/OFL.txt), иконки категорий [Phosphor](https://phosphoricons.com) в `internal/ui/icons` под [лицензией MIT](internal/ui/icons/LICENSE). В приложение для Android входит [ZXing](https://github.com/zxing/zxing), который читает QR-коды, под [Apache License 2.0](packaging/android/ZXING-LICENSE).
+© 2026 romanovna. [GNU GPL v3.0 или более поздняя](LICENSE). В приложении есть и чужая работа: модули Go, шрифт Nunito, иконки категорий [Phosphor](https://phosphoricons.com), а на Android ещё и [ZXing](https://github.com/zxing/zxing), который читает QR-коды. Все их лицензии собраны в [internal/ui/licenses.txt](internal/ui/licenses.txt) и есть в самом приложении: «Настройки» → «О программе» → «Лицензии».

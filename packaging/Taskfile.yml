@@ -9,7 +9,7 @@ vars:
   # fyne-cross images ship an older Go with GOTOOLCHAIN=local; auto makes releases use go.mod's toolchain.
   FYNE_ENV: -env GOTOOLCHAIN=auto
   # Images by digest, not by tag, because a replaced tag would ship whatever it holds in every release.
-  # Bump on purpose: docker pull fyneio/fyne-cross-images:windows (or :linux), then docker images --digests.
+  # Bump on purpose: docker pull fyneio/fyne-cross-images:windows (or :linux), then docker images --digests. Then check that packaging/licenses/ still has the licenses of its Zig and MinGW-w64.
   WINDOWS_IMAGE: fyneio/fyne-cross-images@sha256:48b2b5633ad4288bb832519ba64ddbd3b6a4012c15ecbb185dba08d49626fa32
   LINUX_IMAGE: fyneio/fyne-cross-images@sha256:1c433b39f29fa8aacd800c2e28ba250a2fe15de537f570acc27cdb8fb71187db
   VERSION:
