@@ -13,7 +13,7 @@ COPY cmd cmd
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     go build -buildvcs=false -o /greedster ./cmd/greedster \
     && go test -c -tags live -o /live.test ./internal/ledger/
-COPY live/start.sh /start.sh
+COPY test/live/start.sh /start.sh
 # xdotool types Cyrillic only in a UTF-8 locale; Mesa draws in software.
 ENV DISPLAY=:99 LANG=C.UTF-8 LIBGL_ALWAYS_SOFTWARE=1
 ENTRYPOINT ["/start.sh"]

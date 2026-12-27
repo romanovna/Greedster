@@ -65,10 +65,10 @@ tasks:
       - "deps=$(go list -deps ./cmd/greedster) && ! printf '%s\\n' \"$deps\" | grep -qx greedster/internal/samples" # made-up statements stay out of the app
 
   samples:
-    desc: Write the made-up bank statements and CSV files of internal/samples into samples/ for trying imports by hand; git ignores samples/ and each run rewrites it
+    desc: Write the made-up bank statements and CSV files of internal/samples into dist/samples/ for trying imports by hand; each run rewrites it
     cmds:
-      - rm -rf samples
-      - go run ./cmd/samples -out samples
+      - rm -rf dist/samples
+      - go run ./cmd/samples -out dist/samples
 
   vuln:
     desc: Known vulnerabilities reachable from internal/ (govulncheck; needs network)
@@ -76,33 +76,33 @@ tasks:
       - go run {{.GOVULNCHECK}} -tags lan ./internal/...
 
   e2e-lan:
-    desc: Sync one device per Docker container over a private network (lan/); needs Docker
+    desc: Sync one device per Docker container over a private network (test/lan/); needs Docker
     cmds:
-      - docker compose -f lan/compose.yaml down -v
-      - defer: docker compose -f lan/compose.yaml down -v
-      - docker compose -f lan/compose.yaml up --build --abort-on-container-failure
+      - docker compose -f test/lan/compose.yaml down -v
+      - defer: docker compose -f test/lan/compose.yaml down -v
+      - docker compose -f test/lan/compose.yaml up --build --abort-on-container-failure
 
   e2e-live:
-    desc: Sync the real app between Docker containers on a private network (live/); screenshots and app logs in live/out/e2e
+    desc: Sync the real app between Docker containers on a private network (test/live/); screenshots and app logs in test/live/out/e2e
     env:
       LIVE_USER: {sh: echo "$(id -u):$(id -g)"}
     cmds:
-      - docker compose -f live/compose.yaml down
-      - rm -rf live/out/e2e && mkdir -p live/out/e2e/done
-      - defer: docker compose -f live/compose.yaml down
-      - docker compose -f live/compose.yaml up --build --abort-on-container-failure
+      - docker compose -f test/live/compose.yaml down
+      - rm -rf test/live/out/e2e && mkdir -p test/live/out/e2e/done
+      - defer: docker compose -f test/live/compose.yaml down
+      - docker compose -f test/live/compose.yaml up --build --abort-on-container-failure
 
   # A fresh device with no network: it never meets the family's devices, and nothing it stores leaves the container.
   # NET=bridge lets it fetch rates; its broadcasts stay on Docker's bridge, and its own family code syncs with nobody.
   live:
-    desc: Run the real app on a virtual screen in Docker (live/); FILES=<dir> copies files into its home for the file picker; NET=bridge gives it internet for rates; screenshot in live/out/last.png
+    desc: Run the real app on a virtual screen in Docker (test/live/); FILES=<dir> copies files into its home for the file picker; NET=bridge gives it internet for rates; screenshot in test/live/out/last.png
     cmds:
       - docker rm -f greedster-live >/dev/null 2>&1 || true
-      - docker build -q -t greedster-live -f live/Dockerfile . >/dev/null
-      - mkdir -p live/out
+      - docker build -q -t greedster-live -f test/live/Dockerfile . >/dev/null
+      - mkdir -p test/live/out
       - >-
         docker run -d --name greedster-live --network {{.NET | default "none"}} --user "$(id -u):$(id -g)" -e HOME=/tmp/home
-        -v "$PWD/live/out:/out" {{if .FILES}}-v "{{.FILES}}:/files:ro"{{end}} greedster-live >/dev/null
+        -v "$PWD/test/live/out:/out" {{if .FILES}}-v "{{.FILES}}:/files:ro"{{end}} greedster-live >/dev/null
       - |
         for i in $(seq 60); do
           docker exec greedster-live xdotool search --name Greedster >/dev/null 2>&1 && exit 0
@@ -116,17 +116,17 @@ tasks:
     cmds:
       - task: samples
       - task: live
-        vars: {FILES: '{{.ROOT_DIR}}/samples'}
+        vars: {FILES: '{{.ROOT_DIR}}/dist/samples'}
 
   live:do:
-    desc: 'Act on the running app with xdotool, then screenshot it to live/out/last.png, e.g. task live:do -- mousemove 260 263 click 1; type Cyrillic with --delay 150'
+    desc: 'Act on the running app with xdotool, then screenshot it to test/live/out/last.png, e.g. task live:do -- mousemove 260 263 click 1; type Cyrillic with --delay 150'
     cmds:
       - docker exec greedster-live xdotool {{.CLI_ARGS}}
       - sleep 1
       - task: live:shot
 
   live:shot:
-    desc: Screenshot the running app to live/out/last.png
+    desc: Screenshot the running app to test/live/out/last.png
     cmds:
       - docker exec greedster-live import -window root /out/last.png
 

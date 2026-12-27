@@ -13,7 +13,7 @@ import (
 )
 
 func main() {
-	out := flag.String("out", "samples", "directory to write the files into")
+	out := flag.String("out", "dist/samples", "directory to write the files into")
 	flag.Parse()
 	files := samples.Files(time.Now())
 	for name, data := range files {

@@ -1,5 +1,5 @@
 [Details]
-Icon = "Icon.png"
+Icon = "packaging/Icon.png"
 Name = "Greedster"
 ID = "io.greedster.app"
 Version = "0.4.0"

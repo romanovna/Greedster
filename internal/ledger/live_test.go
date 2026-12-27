@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// liveDevices is the LAN of live/compose.yaml: each container runs TestLive as the device it is named after.
+// liveDevices is the LAN of test/live/compose.yaml: each container runs TestLive as the device it is named after.
 var liveDevices = map[string]string{"papa": testCode, "mama": testCode, "neighbor": otherCode}
 
 // TestLive is one device running the real app (/greedster) on a virtual screen, as task live starts it.

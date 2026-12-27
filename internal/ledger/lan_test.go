@@ -20,7 +20,7 @@ import (
 
 const grannyCode = "22WB-ZPQN-ZEQP-LURS-BIVW-WYKE-WH6K-JPUV-YGHR-MMQN-KPOS-LFGR-NSGW-6GDF"
 
-// lanDevices is the LAN of lan/compose.yaml: each container runs TestLAN as the device it is named after.
+// lanDevices is the LAN of test/lan/compose.yaml: each container runs TestLAN as the device it is named after.
 var lanDevices = map[string]struct {
 	codes []string // the families the device is in
 	peers string
