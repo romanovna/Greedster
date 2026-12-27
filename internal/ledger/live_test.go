@@ -54,7 +54,8 @@ func TestLive(t *testing.T) {
 		defer l.Close()
 		silent = append(silent, l.Addr().String())
 	}
-	err = errors.Join(s.Set("name", me), home.Set("lang", "ru"), home.Set("peers", strings.Join(silent, "\n")))
+	tips := "devices edit statement find overview categories trends" // closed: a tip's card would push the list from under the pointer below
+	err = errors.Join(s.Set("name", me), home.Set("lang", "ru"), home.Set("tips", tips), home.Set("peers", strings.Join(silent, "\n")))
 	for range 20 { // more than the window shows, so the list scrolls
 		_, saved := s.Save(Entry{Kind: Expense, Date: time.Now().Format(time.DateOnly), Category: "Еда", Amount: 12300, Currency: "RUB", Note: "от " + me})
 		err = errors.Join(err, saved)
