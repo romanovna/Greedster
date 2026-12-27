@@ -26,7 +26,7 @@ var ErrAlreadyIn = errors.New("already in this ledger")
 
 // Home is where a device keeps its ledgers, a folder each under dir/ledgers with its backups, and device.db with
 // what belongs to the device whatever ledger is on screen: language, typed peer addresses, the ledger open last.
-// Ledgers and the methods that change it run on the UI goroutine only; settings may be read from any.
+// Ledgers and the methods that change it run on the UI goroutine only; settings may be read and set from any.
 type Home struct {
 	dir     string
 	db      *sql.DB

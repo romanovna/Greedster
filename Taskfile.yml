@@ -9,7 +9,7 @@ vars:
   GOLANGCI_LINT: github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
   GO_ARCH_LINT: github.com/fe3dback/go-arch-lint@v1.19.3
   GOVULNCHECK: golang.org/x/vuln/cmd/govulncheck@v1.11.0
-  UI_RACE: ^TestE2E.*(Back|Close|Device|File|Import|Match|Quits|Restore|Statement|Sync|Transfers|Upkeep) # words in the names of tests with background work
+  UI_RACE: ^TestE2E.*(Back|Close|Device|File|Import|Match|Quits|Release|Restore|Statement|Sync|Transfers|Upkeep) # words in the names of tests with background work
 
 # internal/ builds headless; cmd/greedster needs CGO + OpenGL headers (or fyne-cross).
 tasks:

@@ -25,7 +25,7 @@ Family income and expense tracker: a Fyne app with SQLite on each device, synced
 - `packaging/<platform>/`: what turns a binary into that platform's installer; `packaging/Taskfile.yml` holds the `package:` tasks. A new platform gets its folder there and its output in `dist/`. The manifest and `back.patch` in `packaging/android/` make Back and the keyboard work. No test here runs them: after touching them or bumping Fyne, press Back in a calendar, a form and an open keyboard, and type two amounts in a row, on Android 16 and on an older one.
 - `internal/samples/`: made-up statements in each bank's layout and CSV files. The PDF import tests build their fixtures from it and `task samples` writes them out, so a new bank or import format gets its builder there. Never copy a value from a real statement.
 - `task arch` enforces this. A new Fyne package in `internal/ui/` goes into the `fyne` vendor list of `.go-arch-lint.yml`.
-- `FyneApp.toml` and `Icon.png` stay at the root: fyne-cross reads them there, so before a release bump by hand `Build` by one and `Version`: 0.3.0 for new features, 0.2.1 for fixes alone. Android's icon layers are in `packaging/android/`; redraw them when `Icon.svg` changes.
+- `FyneApp.toml` and `Icon.png` stay at the root: fyne-cross reads them there, so before a release bump by hand `Build` by one and `Version`: 0.3.0 for new features, 0.2.1 for fixes alone. Installed apps find a release by the repository's address and its tag `v<Version>`, and its files by the names in `dist/` (`internal/ledger/release.go`): change none of them, and publish a release only with all three files in it. Android's icon layers are in `packaging/android/`; redraw them when `Icon.svg` changes.
 
 ## Stored data is a protocol
 
@@ -51,7 +51,7 @@ Family devices run different app versions and merge each other's data, so the st
 - Preset category names are stored in Russian on every device and only displayed translated (`categoryKey` maps back), so totals never split by language.
 - Comments give the why in one line. A known limit gets `// shortcut: <limit>, <when to upgrade>`.
 - A fix extends the test that already covers its rule, often by a row in a table; a new test is for a rule none covers.
-- Tests use a temp DB (`t.TempDir()`) and `httptest`; point `ratesURL` at a test server instead of the network.
+- Tests use a temp DB (`t.TempDir()`) and `httptest`; point `ratesURL` and `releasesURL` at a test server instead of the network.
 - `README.md` (English) and `README.ru.md` (Russian) say the same thing: a change to one goes into the other in the same change. They say what the app can do and how not to lose entries, not how each screen works. Update both when a user-visible feature, a currency or a bank in `banks` (`internal/importer/pdf.go`) is added or removed; menu and field names match `internal/ui/i18n.go`.
 - `GLOSSARY.md` (English) names the domain. Use its words in code, comments and docs, not the ones under `_Avoid_`; a new or changed term goes there in the same change.
 - `docs/architecture.md` (English) is the high-level design. Update it in the same change when a component, entity prefix, sync, crypto or backup step, a limit in its tables or a `shortcut:` is added, removed or changes meaning. It holds decisions and what breaks without them. What a screen shows, how a function works or what a patch mends stays in code comments, not there.

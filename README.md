@@ -16,12 +16,13 @@ A family income and expense tracker. Every device keeps its own copy of the entr
 - Several families on one device, each synced only with its own devices: "Settings" → "All families".
 - Everything sent over the network, and every family file, is encrypted with the family code.
 - Daily backups on the device.
+- Once a day it asks GitHub whether a new version is out, and offers to download it.
 - Tips on the pages they are about, until you close them, and the full list in "Settings" → "How to use Greedster".
 - Russian and English interface, light and dark theme.
 
 ## Getting started
 
-1. Install the app on every device. For a phone, see [On an Android phone](#on-an-android-phone). On Windows, run `Greedster-<version>-windows-amd64.msi`. The installer is not signed, so Windows may say it protected your PC: click "More info" → "Run anyway". A new version installs over the old one and keeps the entries.
+1. Download the app from the [releases page](https://github.com/romanovna/Greedster/releases/latest) and install it on every device. For a phone, see [On an Android phone](#on-an-android-phone). On Windows, run `Greedster-<version>-windows-amd64.msi`. The installer is not signed, so Windows may say it protected your PC: click "More info" → "Run anyway". On Linux, unpack `Greedster-<version>-linux-amd64.tar.xz` into a folder of its own and run `make user-install` there. A new version installs over the old one and keeps the entries.
 2. On the first device, choose "New family": the app makes a new code.
 3. Open "Settings" → "Family “…”" there. To add a phone, tap the QR icon in the "Family code" field, then on the phone choose "Join with a code", tap "QR" and point the camera at the first device's screen. To add a computer, copy the code, then on the computer choose "Join with a code" and paste it.
 
@@ -45,9 +46,9 @@ A device away from home gets the entries by file. "Settings" → "Save a family 
 
 ## On an Android phone
 
-You need Android 10 or later and a 64-bit phone. Send `Greedster-<version>-android-arm64.apk` to the phone and tap the file there. When Android refuses, tap "Settings" and turn on "Allow from this source". If Android blocks the app because of its developer check, ask whoever gave you the file to add your phone to the list in Android Developer Console.
+You need Android 10 or later and a 64-bit phone. Download `Greedster-<version>-android-arm64.apk` to the phone from the [releases page](https://github.com/romanovna/Greedster/releases/latest) and tap the file. When Android refuses, tap "Settings" and turn on "Allow from this source". If Android blocks the app because of its developer check, ask the author to add your phone to the list in Android Developer Console: it holds 50 phones at most.
 
-A new version installs the same way, over the old one. **Do not uninstall the old version first: the entries are in it.** If Android says that the "package conflicts with an existing package", the file was signed by someone else: ask whoever gave you the file. If it calls the package invalid, the file did not arrive whole or is older than the installed app.
+When a new version is out, a card above the entries says so. Tap "Download" in it and install the file the same way, over the old version. **Do not uninstall the old version first: the entries are in it.** If Android says that the "package conflicts with an existing package", the file was signed by someone else: download it from the releases page. If it calls the package invalid, the file did not arrive whole or is older than the installed app.
 
 To Android, version 0.3.0 and older are another app: a newer one installs beside them, without the entries. Let the old one sync with a computer, or save a family file in it, and close it. In the new one join the same family by its code, then wait for the entries or load the file. **Uninstall the old one only after you have checked the entries in the new one.**
 

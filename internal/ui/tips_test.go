@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"net/http"
+	"net/url"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +13,8 @@ import (
 	fynelang "fyne.io/fyne/v2/lang"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
+
+	"greedster/internal/ledger"
 )
 
 // tip is the tip on page as shown, empty for none.
@@ -185,5 +190,86 @@ func TestE2EGuideCloses(t *testing.T) {
 		if top := d.w.Canvas().Overlays().Top(); top != nil {
 			t.Errorf("%s: Escape left it open: %s", tip.title, texts(top))
 		}
+	}
+}
+
+// packagedApp is the test app with what only a packaged one has: its version, and a browser to open links in.
+type packagedApp struct {
+	fyne.App
+	version string
+	opened  []string
+}
+
+func (a *packagedApp) Metadata() fyne.AppMetadata { return fyne.AppMetadata{Version: a.version} }
+
+func (a *packagedApp) OpenURL(u *url.URL) error {
+	a.opened = append(a.opened, u.String())
+	return nil
+}
+
+// gitHub answers that the latest release is 0.4.0, once it is out.
+type gitHub struct {
+	http.RoundTripper
+	out   chan struct{}
+	asked int
+}
+
+func (g *gitHub) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Host != "github.com" {
+		return g.RoundTripper.RoundTrip(r)
+	}
+	<-g.out
+	resp := &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}
+	if strings.HasSuffix(r.URL.Path, "/latest") {
+		g.asked++
+		resp.StatusCode, resp.Header = http.StatusFound, http.Header{"Location": {strings.TrimSuffix(r.URL.Path, "latest") + "tag/v0.4.0"}}
+	}
+	return resp, nil
+}
+
+// TestE2ENewRelease: a new version of the app is told on the entries, a month without any too, and stays there with the
+// link to its file until it is installed or closed; closed, it is still in the list of tips. GitHub is asked once a day, however often the app starts.
+func TestE2ENewRelease(t *testing.T) {
+	app := &packagedApp{App: test.NewTempApp(t), version: "0.3.1"}
+	fyne.SetCurrentApp(app)
+	github := &gitHub{RoundTripper: http.DefaultTransport, out: make(chan struct{})}
+	defer func() { http.DefaultTransport = github.RoundTripper }()
+	http.DefaultTransport = github
+	d := install(t, "Папа", family, "Русский")
+	d.wantTip(0, "")
+	close(github.out)
+	d.u.stop() // waits for the answer
+	d.wantTip(0, "Вышла версия 0.4.0")
+	d.tips = true // a restart leaves alone what is closed by now
+	d.restart()
+	d.tap("Скачать")
+	if want := []string{ledger.ReleaseFile("0.4.0", runtime.GOOS, runtime.GOARCH)}; !slices.Equal(app.opened, want) || !strings.Contains(want[0], "/v0.4.0") {
+		t.Errorf("opened %q, want %q", app.opened, want)
+	}
+	d.wantTip(0, "Вышла версия 0.4.0") // the download may have failed
+	d.closeTip(0)
+	d.wantTip(0, "")
+	d.restart()
+	d.wantTip(0, "")
+	d.u.guidePage()
+	find(d.u.view, func(r *menuRow) bool { return r.title == "Вышла версия 0.4.0" }).onTap()
+	if len(app.opened) != 2 {
+		t.Error("closed, it cannot be downloaded from the list of tips either")
+	}
+	if err := d.u.home.Set("release", "0.5.0"); err != nil {
+		t.Fatal(err)
+	}
+	d.u.reload()
+	d.wantTip(0, "Вышла версия 0.5.0")
+	app.version = "0.5.0"
+	d.restart()
+	d.wantTip(0, "")
+
+	app.version = "0.0.1" // as Fyne has it for go build
+	own := install(t, "Мама", family, "Русский")
+	own.u.stop()
+	own.wantTip(0, "")
+	if github.asked != 1 {
+		t.Errorf("GitHub was asked %d times, want once in a day and never by an app that was not packaged", github.asked)
 	}
 }

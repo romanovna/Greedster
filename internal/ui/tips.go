@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"fmt"
+	"net/url"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -9,6 +12,8 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+
+	"greedster/internal/ledger"
 )
 
 // tip says what one part of the app does. All of them are listed in settings; those with a key also stand once on the
@@ -80,7 +85,11 @@ func (u *ui) guidePage() {
 		return menu(rows...)
 	}
 	entries, totals, family := u.guide()
-	u.subPage(tr("Как пользоваться"), container.NewVBox(
+	news := container.NewVBox()
+	if t := u.newRelease(); t.key != "" { // the way back to it once its card is closed
+		news.Add(card([]tip{t}))
+	}
+	u.subPage(tr("Как пользоваться"), container.NewVBox(news,
 		groupTitle(tr("Записи")), card(entries),
 		groupTitle(tr("Итоги")), card(totals),
 		groupTitle(tr("Семья и устройства")), card(family),
@@ -96,6 +105,10 @@ func (u *ui) showTips() {
 	if joined, _ := u.store.Get("joined"); joined == "" && !othersSeen(u.store) { // the first thing a new family needs
 		entries = append(family[:1:1], entries...)
 	}
+	news := u.newRelease()
+	if news.key != "" {
+		entries = append([]tip{news}, entries...)
+	}
 	section := totals[u.section : u.section+1]
 	if u.section != sectionCategories && u.bases[u.month.AddDate(0, -1, 0).Format("2006-01")].Expense.RUB == 0 {
 		section = nil // they tell of a comparison, and there is nothing to compare with yet
@@ -103,10 +116,10 @@ func (u *ui) showTips() {
 	for i, tips := range [][]tip{entries, section} {
 		u.tips[i].RemoveAll()
 		at := slices.IndexFunc(tips, func(t tip) bool { return t.key != "" && !slices.Contains(closed, t.key) })
-		if at < 0 || len(u.entries) == 0 || i == 0 && u.tipped {
+		if at < 0 || tips[at].key != news.key && (len(u.entries) == 0 || i == 0 && u.tipped) {
 			continue
 		}
-		card := u.tipCard(tips[at], func() error { return u.home.Set("tips", strings.Join(append(closed, tips[at].key), " ")) })
+		card := u.tipCard(tips[at], func() error { return u.home.Set("tips", strings.Join(append(closed, tips[at].key), " ")) }, tips[at].key == news.key)
 		if i == 0 { // the totals keep off the edges themselves
 			card = offEdges(card)
 		}
@@ -115,8 +128,32 @@ func (u *ui) showTips() {
 	setVisible(u.tips[1], len(u.tips[1].Objects) > 0) // empty it still takes a gap; filter shows and hides the entries' one
 }
 
-// tipCard is t on the page it is about, with a cross. Closing it, or its button, runs shut to keep it closed.
-func (u *ui) tipCard(t tip, shut func() error) fyne.CanvasObject {
+// newRelease tells of a newer version of the app, until it is installed or closed: then it is back with the next one.
+// It is empty without one.
+func (u *ui) newRelease() tip {
+	app := fyne.CurrentApp()
+	version := u.home.NewRelease(app.Metadata().Version)
+	if version == "" {
+		return tip{}
+	}
+	how := tr("Установите её поверх старой, и записи останутся. Старую версию не удаляйте: записи в ней.")
+	if !fyne.CurrentDevice().IsMobile() {
+		how = tr("Скачайте её, закройте Greedster и установите поверх старой: записи останутся.")
+	}
+	return tip{version, categoryColors[0], theme.DownloadIcon(), fmt.Sprintf(tr("Вышла версия %s"), version), how, tr("Скачать"), func() {
+		link, err := url.Parse(ledger.ReleaseFile(version, runtime.GOOS, runtime.GOARCH))
+		if err == nil {
+			err = app.OpenURL(link)
+		}
+		if err != nil {
+			u.showError(err)
+		}
+	}}
+}
+
+// tipCard is t on the page it is about, with a cross. Closing it runs shut to keep it closed. Its button does too, unless
+// the card stays: a download may fail, or wait for a Wi-Fi.
+func (u *ui) tipCard(t tip, shut func() error, stays bool) fyne.CanvasObject {
 	done := func() {
 		if err := shut(); err != nil {
 			u.showError(err)
@@ -130,7 +167,12 @@ func (u *ui) tipCard(t tip, shut func() error) fyne.CanvasObject {
 	cross.Importance = widget.LowImportance
 	card := container.NewVBox(container.NewBorder(nil, nil, t.chip(), container.NewVBox(cross), text))
 	if t.do != "" {
-		card.Add(container.NewHBox(layout.NewSpacer(), widget.NewButton(t.do, func() { done(); t.open() })))
+		card.Add(container.NewHBox(layout.NewSpacer(), widget.NewButton(t.do, func() {
+			if !stays {
+				done()
+			}
+			t.open()
+		})))
 	}
 	return panel(card)
 }

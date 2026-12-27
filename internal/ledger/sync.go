@@ -68,7 +68,8 @@ func (f *Farewell) Unwrap() error { return ErrOtherFamily }
 // are one length: the size of a refusal tells an onlooker nothing.
 const farewellContext = "lan farewell"
 
-var ratesClient = &http.Client{Timeout: 30 * time.Second}
+// webClient asks the internet: the rate source and the page of the app's releases.
+var webClient = &http.Client{Timeout: 30 * time.Second}
 
 // lanPort is where Run serves syncs and hears and sends announcements: Port, but in tests, so go test never takes
 // the family's port nor announces itself to the family's devices.
@@ -849,7 +850,7 @@ func fetchDay(ctx context.Context, date string) (published, error) {
 	if err != nil {
 		return day, err
 	}
-	resp, err := ratesClient.Do(req)
+	resp, err := webClient.Do(req)
 	if err != nil {
 		return day, err
 	}
@@ -885,7 +886,7 @@ func checkClock(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	if resp, err := ratesClient.Do(req); err == nil {
+	if resp, err := webClient.Do(req); err == nil {
 		resp.Body.Close()
 		noteClock(resp.Header)
 	}

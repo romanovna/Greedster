@@ -299,6 +299,10 @@ func (u *ui) begin() {
 	if err != nil {
 		u.showError(err)
 	}
+	// Fyne calls an app that was built but not packaged 0.0.1, and its test app nothing: every release would be newer.
+	if v := fyne.CurrentApp().Metadata().Version; v != "" && v != "0.0.1" {
+		u.bg.Go(func() { u.home.WatchReleases(u.ctx, &u.overdue, func() { fyne.Do(u.reload) }) })
+	}
 }
 
 // look reads the chosen language, or the system one if none is chosen, the week's start and the theme.

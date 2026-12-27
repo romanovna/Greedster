@@ -220,6 +220,14 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 					_ = u.store.Set("joined", "")
 				}},
 				{"tip", func(u *ui) { openTips(t, u) }},
+				{"new-release", func(u *ui) {
+					app := fyne.CurrentApp()
+					fyne.SetCurrentApp(&packagedApp{App: app, version: "0.3.1"})
+					_ = u.home.Set("release", "0.4.0")
+					u.reload()
+					_ = u.home.Set("release", "")
+					fyne.SetCurrentApp(app)
+				}},
 				{"tip-overview", func(u *ui) { u.showPage(1); openTips(t, u) }},
 				{"tip-trends", func(u *ui) { u.showPage(1); u.showSection(sectionTrends); openTips(t, u) }},
 				{"guide", func(u *ui) { u.showPage(2); u.guidePage() }},
