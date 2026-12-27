@@ -262,11 +262,14 @@ func TestE2ENewRelease(t *testing.T) {
 	}
 	row("О программе").onTap()
 	d.want(texts(d.u.view), "Версия 0.3.1")
+	if got := row("Вышла версия 0.4.0").value.Text; got != "Скачать" {
+		t.Errorf("the row of the new version says %q of what a tap does, want Скачать", got)
+	}
 	app.opened = nil
 	for _, title := range []string{"Вышла версия 0.4.0", "Исходный код", "Лицензия"} {
 		row(title).onTap()
 	}
-	if want := []string{ledger.ReleaseFile("0.4.0", runtime.GOOS, runtime.GOARCH), "https://github.com/romanovna/Greedster", "https://github.com/romanovna/Greedster/blob/main/LICENSE"}; !slices.Equal(app.opened, want) {
+	if want := []string{ledger.ReleaseFile("0.4.0", runtime.GOOS, runtime.GOARCH), "https://github.com/romanovna/Greedster", "https://github.com/romanovna/Greedster/blob/main/README.md#license"}; !slices.Equal(app.opened, want) {
 		t.Errorf("opened %q, want %q", app.opened, want)
 	}
 	if err := d.u.home.Set("release", "0.5.0"); err != nil {
@@ -287,7 +290,16 @@ func TestE2ENewRelease(t *testing.T) {
 	app.version = "0.0.1" // as Fyne has it for go build
 	own := install(t, "Мама", family, "Русский")
 	own.u.stop()
+	if err := own.u.home.Set("release", "0.4.0"); err != nil { // heard by a packaged one on the same computer
+		t.Fatal(err)
+	}
 	own.wantTip(0, "")
+	own.tap("Настройки")
+	settings = texts(own.u.view)
+	own.u.aboutPage()
+	if s := settings + texts(own.u.view); strings.Contains(s, "ерсия") {
+		t.Errorf("an app that was not packaged tells of a version: %s", s)
+	}
 	if github.asked != 1 {
 		t.Errorf("GitHub was asked %d times, want once in a day and never by an app that was not packaged", github.asked)
 	}

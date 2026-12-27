@@ -124,10 +124,19 @@ func (u *ui) showTips() {
 	setVisible(u.tips[1], len(u.tips[1].Objects) > 0) // empty it still takes a gap; filter shows and hides the entries' one
 }
 
+// appVersion is the version of the app, empty if it was not packaged: Fyne calls such an app 0.0.1, and its test app
+// nothing.
+func appVersion() string {
+	if v := fyne.CurrentApp().Metadata().Version; v != "0.0.1" {
+		return v
+	}
+	return ""
+}
+
 // newRelease tells of a newer version of the app, until it is installed or closed: then it is back with the next one.
 // It is empty without one.
 func (u *ui) newRelease() tip {
-	version := u.home.NewRelease(fyne.CurrentApp().Metadata().Version)
+	version := u.home.NewRelease(appVersion())
 	if version == "" {
 		return tip{}
 	}

@@ -14,8 +14,8 @@ import (
 	"greedster/internal/ledger"
 )
 
-// settingsMenu fills the settings page with their list, sorted by what they are about: the family, its entries and files,
-// how the app looks on this device. What takes one tap to do or to choose is done right from here.
+// settingsMenu fills the settings page with their list, sorted by what they are about: the family and the app itself, the
+// entries and files, how the app looks on this device. What takes one tap to do or to choose is done right from here.
 func (u *ui) settingsMenu() {
 	who, _ := u.store.Get("name") // on error the row goes without it
 	family := newMenuRow(newPicture(hamsterIcon(familyMood(u.store)), 32, 32), fmt.Sprintf(tr("Семья «%s»"), familyName(u.store)), func() { u.settings(false) }, tr("Пользователь, название и код"))
@@ -61,7 +61,7 @@ func (u *ui) settingsMenu() {
 		news = append(news, t.title)
 	}
 	about := newMenuRow(hued(categoryColors[4], theme.InfoIcon()), tr("О программе"), u.aboutPage, news...)
-	about.setValue(fyne.CurrentApp().Metadata().Version)
+	about.setValue(appVersion())
 
 	u.setView(container.NewVBox(
 		pageTitle(tr("Настройки")),
@@ -81,16 +81,22 @@ func (u *ui) settingsMenu() {
 	))
 }
 
-// aboutPage tells which version this is, offers a newer one and links to the source and its license.
+// aboutPage tells which version this is, offers a newer one and links to the source and the licenses: the README lists
+// those of the font, the icons and ZXing too.
 func (u *ui) aboutPage() {
-	name := widget.NewRichText(line("Greedster", theme.ColorNameForeground, theme.SizeNameText, true), caption(fmt.Sprintf(tr("Версия %s"), fyne.CurrentApp().Metadata().Version)))
-	page := container.NewVBox(container.NewHBox(newPicture(hamsterIcon(moodPlus), 64, 64), container.NewCenter(name)))
+	name := []widget.RichTextSegment{line("Greedster", theme.ColorNameForeground, theme.SizeNameText, true)}
+	if v := appVersion(); v != "" {
+		name = append(name, caption(fmt.Sprintf(tr("Версия %s"), v)))
+	}
+	page := container.NewVBox(container.NewHBox(newPicture(hamsterIcon(moodPlus), 64, 64), container.NewCenter(widget.NewRichText(name...))))
 	if t := u.newRelease(); t.key != "" { // the way back to it once its card is closed
-		page.Add(menu(newMenuRow(t.chip(), t.title, t.open, t.text)))
+		row := newMenuRow(t.chip(), t.title, t.open, t.text)
+		row.setValue(t.do)
+		page.Add(menu(row))
 	}
 	page.Add(menu(
 		newMenuRow(hued(categoryColors[5], theme.ComputerIcon()), tr("Исходный код"), func() { u.browse(ledger.Repository) }, strings.TrimPrefix(ledger.Repository, "https://")),
-		newMenuRow(hued(categoryColors[2], theme.DocumentIcon()), tr("Лицензия"), func() { u.browse(ledger.Repository + "/blob/main/LICENSE") }, tr("GNU GPL v3.0 или более поздняя")),
+		newMenuRow(hued(categoryColors[2], theme.DocumentIcon()), tr("Лицензия"), func() { u.browse(ledger.Repository + "/blob/main/README.md#license") }, tr("GNU GPL v3.0 или более поздняя")),
 	))
 	u.subPage(tr("О программе"), page)
 }

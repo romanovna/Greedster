@@ -1449,7 +1449,7 @@ func TestE2EDamagedFamilyBackDevice(t *testing.T) {
 // TestE2EDamagedOnlyFamilyBackDevice: the only family is damaged. The window says so and offers its copy; from it the app
 // goes on into the family without a restart, asks for the code, and syncs.
 func TestE2EDamagedOnlyFamilyBackDevice(t *testing.T) {
-	test.NewTempApp(t)
+	fyne.SetCurrentApp(&packagedApp{App: test.NewTempApp(t), version: "0.4.0"})
 	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
 	papa.familySettings()
 	papa.form(field{"Название семьи", "Ивановы"})
@@ -1462,7 +1462,7 @@ func TestE2EDamagedOnlyFamilyBackDevice(t *testing.T) {
 	papa.damage("Ивановы")
 
 	papa.restart()
-	papa.want(texts(papa.screen()), "Не удалось открыть базу: файл повреждён", "Ивановы", "копия от "+dayYear(time.Now()))
+	papa.want(texts(papa.screen()), "Не удалось открыть базу: файл повреждён", "Версия 0.4.0", "Ивановы", "копия от "+dayYear(time.Now()))
 	if got := texts(papa.screen()); strings.Contains(got, "database") {
 		t.Errorf("the window adds SQLite's own words: %s", got)
 	}
