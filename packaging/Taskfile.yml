@@ -9,7 +9,6 @@ vars:
   # fyne-cross images ship an older Go with GOTOOLCHAIN=local; auto makes releases use go.mod's toolchain.
   FYNE_ENV: -env GOTOOLCHAIN=auto
   # Fyne then takes it that only fyne.Do reaches widgets. Without it every change of one takes a stack trace to see which goroutine asks.
-  # A build without packaging, the tests and `task e2e-live` go on checking, and log what breaks the rule.
   FYNE_TAGS: -tags migrated_fynedo
   # Images by digest, not by tag, because a replaced tag would ship whatever it holds in every release.
   # Bump on purpose: docker pull fyneio/fyne-cross-images:windows (or :linux), then docker images --digests. Then check that packaging/licenses/ still has the licenses of its Zig and MinGW-w64.
@@ -69,7 +68,7 @@ tasks:
   # Not through fyne-cross: it has no room for our manifest, icon layers and Java code. Its image does the work, with its cache of Go modules and builds.
   # The build and the signing are two containers, so only the second, without network, sees the key.
   android:
-    desc: Android APK (packaging/android/) in Docker, signed with the family's key; it asks for the key's password; output in dist/Greedster-<version>-android-arm64.apk. OWN=<folder> signs with the key of task package:android:key OWN=<folder> instead
+    desc: Android APK (packaging/android/) in Docker, signed with the family's key; it asks for the key's password; output in dist/Greedster-<version>-android-arm64.apk. OWN=<folder> signs with the key of task package:android:key OWN=<folder> instead. CHECK=1 keeps Fyne's check of threads, for a build to try; logcat then has "Error in Fyne call thread" where the app breaks its rule
     silent: true
     vars: &android
       KEYS: '{{.OWN | default (print .HOME "/greedster-key")}}'
@@ -87,7 +86,7 @@ tasks:
         work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
         docker run --rm --init --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOTOOLCHAIN=auto -e GOCACHE=/go/go-build -e 'CGO_LDFLAGS_ALLOW=-Wl,-z,common-page-size=.*' \
           -v "${XDG_CACHE_HOME:-$HOME/.cache}/fyne-cross:/go" -v "$PWD:/src:ro" -v "$work:/work" \
-          greedster-android sh /src/packaging/android/build.sh {{.VERSION}} {{.BUILD}} {{.ANDROID_ID}}
+          greedster-android sh /src/packaging/android/build.sh {{.VERSION}} {{.BUILD}} {{.ANDROID_ID}} {{if not .CHECK}}{{.FYNE_TAGS}}{{end}}
         docker run --rm --init -i $(test ! -t 0 || echo -t) --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
           -v "$(realpath "{{.KEYS}}/android.keystore"):/key:ro" -v "$(realpath "{{.PRINT}}/key.sha256"):/key.sha256:ro" \
           -v "$PWD/packaging/android/sign.sh:/sign.sh:ro" -v "$work:/work" -v "$PWD/dist:/out" \
@@ -102,7 +101,7 @@ tasks:
         docker run --rm --init --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOTOOLCHAIN=auto -e GOCACHE=/go/go-build -e CGO_ENABLED=1 -e CC="zig cc"
         -v "${XDG_CACHE_HOME:-$HOME/.cache}/fyne-cross:/go" -v "$PWD:/src:ro" -w /src {{.LINUX_IMAGE}} sh -euc
         'go mod download fyne.io/fyne/v2; cp -r "$(go list -m -f "{{`{{.Dir}}`}}" fyne.io/fyne/v2)" /tmp/fyne; chmod -R u+w /tmp/fyne; cd /tmp/fyne;
-        git apply /src/packaging/android/fyne.patch; go test -tags mobile ./internal/driver ./internal/driver/mobile; go test -run MinSize ./widget'
+        git apply /src/packaging/android/fyne.patch; go test -tags mobile,migrated_fynedo ./internal/driver ./internal/driver/common ./internal/driver/mobile; go test -tags migrated_fynedo -run MinSize ./widget'
 
   android:key:
     desc: Make the family's Android signing key in ~/greedster-key, once and for good, and write its fingerprint to packaging/android/key.sha256; a person runs it, since only they may know the password

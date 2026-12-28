@@ -476,7 +476,7 @@ func countEntries(q rowQuerier) (int, error) {
 }
 
 // entries returns the live entries whose date matches a GLOB pattern, in the order of Entries. Not LIKE,
-// here and in other queries: it takes any case, so no index helps it and it reads all cells.
+// here and in other queries: it takes any case, so an index cannot narrow it down and it reads every date, or every cell.
 func entries(q querier, datePattern string) ([]Entry, error) {
 	rows, err := q.Query(`SELECT entity, field, value, ts FROM cells
 		WHERE entity IN (SELECT entity FROM cells WHERE field = 'date' AND value GLOB ?) AND `+notDeleted, datePattern)

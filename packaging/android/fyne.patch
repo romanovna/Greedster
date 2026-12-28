@@ -307,10 +307,47 @@ index e1cbfe1..a10b6ba 100644
  		wid.Dragged(ev)
  		dragged = true
 diff --git a/internal/driver/mobile/canvas_test.go b/internal/driver/mobile/canvas_test.go
-index 663830d..ab0b9ad 100644
+index 663830d..54eb555 100644
 --- a/internal/driver/mobile/canvas_test.go
 +++ b/internal/driver/mobile/canvas_test.go
-@@ -87,7 +87,7 @@ func Test_canvas_DraggingOutOfWidget(t *testing.T) {
+@@ -51,6 +51,36 @@ func TestMain(m *testing.M) {
+ 	tester.Run()
+ }
+ 
++// askedWidget counts how often it is asked for its size.
++type askedWidget struct {
++	widget.BaseWidget
++	asked int
++}
++
++type askedRenderer struct {
++	fyne.WidgetRenderer
++	w *askedWidget
++}
++
++func (w *askedWidget) CreateRenderer() fyne.WidgetRenderer {
++	return askedRenderer{widget.NewSimpleRenderer(fynecanvas.NewRectangle(color.Black)), w}
++}
++
++func (r askedRenderer) MinSize() fyne.Size {
++	r.w.asked++
++	return r.WidgetRenderer.MinSize()
++}
++
++func Test_canvas_EnsureMinSizeAsksAWidgetOnce(t *testing.T) {
++	c := newCanvas(fyne.CurrentDevice()).(*canvas)
++	w := &askedWidget{}
++	w.ExtendBaseWidget(w)
++	c.SetContent(container.NewVBox(container.NewVBox(w)))
++	w.asked = 0
++	c.EnsureMinSize()
++	assert.Equal(t, 1, w.asked, "however many containers are around it")
++}
++
+ func Test_canvas_ChildMinSizeChangeAffectsAncestorsUpToRoot(t *testing.T) {
+ 	c := newCanvas(fyne.CurrentDevice()).(*canvas)
+ 	leftObj1 := fynecanvas.NewRectangle(color.Black)
+@@ -87,7 +117,7 @@ func Test_canvas_DraggingOutOfWidget(t *testing.T) {
  	lastValue := slider.Value
  
  	dragged := false
@@ -319,7 +356,7 @@ index 663830d..ab0b9ad 100644
  	c.tapMove(fyne.NewPos(30, 13), 0, func(wid fyne.Draggable, ev *fyne.DragEvent) {
  		assert.Equal(t, slider, wid)
  		wid.Dragged(ev)
-@@ -461,7 +461,7 @@ func Test_canvas_TappedSecondary(t *testing.T) {
+@@ -461,7 +491,7 @@ func Test_canvas_TappedSecondary(t *testing.T) {
  
  	tapPos := fyne.NewPos(6, 6)
  	c.tapDown(tapPos, 0)
@@ -328,7 +365,7 @@ index 663830d..ab0b9ad 100644
  	c.tapUp(tapPos, 0, func(wid fyne.Tappable, ev *fyne.PointEvent) {
  		obj.tap = true
  		wid.Tapped(ev)
-@@ -484,6 +484,30 @@ func Test_canvas_TappedSecondary(t *testing.T) {
+@@ -484,6 +514,30 @@ func Test_canvas_TappedSecondary(t *testing.T) {
  	}
  }
  
@@ -359,7 +396,7 @@ index 663830d..ab0b9ad 100644
  func Test_canvas_TapSurvivesDialogRelayout(t *testing.T) {
  	t.Run("growth keeps the pressed button", func(t *testing.T) {
  		var topTaps, bottomTaps int
-@@ -587,6 +611,69 @@ func Test_canvas_TapSurvivesDialogRelayout(t *testing.T) {
+@@ -587,6 +641,69 @@ func Test_canvas_TapSurvivesDialogRelayout(t *testing.T) {
  	})
  }
  
@@ -429,7 +466,7 @@ index 663830d..ab0b9ad 100644
  func Test_canvas_TapCaptureDoesNotRetarget(t *testing.T) {
  	t.Run("move away then tap again", func(t *testing.T) {
  		var aTaps, bTaps int
-@@ -608,9 +695,9 @@ func Test_canvas_TapCaptureDoesNotRetarget(t *testing.T) {
+@@ -608,9 +725,9 @@ func Test_canvas_TapCaptureDoesNotRetarget(t *testing.T) {
  			wid.Dragged(ev)
  		})
  		got, _ := dispatchTap(c, tapB, 0)
@@ -672,10 +709,10 @@ index 2fb1eba..f9323fa 100644
  // scrollCanvas sends a vertical mouse wheel scroll from the simulator to the
 diff --git a/internal/driver/mobile/driver_glide_test.go b/internal/driver/mobile/driver_glide_test.go
 new file mode 100644
-index 0000000..6ce6c09
+index 0000000..7303a70
 --- /dev/null
 +++ b/internal/driver/mobile/driver_glide_test.go
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,175 @@
 +//go:build !windows || !ci
 +
 +package mobile
@@ -741,12 +778,14 @@ index 0000000..6ce6c09
 +	d, w, scroll, _ := tallScroll()
 +	swipe(d, w, 1000, 8*time.Millisecond)
 +	last, at := float32(1000)/60, scroll.Offset.Y
-+	for d.glide != nil {
++	assert.NotNil(t, d.glide)
++	for frames := 0; d.glide != nil && frames < 300; frames++ {
 +		d.handlePaint(paint.Event{}, w)
 +		by := scroll.Offset.Y - at
 +		assert.InDelta(t, last*tapMoveDecay, by, 0.1, "each frame a little less, none twice as much or nothing")
 +		last, at = by, scroll.Offset.Y
 +	}
++	assert.Nil(t, d.glide, "it ends by itself")
 +}
 +
 +func Test_driver_RestedFingerStartsNoGlide(t *testing.T) {
