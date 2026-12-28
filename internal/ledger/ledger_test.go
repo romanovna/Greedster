@@ -466,7 +466,7 @@ func TestFarewells(t *testing.T) {
 
 	// Papa keeps the old code's LAN key, not the code. QuietDays on, the new code is old news: a bare refusal,
 	// and the key is gone from his ledger.
-	if was, err := papa.Store.Get("was"); err != nil || !strings.HasPrefix(was, hex.EncodeToString(testKey())+" ") || strings.Contains(was, testCode) {
+	if was, err := papa.Store.secret("was"); err != nil || !strings.HasPrefix(was, hex.EncodeToString(testKey())+" ") || strings.Contains(was, testCode) {
 		t.Fatalf("Papa keeps %q, %v: want the old key, not the code", was, err)
 	}
 	if err := papa.Store.Set("was", hex.EncodeToString(testKey())+" "+time.Now().AddDate(0, 0, -QuietDays).Format(time.DateOnly)); err != nil {

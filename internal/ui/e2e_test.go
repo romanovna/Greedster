@@ -2049,6 +2049,123 @@ func TestE2ELostDatabase(t *testing.T) {
 	papa.wantRow("Здоровье", "Папа")
 }
 
+// TestE2ELostCode: codes that no longer open on this device, as on a disk moved to another computer. The start says so and
+// shows the entries; in its settings a family takes its own code back into sync, and no other family's.
+func TestE2ELostCode(t *testing.T) {
+	test.NewTempApp(t)
+	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
+	granny, son := install(t, "Бабушка", "", "Русский"), install(t, "Сын", family, "Русский")
+	theirs := granny.code()
+	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
+	const lost = "од семьи больше не читается на этом устройстве"
+	// lose has every code of d sealed elsewhere, starts it again and closes the error, wanting it to name names.
+	lose := func(d *device, names ...string) {
+		t.Helper()
+		for _, s := range d.u.home.Ledgers {
+			code, err := s.Family()
+			if err == nil {
+				err = s.Set("family", "dpapi:"+code[len(code)-4:]+":b3RoZXIgY29tcHV0ZXI=")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		d.restart()
+		d.want(strings.Join(d.screenTexts(), " "), append(names, lost)...)
+		d.key(fyne.KeyEscape)
+		if top := d.w.Canvas().Overlays().Top(); top != nil {
+			t.Fatalf("over the entries: %s", texts(top))
+		}
+	}
+	ask := func(d *device, want string, fields ...field) {
+		t.Helper()
+		d.familySettings()
+		if d.submit(fields...) {
+			t.Error("saved without a word about the lost code")
+		}
+		d.want(texts(d.screen()), want)
+	}
+
+	lose(papa)
+	papa.wantRow("Продукты", "Папа", "1 500,00 RUB")
+	// No code of this family, as far as the device can tell: it may have a new one.
+	ask(papa, "Записей в семье «Без названия 3A3W»: 1. Новый код — для этой же семьи или для другой?", field{"Код семьи", theirs})
+	papa.tap("Другая семья — откроется отдельно")
+	papa.wantNoRow("Продукты")
+	papa.add(field{"Категория", "Аптека"}, field{"Сумма", "300"})
+	exchange(papa, granny)
+	granny.wantRow("Аптека", "Папа")
+	granny.wantNoRow("Продукты")
+
+	papa.pickFamily("Без названия 3A3W")
+	papa.familySettings()
+	papa.form(field{"Код семьи", family}, field{"Название семьи", "Ивановы"}) // its own: nothing to ask
+	exchange(papa, mama)
+	mama.wantRow("Продукты", "Папа", "1 500,00 RUB")
+	papa.pickFamily("Без названия " + theirs[len(theirs)-4:])
+	papa.familySettings()
+	papa.form(field{"Название семьи", "Бабушка"})
+
+	// Both lost: the start opens the one on screen last, and neither takes the other's code.
+	lose(papa, "Семья «Ивановы»", "Семья «Бабушка»")
+	papa.wantRow("Аптека")
+	was, _ := papa.u.store.Get("family")
+	ask(papa, "Сделать новый код", field{"Пользователь", "Папуля"})
+	papa.tap("Отмена")
+	name, _ := papa.u.store.Get("name")
+	if now, _ := papa.u.store.Get("family"); now != was || name != "Папуля" {
+		t.Errorf("after Cancel the code is %q, want %q; signed as %q", now, was, name)
+	}
+	papa.familySettings()
+	papa.refused("Это код семьи «Ивановы»", field{"Код семьи", family})
+	papa.form(field{"Код семьи", theirs})
+	papa.pickFamily("Ивановы")
+	papa.familySettings()
+	papa.form(field{"Код семьи", family})
+	exchange(papa, mama)
+	exchange(papa, granny)
+	mama.wantNoRow("Аптека")
+	granny.wantNoRow("Продукты")
+	papa.restart()
+	if top := papa.w.Canvas().Overlays().Top(); top != nil {
+		t.Errorf("the next start still says: %s", texts(top))
+	}
+
+	// Windows opens the codes after all, once the app runs: a family syncs again when opened, or its settings saved as they are.
+	lose(papa)
+	for s, code := range map[string]string{"Ивановы": family, "Бабушка": theirs} {
+		for _, l := range papa.u.home.Ledgers {
+			if familyName(l) == s {
+				if err := l.Set("family", code); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	mama.add(field{"Категория", "Подарки"}, field{"Сумма", "700"})
+	granny.add(field{"Категория", "Дом"}, field{"Сумма", "800"})
+	papa.familySettings()
+	papa.form()
+	exchange(papa, mama)
+	papa.wantRow("Подарки", "Мама")
+	papa.pickFamily("Бабушка")
+	exchange(papa, granny)
+	papa.wantRow("Дом", "Бабушка")
+
+	// No other device has the code: a new one, asked for, keeps the entries.
+	lose(papa)
+	ask(papa, "Кода семьи «Бабушка» на этом устройстве нет")
+	papa.tap("Сделать новый код")
+	if got, err := papa.u.store.Family(); err != nil || got == family || got == theirs || len(papa.u.home.Ledgers) != 2 {
+		t.Errorf("a new code: %q, %v, in one of %d families", got, err, len(papa.u.home.Ledgers))
+	}
+	papa.wantEntries(2)
+
+	// A family joined and not synced yet has no entries to lose, but would never sync under a new code.
+	lose(son)
+	ask(son, "Сделать новый код")
+}
+
 // TestE2EComeBackWithoutCode: a family without a code, its entries back from a backup, is left and brought back whole. Beside
 // another family nothing is asked: its code goes into its settings. Alone on the device it is asked for at once.
 func TestE2EComeBackWithoutCode(t *testing.T) {

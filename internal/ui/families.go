@@ -76,6 +76,9 @@ func (u *ui) start(s *ledger.Store) error {
 		n.SetKey(key)
 		u.startSync()
 	}
+	if err != nil && len(u.home.Ledgers) > 1 {
+		return fmt.Errorf(tr("Семья «%s»: %w"), familyName(s), plain(err))
+	}
 	return err
 }
 
@@ -103,6 +106,10 @@ func (u *ui) pick(s *ledger.Store) {
 	u.store, u.node = s, u.running[s].node
 	key, _ := s.Key() // an error showed when the family started
 	u.sync.on = key != nil
+	if key != nil { // its code may open only now, see ledger.ErrCodeLost
+		u.node.SetKey(key)
+		u.startSync()
+	}
 }
 
 // open shows s's family, now and at the next start. Opened from settings, which named the one before, it shows its entries.
@@ -116,12 +123,16 @@ func (u *ui) open(s *ledger.Store) {
 }
 
 // setUp opens the first-run settings while the family on screen has no name or code yet. Only over the family a start
-// would open: nothing closes them, and beside a family with a code one without gets its own in its settings.
+// would open: nothing closes them, and beside a family with a code one without gets its own in its settings. So does one
+// whose code is lost: its entries are here to see, and the error at the start sent the person there.
 func (u *ui) setUp() {
 	if u.store != u.home.Opened() {
 		return
 	}
-	key, _ := u.store.Key() // an error showed when the family started
+	key, err := u.store.Key() // an error showed when the family started
+	if errors.Is(err, ledger.ErrCodeLost) {
+		return
+	}
 	if name, _ := u.store.Get("name"); key == nil || name == "" {
 		u.settings(true)
 	}
@@ -156,10 +167,10 @@ func (u *ui) sign(s *ledger.Store, title, name string) error {
 	return err
 }
 
-// otherFamily is the device's other family with that code, if any.
+// otherFamily is the device's other family with that code, a lost one included, if any.
 func (u *ui) otherFamily(code string) *ledger.Store {
 	for _, s := range u.home.Ledgers {
-		if c, _ := s.Family(); c == code && s != u.store {
+		if has, _ := s.HasCode(code); has && s != u.store {
 			return s
 		}
 	}
@@ -357,9 +368,8 @@ func familyName(s *ledger.Store) string {
 	if t, _ := s.Title(); t != "" {
 		return t
 	}
-	code, _ := s.Family()
-	if i := strings.LastIndex(code, "-"); i >= 0 {
-		return tr("Без названия") + " " + code[i+1:]
+	if end, _ := s.CodeEnd(); end != "" {
+		return tr("Без названия") + " " + end
 	}
 	return tr("Новая семья")
 }

@@ -39,7 +39,7 @@ A device away from home gets the entries by file. "Settings" → "Save a family 
 
 ## Keeping your entries safe
 
-- **The device is lost.** Its backups are lost with it, so have the family on a second device, or keep a family file elsewhere. Keep the family code too: a file opens only with the code it was saved under. After changing the code, save a new file.
+- **The device is lost.** Its backups are lost with it, so have the family on a second device, or keep a family file elsewhere. Keep the family code too: a file opens only with the code it was saved under. On Windows the code does not move to another computer with the app's folder, nor does it outlive a reinstall of the system. After changing the code, save a new file.
 - **Something went wrong in the entries.** "Settings" → "Restore from a backup" takes the whole family back to one of the last 7 days or 12 months, and can be undone. Import the statements loaded since that backup again. To bring back only some deleted entries, use "Settings" → "Deleted entries".
 - **The database is damaged.** The app offers to bring the family back from its last backup. Then enter the family code, and the rest comes from the other devices.
 - **You leave a family.** Its entries stay on the other devices and leave this one 30 days later. Until then "Settings" → "All families" can bring them back.

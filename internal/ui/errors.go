@@ -15,6 +15,8 @@ import (
 // is, for whoever looks for its reason.
 func plain(err error) error {
 	switch {
+	case errors.Is(err, ledger.ErrCodeLost): // first: it holds Windows' own reason, which may be no access
+		return errors.New(tr("код семьи больше не читается на этом устройстве. Введите его ещё раз в настройках семьи: он есть на других её устройствах"))
 	case ledger.DiskFull(err): // this and NoAccess before ErrBadBackup: such a backup may well be whole
 		return errors.New(tr("на диске нет места, освободите его"))
 	case ledger.NoAccess(err):
