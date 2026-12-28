@@ -29,7 +29,7 @@ d8 --release --min-api 29 --lib "$jar" --output /work "$zxing" $(find classes -n
 
 keytool -genkeypair -keystore /tmp/throwaway -storepass throwaway -alias throwaway -keyalg RSA -dname CN=throwaway
 cd /tmp/app/cmd/greedster
-fyne release --os android/arm64 --app-id "$app_id" --name Greedster --icon /src/packaging/Icon.png --app-version "$version" --app-build "$build" \
+fyne release --os android/arm64 --tags migrated_fynedo --app-id "$app_id" --name Greedster --icon /src/packaging/Icon.png --app-version "$version" --app-build "$build" \
   --keystore /tmp/throwaway --keystore-pass throwaway --key-pass throwaway --key-name throwaway
 
 # `fyne release` makes only a bundle for the store; bundletool turns it into an APK. HOME holds no debug key, so it stays unsigned.
