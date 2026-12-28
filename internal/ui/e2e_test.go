@@ -2240,10 +2240,29 @@ func TestE2EComeBackWithoutCode(t *testing.T) {
 		t.Errorf("code %q in one of %d families, want %q in the only one", papa.code(), len(papa.u.home.Ledgers), family)
 	}
 
-	// Its code changed to that of a family left: that one stays left, as two of one code would never sync with each other.
-	papa.familySettings()
-	papa.submit(field{"Код семьи", grannys})
-	papa.tap("Та же семья — записи остаются")
+	// The code of a family left, typed into the settings of another, brings that one back: the entries here never go to it,
+	// not even from a family without a code.
+	for _, own := range []string{family, ""} {
+		s := papa.u.store
+		if err := s.Set("family", own); err != nil {
+			t.Fatal(err)
+		}
+		papa.familySettings()
+		papa.submit(field{"Код семьи", grannys})
+		if now, _ := s.Family(); familyName(papa.u.store) != "Бабушка" || now != own || len(papa.u.home.Left()) != 0 {
+			t.Fatalf("own code %q: it is %q now, on screen «%s», %d families left; %s", own, now, familyName(papa.u.store), len(papa.u.home.Left()), texts(papa.screen()))
+		}
+		papa.wantNoRow("Продукты")
+		if err := s.Set("family", family); err != nil {
+			t.Fatal(err)
+		}
+		papa.leave("")
+	}
+
+	// Versions before gave its code to the family on screen. It stays left then: two of one code would never sync with each other.
+	if err := papa.u.changeCode(grannys); err != nil {
+		t.Fatal(err)
+	}
 	papa.allFamilies()
 	papa.comeBack("Бабушка")
 	papa.want(strings.Join(papa.screenTexts(), " "), "Эта семья уже есть на устройстве")
@@ -2289,6 +2308,23 @@ func TestE2ELeavingTheOnlyFamily(t *testing.T) {
 	}
 	if strings.Contains(texts(alone.screen()), "Вы вышли") {
 		t.Error("the welcome still lists the family forgotten")
+	}
+
+	// Left again and a new family made in its place by mistake: the code typed there brings back the one left, entries and all.
+	alone.set(alone.item("Пользователь"), "Папа")
+	alone.way("")
+	alone.tap("Начать")
+	alone.add(field{"Категория", "Аптека"}, field{"Сумма", "300"})
+	code = alone.code()
+	alone.leave("")
+	alone.set(alone.item("Пользователь"), "Папа")
+	alone.way("")
+	alone.tap("Начать")
+	alone.familySettings()
+	alone.form(field{"Код семьи", code})
+	alone.wantRow("Аптека", "Папа")
+	if n := len(alone.u.home.Left()); n != 0 {
+		t.Errorf("%d families still left after the code of the only one was typed", n)
 	}
 }
 
