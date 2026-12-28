@@ -2270,11 +2270,18 @@ func TestE2EComeBackWithoutCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	papa.restart()
-	for _, answer := range []string{"Отмена", "Другая семья — откроется отдельно"} { // without an answer the settings are back
+	start := func(answer string) {
 		papa.set(papa.item("Код семьи"), grannys)
 		papa.tap("Начать")
 		papa.tap(answer)
 	}
+	start("Отмена") // still without a code, cancelled or failed, it is asked for again
+	free := papa.fill("meta", "NEW.key = 'left'")
+	start("Другая семья — откроется отдельно")
+	papa.want(strings.Join(papa.screenTexts(), " "), "disk is full")
+	papa.tap("ОК")
+	free()
+	start("Другая семья — откроется отдельно")
 	papa.add(field{"Категория", "Аптека"}, field{"Сумма", "50"})
 	granny := install(t, "Нина", grannys, "Русский")
 	exchange(granny, papa)

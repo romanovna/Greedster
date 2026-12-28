@@ -1645,14 +1645,15 @@ func (u *ui) askFamily(code string, left *ledger.Store) {
 	msg := widget.NewLabel(text + "\n\n" + tr("Файлы семьи, сохранённые раньше, откроются только со старым кодом: сохраните новый."))
 	msg.Wrapping = fyne.TextWrapWord
 	var d dialog.Dialog
-	answered := false
+	done := func(err error) {
+		d.Hide() // last: only now it shows whether the family has its code
+		if err != nil {
+			u.showError(err)
+		}
+	}
 	same := widget.NewButton(stay, func() {
-		answered = true
-		d.Hide()
 		if left == nil {
-			if err := u.changeCode(code); err != nil {
-				u.showError(err)
-			}
+			done(u.changeCode(code))
 			return
 		}
 		u.behindProgress(tr("Объединяю записи…"), func() func() {
@@ -1668,27 +1669,15 @@ func (u *ui) askFamily(code string, left *ledger.Store) {
 				if err == nil && spent {
 					err = u.forget(left)
 				}
-				if err != nil {
-					u.showError(err)
-				}
+				done(err)
 				u.edited()
 			}
 		})
 	})
-	other := widget.NewButton(tr("Другая семья — откроется отдельно"), func() {
-		answered = true
-		d.Hide()
-		if err := u.openBeside(code, left); err != nil {
-			u.showError(err)
-		}
-	})
+	other := widget.NewButton(tr("Другая семья — откроется отдельно"), func() { done(u.openBeside(code, left)) })
 	// Stacked, not in the button row: the labels are too long for a phone side by side.
 	d = dialog.NewCustom(tr("Новый код семьи"), tr("Отмена"), container.NewVBox(msg, same, other), u.w)
-	d.SetOnClosed(func() {
-		if !answered {
-			u.setUp() // asked by the first-run settings, it closed them, and the family still has no code
-		}
-	})
+	d.SetOnClosed(u.setUp) // cancelled or failed, a first run still needs a code
 	u.showFitted(d)
 }
 
