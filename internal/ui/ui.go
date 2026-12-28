@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"image"
 	"image/color"
 	"maps"
 	"math"
@@ -781,22 +782,55 @@ func (r heroLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 	objs[1].Resize(fyne.NewSize(size.Width+2, end))
 }
 
-// picture is an icon of a size of its own. A canvas.Image draws its SVG anew on every refresh, even when hidden: the
+// picture is an SVG of a size of its own. A canvas.Image draws its SVG anew on every refresh, even when hidden: the
 // header's ThemeOverride empties Fyne's cache of them each time. A phone refreshes the whole window whenever its keyboard
-// opens or closes; an icon draws only what has changed.
+// opens or closes; a picture draws only what has changed.
 type picture struct {
-	widget.Icon
-	size fyne.Size
+	widget.BaseWidget
+	image *canvas.Image
+	size  fyne.Size
+	drawn map[raster]image.Image // what it showed before, to show it again at once
+}
+
+// raster is an SVG drawn for a place of so many pixels: a window has another scale on another screen.
+type raster struct {
+	name       string
+	wide, high int
 }
 
 func newPicture(r fyne.Resource, width, height float32) *picture {
-	p := &picture{size: fyne.NewSize(width, height)}
-	p.Resource = r
+	p := &picture{image: canvas.NewImageFromResource(r), size: fyne.NewSize(width, height), drawn: map[raster]image.Image{}}
+	p.image.FillMode = canvas.ImageFillContain
 	p.ExtendBaseWidget(p)
 	return p
 }
 
 func (p *picture) MinSize() fyne.Size { return p.size }
+
+func (p *picture) CreateRenderer() fyne.WidgetRenderer {
+	return pictureRenderer{widget.NewSimpleRenderer(p.image)}
+}
+
+type pictureRenderer struct{ fyne.WidgetRenderer }
+
+func (pictureRenderer) Refresh() {}
+
+// SetResource shows r, and draws it only the first time: that takes a phone about 30 ms for each layer of the hamster.
+func (p *picture) SetResource(r fyne.Resource) {
+	var wide, high int
+	if c := fyne.CurrentApp().Driver().CanvasForObject(p.image); c != nil {
+		wide, high = c.PixelCoordinateForPosition(fyne.NewPos(p.image.Size().Width, p.image.Size().Height))
+	}
+	if was := p.image.Image; was != nil && (was.Bounds().Dx() == wide || was.Bounds().Dy() == high) { // not one drawn for another scale
+		p.drawn[raster{p.image.Resource.Name(), wide, high}] = was
+	}
+	p.image.Resource, p.image.Image = r, p.drawn[raster{r.Name(), wide, high}]
+	if p.image.Image == nil {
+		p.image.Refresh()
+		return
+	}
+	canvas.Refresh(p.image) // p.image.Refresh would draw r again
+}
 
 // entryAmount is e's amount signed in its own currency, "−1 600,00 RUB", and the colour of its kind.
 func entryAmount(e ledger.Entry) (string, fyne.ThemeColorName) {

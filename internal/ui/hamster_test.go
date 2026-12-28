@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 
 	"greedster/internal/ledger"
 )
@@ -110,15 +112,61 @@ func TestRefreshKeepsPictures(t *testing.T) {
 	test.NewTempApp(t)
 	d := install(t, "Папа", family, "Русский")
 	d.add(field{"Категория", "Продукты"}, field{"Сумма", "300"})
-	drawn := func() image.Image {
-		return test.WidgetRenderer(d.u.pet.heads.Objects[0].(*picture)).Objects()[0].(*canvas.Image).Image
-	}
+	drawn := func() image.Image { return d.u.pet.heads.Objects[0].(*picture).image.Image }
 	before := drawn()
 	if before == nil {
 		t.Fatal("the header shows no hamster")
 	}
 	if d.w.Content().Refresh(); drawn() != before {
 		t.Error("a refresh of the window drew the hamster again")
+	}
+}
+
+// TestPetKeepsItsMoods: a month in another mood draws the hamster once, not at every visit, and it looks the same then.
+func TestPetKeepsItsMoods(t *testing.T) {
+	test.NewTempApp(t)
+	p := newPet(112, 84)
+	p.setMood(moodNorm) // as the app does before its first frame
+	header := container.NewThemeOverride(p, theme.DefaultTheme())
+	w := test.NewTempWindow(t, header)
+	w.SetPadded(false)
+	layers := func(m mood) [3]image.Image {
+		header.Refresh() // it empties Fyne's own cache
+		p.setMood(m)
+		return [3]image.Image{p.behind.image.Image, p.heads.Objects[0].(*picture).image.Image, p.before.image.Image}
+	}
+	norm, look := layers(moodNorm), w.Canvas().Capture()
+	plus := layers(moodPlus)
+	if plus[0] == norm[0] || plus[1] == norm[1] || plus[2] == norm[2] {
+		t.Error("another mood shows a layer of the one before")
+	}
+	if layers(moodNorm) != norm || layers(moodPlus) != plus || layers(moodNorm) != norm {
+		t.Error("the hamster was drawn again for a mood it had before")
+	}
+	if !reflect.DeepEqual(w.Canvas().Capture(), look) {
+		t.Error("the hamster looks otherwise in a mood it comes back to")
+	}
+	w.Resize(fyne.NewSize(448, 84))
+	wide := w.Canvas().Capture()
+	for x := range 160 {
+		if wide.At(x, 70) != wide.At(0, 0) {
+			t.Fatalf("in a wide place the hamster is stretched: it reaches %d pixels from the left edge, want 168", x)
+		}
+	}
+	for i, c := range []struct {
+		when string
+		do   func()
+	}{
+		{"in another mood", func() { p.setMood(moodPlus) }},
+		{"back in the mood it had", func() { p.setMood(moodNorm) }},
+		{"after a change of theme", func() { test.ApplyTheme(t, test.NewTheme()) }},
+	} {
+		scale := i + 2
+		w.Canvas().(interface{ SetScale(float32) }).SetScale(float32(scale))
+		c.do()
+		if px := p.heads.Objects[0].(*picture).image.Image.Bounds().Dx(); px != 112*scale {
+			t.Errorf("on a screen of scale %d %s the head is %d pixels wide, want %d", scale, c.when, px, 112*scale)
+		}
 	}
 }
 

@@ -120,7 +120,7 @@ type rule struct {
 
 // rules returns the rules of the series that run, by series.
 func rules(q querier) (map[string]rule, error) {
-	rows, err := q.Query(`SELECT entity, field, value FROM cells WHERE entity LIKE 'repeat/%' AND field IN ('day', 'from')`)
+	rows, err := q.Query(`SELECT entity, field, value FROM cells WHERE entity GLOB 'repeat/*' AND field IN ('day', 'from')`)
 	if err != nil {
 		return nil, err
 	}
