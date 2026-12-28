@@ -300,7 +300,7 @@ func (u *ui) begin() {
 	u.pick(u.home.Opened())
 	u.build()
 	if err != nil {
-		u.showErrorFirst(err)
+		u.showError(err)
 	}
 	if appVersion() != "" { // else there is nothing to compare a release with
 		u.bg.Go(func() { u.home.WatchReleases(u.ctx, &u.overdue, func() { fyne.Do(u.reload) }) })
@@ -1527,7 +1527,7 @@ func (u *ui) settings(first bool) {
 		has, herr := u.store.HasContent()
 		has = has || herr != nil // only a ledger with content has something to carry over or keep back
 		if c == "" {
-			if !first && has && family == "" { // the field was empty before: nobody has cleared it for a new code
+			if !first && (has || lost) && family == "" { // the field was empty before: nobody has cleared it for a new code
 				u.askNewCode(fresh)
 				return err
 			}
@@ -1536,17 +1536,15 @@ func (u *ui) settings(first bool) {
 		// Checked again: Enter can submit past the form, and a bad code must not drop the device into a new family.
 		if c, cerr := ledger.CleanFamilyCode(c); cerr != nil {
 			err = errors.Join(err, errors.New(tr("код неполный или с опечаткой")))
-		} else if other := u.otherFamily(c); err == nil && other != nil && !(first && lost) {
+		} else if other := u.otherFamily(c); err == nil && other != nil {
 			err = fmt.Errorf(tr("Это код семьи «%s»"), familyName(other))
-		} else if err == nil && c != family {
+		} else if err == nil && (c != family || !u.sync.on) { // not on: the code did not open at the start and does now
 			alone := len(u.home.Ledgers)+len(u.home.Failed) == 1
 			own, _ := u.store.HasCode(c) // a lost one, typed in again
 			switch {
-			case own || first && c == fresh && has:
-				err = u.changeCode(c)
-			case other != nil || first && !lost && (alone || !has):
-				err = u.addFamily(c, "", me) // into the family of that code, one left lately included, or into this ledger
-			case has && (family != "" || lost || first):
+			case first && (alone || !has):
+				err = u.addFamily(c, "", me) // back into a family left lately, or into this ledger
+			case !own && (lost || has && (family != "" || first && c != fresh)):
 				u.askFamily(c) // the same family's code or another's
 			default:
 				err = u.changeCode(c)
@@ -1605,7 +1603,8 @@ func (u *ui) changeCode(code string) error {
 	return err
 }
 
-// askNewCode asks before the family on screen, with entries but no code, gets the new code: its other devices then need it.
+// askNewCode asks before the family on screen, with a lost code or with entries but no code, gets the new code: its other
+// devices then need it.
 func (u *ui) askNewCode(code string) {
 	msg := widget.NewLabel(fmt.Sprintf(tr("Кода семьи «%s» на этом устройстве нет. Он может быть на другом устройстве семьи. С новым кодом записи останутся, но его придётся ввести на всех её устройствах."), familyName(u.store)))
 	msg.Wrapping = fyne.TextWrapWord
@@ -1623,7 +1622,7 @@ func (u *ui) askNewCode(code string) {
 // The buttons say what each answer does, so the question stands alone.
 func (u *ui) askFamily(code string) {
 	n, _ := u.store.Count()
-	msg := widget.NewLabel(fmt.Sprintf(tr("Записей в семье: %d. Новый код — для этой же семьи или для другой?\n\nФайлы семьи, сохранённые раньше, откроются только со старым кодом: сохраните новый."), n))
+	msg := widget.NewLabel(fmt.Sprintf(tr("Записей в семье «%s»: %d. Новый код — для этой же семьи или для другой?\n\nФайлы семьи, сохранённые раньше, откроются только со старым кодом: сохраните новый."), familyName(u.store), n))
 	msg.Wrapping = fyne.TextWrapWord
 	var d dialog.Dialog
 	same := widget.NewButton(tr("Та же семья — записи остаются"), func() {

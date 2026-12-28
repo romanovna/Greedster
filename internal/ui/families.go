@@ -106,6 +106,10 @@ func (u *ui) pick(s *ledger.Store) {
 	u.store, u.node = s, u.running[s].node
 	key, _ := s.Key() // an error showed when the family started
 	u.sync.on = key != nil
+	if key != nil { // its code may open only now, see ledger.ErrCodeLost
+		u.node.SetKey(key)
+		u.startSync()
+	}
 }
 
 // open shows s's family, now and at the next start. Opened from settings, which named the one before, it shows its entries.
@@ -119,13 +123,16 @@ func (u *ui) open(s *ledger.Store) {
 }
 
 // setUp opens the first-run settings while the family on screen has no name or code yet. Only over the family a start
-// would open: nothing closes them, and beside a family with a code one without gets its own in its settings. An error on
-// screen comes first: it says why the code is asked for again, and its closing leads here, see showErrorFirst.
+// would open: nothing closes them, and beside a family with a code one without gets its own in its settings. So does one
+// whose code is lost: its entries are here to see, and the error at the start sent the person there.
 func (u *ui) setUp() {
-	if u.store != u.home.Opened() || u.w.Canvas().Overlays().Top() != nil {
+	if u.store != u.home.Opened() {
 		return
 	}
-	key, _ := u.store.Key() // an error showed when the family started
+	key, err := u.store.Key() // an error showed when the family started
+	if errors.Is(err, ledger.ErrCodeLost) {
+		return
+	}
 	if name, _ := u.store.Get("name"); key == nil || name == "" {
 		u.settings(true)
 	}
@@ -348,7 +355,9 @@ func (u *ui) comeBack(s *ledger.Store) {
 		u.open(s)
 	}
 	if err != nil {
-		u.showErrorFirst(err) // the device may be in no family
+		d := dialog.NewError(plain(err), u.w)
+		d.SetOnClosed(u.setUp) // the first-run settings again while the device is in no family
+		u.openDialog(d)
 		return
 	}
 	u.setUp()

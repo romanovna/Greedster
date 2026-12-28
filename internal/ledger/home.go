@@ -544,10 +544,10 @@ func farewellUntil(day string) (time.Time, bool) {
 }
 
 // Opened returns the ledger on screen last time, or the first one. One without a code, as of a family that lost its
-// database or its code, only when no other has one: it opens on the first-run settings, which nothing closes.
+// database, only when no other has one: it opens on the first-run settings, which nothing closes. A lost code is still one.
 func (h *Home) Opened() *Store {
 	id, _ := h.Get("open")
-	coded := slices.DeleteFunc(slices.Clone(h.Ledgers), func(s *Store) bool { c, _, err := s.code(); return err == nil && c == "" })
+	coded := slices.DeleteFunc(slices.Clone(h.Ledgers), func(s *Store) bool { c, err := s.Family(); return err == nil && c == "" })
 	for _, s := range coded {
 		if filepath.Base(filepath.Dir(s.path)) == id {
 			return s

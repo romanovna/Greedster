@@ -159,8 +159,8 @@ func TestCodeLost(t *testing.T) {
 	if len(h.Ledgers) != 3 {
 		t.Errorf("%d ledgers after a start without codes, want all 3", len(h.Ledgers))
 	}
-	if g := at("Дом"); add(granny) != g || h.Opened() != g || len(h.Ledgers) != 3 {
-		t.Errorf("Grandma's code did not go to her entries, or a start opens another family of %d", len(h.Ledgers))
+	if g := at("Дом"); add(granny) != g || len(h.Ledgers) != 3 {
+		t.Errorf("Grandma's code did not go to her entries, one of %d families", len(h.Ledgers))
 	}
 
 	s = at("Еда")
@@ -175,5 +175,9 @@ func TestCodeLost(t *testing.T) {
 	s = at("Еда")
 	if err := errors.Join(h.Leave(s), h.ComeBack(s)); err != nil || !slices.Contains(h.Ledgers, s) {
 		t.Errorf("a family left without a code to read came back with %v", err)
+	}
+	none := h.Ledgers[0] // one back from a backup would open on the first-run settings, which nothing closes
+	if err := errors.Join(none.Set("family", ""), h.SetOpened(none)); err != nil || h.Opened() == none {
+		t.Errorf("a start opens the family without a code, not one with a lost code: %v", err)
 	}
 }
