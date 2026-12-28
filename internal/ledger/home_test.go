@@ -286,6 +286,30 @@ func TestComeBackWithoutCode(t *testing.T) {
 	}
 }
 
+// TestAbsorb: a ledger takes in another one of its family from this device, but not as one more device: that would pass for
+// one that has the entries too when this one leaves.
+func TestAbsorb(t *testing.T) {
+	h := must(OpenHome(t.TempDir()))
+	defer h.Close()
+	a, _, err := h.Add(testCode)
+	b, _, berr := h.Add(otherCode)
+	if err := errors.Join(err, berr, a.markSeen("2026-12-27"), b.markSeen("2026-12-28")); err != nil {
+		t.Fatal(err)
+	}
+	mustSave(t, a, expense("Еда", 100))
+	mustSave(t, b, expense("Кафе", 200))
+	mama := []Cell{{"device/MAMA", "name", "Мама", 1, "x"}, {"device/MAMA", "seen", "2026-12-28", 1, "x"}}
+	if _, err := b.Merge(mama); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Absorb(b); err != nil {
+		t.Fatal(err)
+	}
+	if es, ds := must(a.Entries()), must(a.Devices()); len(es) != 2 || len(ds) != 1 || ds[0].Name != "Мама" {
+		t.Errorf("%d entries and the devices %+v, want both entries and Mama alone", len(es), ds)
+	}
+}
+
 // TestComeBackEmpty: a ledger with nothing in it may be left and come back too, and is not taken for the blank one it replaces.
 func TestComeBackEmpty(t *testing.T) {
 	h := must(OpenHome(t.TempDir()))

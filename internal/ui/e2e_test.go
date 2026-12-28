@@ -2240,17 +2240,23 @@ func TestE2EComeBackWithoutCode(t *testing.T) {
 		t.Errorf("code %q in one of %d families, want %q in the only one", papa.code(), len(papa.u.home.Ledgers), family)
 	}
 
-	// The code of a family left, typed into the settings of another, brings that one back: the entries here never go to it,
-	// not even from a family without a code.
+	// The code of a family left, typed into the settings of one with entries, is asked about, even in a family without a code.
+	// Another family comes back whole, under the name it signs with, and the entries here never go to it.
 	for _, own := range []string{family, ""} {
 		s := papa.u.store
 		if err := s.Set("family", own); err != nil {
 			t.Fatal(err)
 		}
+		if err := papa.u.home.Left()[0].Store.Set("name", "Сын"); err != nil {
+			t.Fatal(err)
+		}
 		papa.familySettings()
 		papa.submit(field{"Код семьи", grannys})
-		if now, _ := s.Family(); familyName(papa.u.store) != "Бабушка" || now != own || len(papa.u.home.Left()) != 0 {
-			t.Fatalf("own code %q: it is %q now, on screen «%s», %d families left; %s", own, now, familyName(papa.u.store), len(papa.u.home.Left()), texts(papa.screen()))
+		papa.want(texts(papa.screen()), "Это код семьи «Бабушка». Записей в семье «"+familyName(s)+"»: 3.")
+		papa.tap("Другая семья — откроется отдельно")
+		name, _ := papa.u.store.Get("name")
+		if now, _ := s.Family(); familyName(papa.u.store) != "Бабушка" || now != own || len(papa.u.home.Left()) != 0 || name != "Сын" {
+			t.Fatalf("own code %q: it is %q now, on screen «%s» signed %q, %d families left", own, now, familyName(papa.u.store), name, len(papa.u.home.Left()))
 		}
 		papa.wantNoRow("Продукты")
 		if err := s.Set("family", family); err != nil {
@@ -2270,6 +2276,47 @@ func TestE2EComeBackWithoutCode(t *testing.T) {
 	papa.leftRow("Бабушка")
 	papa.tap("Записи")
 	papa.wantRow("Продукты", "Папа")
+	papa.familySettings() // a new code for the one on screen lets it come back, and both keep their entries
+	papa.submit(field{"Код семьи", ""})
+	papa.tap("Та же семья — записи остаются")
+	papa.allFamilies()
+	papa.comeBack("Бабушка")
+	if got := familyName(papa.u.store); got != "Бабушка" || len(papa.u.home.Ledgers) != 2 {
+		t.Errorf("came back to «%s», one of %d families", got, len(papa.u.home.Ledgers))
+	}
+}
+
+// TestE2EOneFamilyTwice: the new code of papa's family opened beside it by a wrong answer. He leaves that one and answers
+// again: the family has the entries of both, those no other device has too, and syncs.
+func TestE2EOneFamilyTwice(t *testing.T) {
+	test.NewTempApp(t)
+	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
+	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
+	exchange(mama, papa)
+	papa.add(field{"Категория", "Аптека"}, field{"Сумма", "300"})
+	mama.familySettings()
+	mama.submit(field{"Код семьи", ""})
+	mama.tap("Та же семья — записи остаются")
+	code := mama.code()
+
+	papa.familySettings()
+	papa.submit(field{"Код семьи", code})
+	papa.tap("Другая семья — откроется отдельно")
+	exchange(papa, mama)
+	papa.wantNoRow("Аптека")
+	papa.add(field{"Категория", "Подарки"}, field{"Сумма", "700"})
+	papa.leave("")
+	papa.familySettings()
+	papa.submit(field{"Код семьи", code})
+	papa.want(texts(papa.screen()), "Это код семьи «")
+	papa.tap("Та же семья — записи остаются")
+	papa.tap("Записи")
+	for _, d := range []*device{papa, mama} { // papa at once, mama by sync
+		for _, category := range []string{"Продукты", "Аптека", "Подарки"} {
+			d.wantRow(category, "Папа")
+		}
+		exchange(papa, mama)
+	}
 }
 
 // TestE2ELeavingTheOnlyFamily: a device with no other in its family is warned that the entries go for good, then

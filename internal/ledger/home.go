@@ -271,6 +271,21 @@ func (h *Home) ComeBack(s *Store) error {
 	return nil
 }
 
+// Absorb takes in the cells of left, another ledger of s's family on this device, as a sync would, but for left's own line in
+// the device registry: it would pass for one more device that has the entries.
+func (s *Store) Absorb(left *Store) error {
+	id, err := left.Get("device_id")
+	if err != nil {
+		return err
+	}
+	cells, err := left.All()
+	if err != nil {
+		return err
+	}
+	_, err = s.Merge(slices.DeleteFunc(cells, func(c Cell) bool { return c.Entity == "device/"+id }))
+	return err
+}
+
 // LastBackup finds the whole backup with entries and the family's newest state that a damaged ledger can come back from, and
 // the family's name in it. A backup's own name does not tell: the clock may have run ahead when it was made.
 // There is none for one that did not open for another reason: its database may be whole. It reads backups through until

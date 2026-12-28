@@ -177,9 +177,25 @@ func (u *ui) otherFamily(code string) *ledger.Store {
 	return nil
 }
 
-// leftFamily reports whether code is of a family left lately. In another ledger it would keep that family from coming back.
-func (u *ui) leftFamily(code string) bool {
-	return slices.ContainsFunc(u.home.Left(), func(l ledger.LeftLedger) bool { has, _ := l.Store.HasCode(code); return has })
+// leftFamily is the family of that code left lately, if any. Its code in another ledger would keep it from coming back.
+func (u *ui) leftFamily(code string) (*ledger.Store, error) {
+	for _, l := range u.home.Left() {
+		if has, err := l.Store.HasCode(code); has || err != nil {
+			return l.Store, err
+		}
+	}
+	return nil, nil
+}
+
+// openBeside opens the family of code beside the one on screen: left, if given, under the name it signs with, or one that
+// signs as this one does.
+func (u *ui) openBeside(code string, left *ledger.Store) error {
+	me, _ := u.store.Get("name")
+	if left != nil {
+		name, _ := left.Get("name")
+		me = cmp.Or(name, me)
+	}
+	return u.addFamily(code, "", me)
 }
 
 // leave takes the device out of s's family and opens another, or the first-run settings when none is left.
