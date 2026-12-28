@@ -382,7 +382,7 @@ func readForRestore(path string) (c forRestore, err error) {
 	if c.unchosen, err = unchosen(db); err != nil {
 		return c, err
 	}
-	if c.entries, err = entries(db, "%"); err != nil {
+	if c.entries, err = entries(db, "*"); err != nil {
 		return c, err
 	}
 	c.rules, err = rules(db)

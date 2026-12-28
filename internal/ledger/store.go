@@ -461,10 +461,10 @@ func (s *Store) HasContent() (bool, error) {
 }
 
 // Month returns the live entries dated under a month ("2006-01") or a whole year ("2006"), in the order of Entries.
-func (s *Store) Month(month string) ([]Entry, error) { return entries(s.db, month+"-%") }
+func (s *Store) Month(month string) ([]Entry, error) { return entries(s.db, month+"-*") }
 
 // Entries returns every live entry, newest date first and, within a day, the last filed under it first.
-func (s *Store) Entries() ([]Entry, error) { return entries(s.db, "%") }
+func (s *Store) Entries() ([]Entry, error) { return entries(s.db, "*") }
 
 // Count returns how many live entries there are without reading them, ones this version cannot show included.
 func (s *Store) Count() (int, error) { return countEntries(s.db) }
@@ -475,10 +475,11 @@ func countEntries(q rowQuerier) (int, error) {
 	return n, err
 }
 
-// entries returns the live entries whose date matches a LIKE pattern, in the order of Entries.
+// entries returns the live entries whose date matches a GLOB pattern, in the order of Entries. Not LIKE,
+// here and in other queries: it takes any case, so no index helps it and it reads all cells.
 func entries(q querier, datePattern string) ([]Entry, error) {
 	rows, err := q.Query(`SELECT entity, field, value, ts FROM cells
-		WHERE entity IN (SELECT entity FROM cells WHERE field = 'date' AND value LIKE ?) AND `+notDeleted, datePattern)
+		WHERE entity IN (SELECT entity FROM cells WHERE field = 'date' AND value GLOB ?) AND `+notDeleted, datePattern)
 	if err != nil {
 		return nil, err
 	}
@@ -543,7 +544,7 @@ type Device struct{ Name, Seen string }
 // Devices lists the family's devices other than this one. A device writes its own cells, so the day shown
 // is the last one its news reached this device, through any device in between.
 func (s *Store) Devices() ([]Device, error) {
-	rows, err := s.db.Query(`SELECT entity, field, value FROM cells WHERE entity LIKE 'device/%'
+	rows, err := s.db.Query(`SELECT entity, field, value FROM cells WHERE entity GLOB 'device/*'
 		AND entity != 'device/' || (SELECT value FROM meta WHERE key = 'device_id')`)
 	if err != nil {
 		return nil, err

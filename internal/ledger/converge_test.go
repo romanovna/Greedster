@@ -495,7 +495,7 @@ func monthsToKeep(t *testing.T, s *Store, path string) (ids []string) {
 	}
 	defer db.Close()
 	first := map[string]string{} // the oldest entry of each series in the backup
-	for _, e := range must(entries(db, "%")) {
+	for _, e := range must(entries(db, "*")) {
 		first[e.Series] = e.Date
 	}
 	for _, e := range must(s.Entries()) {
