@@ -1541,7 +1541,7 @@ func (u *ui) settings(first bool) {
 		} else if err == nil && (c != family || !u.sync.on) { // not on: the code did not open at the start and does now
 			alone := len(u.home.Ledgers)+len(u.home.Failed) == 1
 			own, _ := u.store.HasCode(c) // a lost one, typed in again
-			left, lerr := u.leftFamily(c)
+			left, apart, lerr := u.leftFamily(c)
 			switch {
 			case own:
 				err = u.changeCode(c)
@@ -1549,7 +1549,7 @@ func (u *ui) settings(first bool) {
 				err = lerr
 			case first && (alone && left == nil || !has):
 				err = u.addFamily(c, "", me) // back into a family left lately, or into this ledger
-			case left != nil && !has:
+			case left != nil && (apart || !has):
 				err = u.openBeside(c, left)
 			case lost || has && (family != "" || left != nil || first && c != fresh):
 				u.askFamily(c, left) // the same family's code or another's
@@ -1626,8 +1626,8 @@ func (u *ui) askNewCode(code string) {
 }
 
 // askFamily asks whether a new code is the same family's or another's: the ledger must go only to its own family.
-// The buttons say what each answer does, so the question stands alone. left is the family of that code left lately, if any:
-// as the same family, this ledger takes in its entries.
+// The buttons say what each answer does, so the question stands alone. left is the family of that code left lately, if any,
+// and not known to be another: as the same family, this ledger takes in its entries, and it is gone.
 func (u *ui) askFamily(code string, left *ledger.Store) {
 	s := u.store
 	n, _ := s.Count()
@@ -1640,7 +1640,13 @@ func (u *ui) askFamily(code string, left *ledger.Store) {
 	msg := widget.NewLabel(text + "\n\n" + tr("Файлы семьи, сохранённые раньше, откроются только со старым кодом: сохраните новый."))
 	msg.Wrapping = fyne.TextWrapWord
 	take := func() {
-		if err := u.changeCode(code); err != nil {
+		err := u.changeCode(code)
+		if err == nil && left != nil {
+			if n, _ := left.Count(); n > 0 { // all here now; one without entries may still hold their backups
+				err = u.forget(left)
+			}
+		}
+		if err != nil {
 			u.showError(err)
 		}
 	}

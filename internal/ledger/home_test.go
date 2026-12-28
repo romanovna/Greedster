@@ -286,6 +286,34 @@ func TestComeBackWithoutCode(t *testing.T) {
 	}
 }
 
+// TestApart: two families stay apart whatever both imported, and one family's ledgers are known by any entry that reached both.
+func TestApart(t *testing.T) {
+	h := must(OpenHome(t.TempDir()))
+	defer h.Close()
+	a, _, err := h.Add(testCode)
+	b, _, berr := h.Add(otherCode)
+	if err := errors.Join(err, berr); err != nil {
+		t.Fatal(err)
+	}
+	want := func(when string, apart bool) {
+		t.Helper()
+		if ab := must(a.Apart(b)); ab != apart {
+			t.Errorf("%s: apart %v, want %v", when, ab, apart)
+		}
+	}
+	statement := []Entry{payment(bankID, 100)}
+	must(a.Import(statement))
+	want("the other has no entries", false)
+	must(b.Import(statement))
+	want("one statement in both", true)
+	mustSave(t, a, expense("Кафе", 200))
+	if err := b.Absorb(a); err != nil {
+		t.Fatal(err)
+	}
+	mustSave(t, b, expense("Подарки", 300))
+	want("entries of one in the other", false)
+}
+
 // TestAbsorb: a ledger takes in another one of its family from this device, but not as one more device: that would pass for
 // one that has the entries too when this one leaves.
 func TestAbsorb(t *testing.T) {

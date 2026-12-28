@@ -178,13 +178,18 @@ func (u *ui) otherFamily(code string) *ledger.Store {
 }
 
 // leftFamily is the family of that code left lately, if any. Its code in another ledger would keep it from coming back.
-func (u *ui) leftFamily(code string) (*ledger.Store, error) {
+// apart: the entries themselves show that it is not the family on screen, so there is nothing to ask.
+func (u *ui) leftFamily(code string) (left *ledger.Store, apart bool, err error) {
 	for _, l := range u.home.Left() {
-		if has, err := l.Store.HasCode(code); has || err != nil {
-			return l.Store, err
+		has, err := l.Store.HasCode(code)
+		if has && err == nil {
+			apart, err = u.store.Apart(l.Store)
+		}
+		if has || err != nil {
+			return l.Store, apart, err
 		}
 	}
-	return nil, nil
+	return nil, false, nil
 }
 
 // openBeside opens the family of code beside the one on screen: left, if given, under the name it signs with, or one that
@@ -320,6 +325,13 @@ func (u *ui) confirmBack(f *ledger.FailedLedger, c lastBackup) {
 	u.showFitted(d)
 }
 
+// forget deletes s, a family left, from the device now.
+func (u *ui) forget(s *ledger.Store) error {
+	err := u.home.Forget(s)
+	u.lan.SetFormers(u.home.Formers()) // its farewell goes with it
+	return err
+}
+
 // confirmForget asks before the device forgets l now: no button brings it back after, only the family's other devices.
 func (u *ui) confirmForget(l ledger.LeftLedger, done func()) {
 	text := tr("На других устройствах семьи записи останутся.")
@@ -332,9 +344,7 @@ func (u *ui) confirmForget(l ledger.LeftLedger, done func()) {
 		if !ok {
 			return
 		}
-		err := u.home.Forget(l.Store)
-		u.lan.SetFormers(u.home.Formers()) // its farewell goes with it
-		if err != nil {
+		if err := u.forget(l.Store); err != nil {
 			u.showError(err)
 		}
 		done()

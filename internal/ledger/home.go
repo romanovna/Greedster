@@ -271,6 +271,45 @@ func (h *Home) ComeBack(s *Store) error {
 	return nil
 }
 
+// Apart reports whether o is another family's ledger than s: it has entries, and no write is in both. A cell reaches the
+// other ledgers of its family, by a sync, a copy or a backup, with the random ID of the write session that made it, so two
+// families have none in common, even with one statement imported into both. A ledger without entries tells nothing.
+func (s *Store) Apart(o *Store) (bool, error) {
+	n, err := o.Count()
+	if err != nil || n == 0 {
+		return false, err
+	}
+	ours, err := s.sessions()
+	if err != nil {
+		return false, err
+	}
+	theirs, err := o.sessions()
+	for id := range theirs {
+		if ours[id] {
+			return false, err
+		}
+	}
+	return err == nil, err
+}
+
+// sessions are the IDs of the write sessions s holds cells of.
+func (s *Store) sessions() (map[string]bool, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT device FROM cells`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
+}
+
 // Absorb takes in the cells of left, another ledger of s's family on this device, as a sync would, but for left's own line in
 // the device registry: it would pass for one more device that has the entries.
 func (s *Store) Absorb(left *Store) error {
