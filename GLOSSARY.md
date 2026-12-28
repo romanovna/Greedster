@@ -178,7 +178,7 @@ _Avoid_: provisional rate, estimated rate
 ### Reports
 
 **Hamster mood**:
-How the hamster shows a month: thin and sad by its last coin when spending outran income, winking over a few coins when under a fifth of income was saved, fat and laughing over a heap of them from a fifth up, asleep without any on an empty month or one it cannot judge for want of a rate. In the header a running month goes by its forecast. Beside a problem with a family or its sync the hamster is worried.
+How the hamster shows a month: thin and sad by its last coin when spending outran income, calm by one coin when next to nothing was saved, under a twentieth of income, winking over a few coins from there up to a fifth, fat and laughing over a heap of them from a fifth up, asleep without any on an empty month or one it cannot judge for want of a rate. In the header a running month goes by its forecast. Beside a problem with a family or its sync the hamster is worried.
 
 **Hamster's stash**:
 What a month, a quarter or a year kept back: its income minus its expense. For the month on screen the app calls it the balance.

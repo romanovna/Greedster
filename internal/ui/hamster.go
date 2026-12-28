@@ -13,6 +13,7 @@ type mood int
 
 const (
 	moodMinus   mood = iota // spent more than came in: thin and sad, one coin left
+	moodCalm                // saved next to nothing, under a twentieth of income: neither sad nor glad, one coin
 	moodNorm                // saved less than a fifth of income: winks over a few coins
 	moodPlus                // saved a fifth or more: fat, laughs over a heap of them
 	moodSleep               // nothing entered this month, or several currencies and an entry with no rate at all: asleep, no coins
@@ -24,6 +25,8 @@ func monthMood(income, expense float64) mood {
 	switch saved := income - expense; {
 	case saved < 0:
 		return moodMinus
+	case saved < income/20: // broke even, more or less: nothing to wink about
+		return moodCalm
 	case saved < income/5: // the 50/30/20 rule puts a fifth of income into savings
 		return moodNorm
 	}
@@ -104,13 +107,14 @@ func ellipse(x, y, rx, ry float64, fill string) string {
 type look struct {
 	full, slim           float64 // how full its cheeks are and how wide its skull is
 	pose                 string  // lies, stands by its last coin, or behind coins: few, heap
-	eyes, mouth          string  // eyes: dots, wink, other (the other eye winks), happy, big, gold, shut; mouth: smile, open, sad, oh, still
+	eyes, mouth          string  // eyes: dots, wink, other (the other eye winks), happy, big, gold, shut; mouth: smile, open, sad, oh, flat, still
 	brows, drop, zzz     bool
 	tears, hearts, coins int // how far they have come, 1 or 2: a tear down the cheek, hearts and coins up beside the head; 0 without
 }
 
 var looks = map[mood]look{
 	moodMinus:   {full: 0.1, slim: 0.84, pose: "stands", eyes: "dots", mouth: "sad", brows: true},
+	moodCalm:    {full: 0.45, slim: 0.93, pose: "stands", eyes: "dots", mouth: "flat"},
 	moodNorm:    {full: 0.8, slim: 1, pose: "few", eyes: "wink", mouth: "smile"},
 	moodPlus:    {full: 1.5, slim: 1, pose: "heap", eyes: "happy", mouth: "open"},
 	moodSleep:   {full: 0.8, slim: 1, pose: "lies", eyes: "shut", mouth: "still", zzz: true},
@@ -268,6 +272,8 @@ func face(l look) string {
 		b.WriteString(`<path d="M-9 24L-0.6 25L-0.6 35L-7 35Q-9 35 -9 33Z" fill="#fff"/><path d="M9 24L0.6 25L0.6 35L7 35Q9 35 9 33Z" fill="#fff"/>`)
 	case "sad":
 		add(band(point{-13, 33}, point{0, 19}, point{13, 33}, 5, hamInk))
+	case "flat":
+		add(bar(-10, 29, 10, 29, 5, hamInk))
 	case "oh":
 		add(ellipse(0, 35, 8, 10, hamInk))
 	default:

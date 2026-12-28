@@ -883,8 +883,8 @@ func TestE2EOwnIcon(t *testing.T) {
 }
 
 // TestE2EHamsterMood: the header's hamster is the month's balance: fat with a wide smile when a fifth of income or more
-// is saved, winking when less, thin when spending outran income, asleep on an empty month. A running month goes by
-// its forecast: the rest of it as the month before went on from the same day.
+// is saved, winking when less, calm by its one coin when next to nothing, thin when spending outran income, asleep on an
+// empty month. A running month goes by its forecast: the rest of it as the month before went on from the same day.
 func TestE2EHamsterMood(t *testing.T) {
 	test.NewTempApp(t)
 	d := install(t, "Папа", family, "Русский")
@@ -909,6 +909,8 @@ func TestE2EHamsterMood(t *testing.T) {
 	d.add(field{"Дата", "2025-03-05"}, field{"Категория", "Продукты"}, field{"Сумма", "1000"})
 	d.showMonth("2025-03")
 	d.wantMood(moodNorm, "Отложено 5%", "к концу месяца")
+	d.add(field{"Дата", "2025-03-06"}, field{"Категория", "Транспорт"}, field{"Сумма", "500"})
+	d.wantMood(moodCalm, "Отложено 0%", "к концу месяца")
 	d.add(field{"Дата", "2025-03-06"}, field{"Категория", "Транспорт"}, field{"Сумма", "2000"})
 	d.wantMood(moodMinus, "В минусе", "к концу месяца")
 }

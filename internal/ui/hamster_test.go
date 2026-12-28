@@ -24,7 +24,9 @@ func TestMonthMood(t *testing.T) {
 	}{
 		{0, 6093, moodMinus},
 		{100, 101, moodMinus},
-		{100, 100, moodNorm}, // broke even
+		{100, 100, moodCalm}, // broke even
+		{100, 96, moodCalm},
+		{100, 95, moodNorm}, // a twentieth saved
 		{100, 81, moodNorm},
 		{100, 80, moodPlus}, // a fifth saved
 		{150000, 52022, moodPlus},
@@ -174,7 +176,7 @@ func TestPetKeepsItsMoods(t *testing.T) {
 // own mood at once.
 func TestPetReacts(t *testing.T) {
 	test.NewTempApp(t)
-	for _, m := range []mood{moodMinus, moodNorm, moodPlus, moodSleep} {
+	for _, m := range []mood{moodMinus, moodCalm, moodNorm, moodPlus, moodSleep} {
 		p := newPet(112, 84)
 		p.setMood(m)
 		atRest := func(when string, m mood) {
