@@ -285,7 +285,7 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 					test.Tap(find[*check](u.w.Canvas().Overlays().Top(), nil))
 				}},
 				{"deleted-empty", func(u *ui) { u.deletedEntries(); u.parsing.Wait() }},
-				{"new-family-code", func(u *ui) { u.askFamily(ledger.NewFamilyCode()) }},
+				{"new-family-code", func(u *ui) { u.askFamily(ledger.NewFamilyCode(), u.store) }},
 				{"families", func(u *ui) { u.familyMenu() }},
 				{"new-family", func(u *ui) { u.newFamily() }},
 				{"family-qr", func(u *ui) { u.showQR(ledger.NewFamilyCode()) }},

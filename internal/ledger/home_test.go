@@ -286,6 +286,80 @@ func TestComeBackWithoutCode(t *testing.T) {
 	}
 }
 
+// TestApart: two families stay apart whatever both imported, and one family's ledgers are known by any entry that reached both.
+func TestApart(t *testing.T) {
+	h := must(OpenHome(t.TempDir()))
+	defer h.Close()
+	a, _, err := h.Add(testCode)
+	b, _, berr := h.Add(otherCode)
+	if err := errors.Join(err, berr); err != nil {
+		t.Fatal(err)
+	}
+	want := func(when string, apart bool) {
+		t.Helper()
+		if ab := must(a.Apart(b)); ab != apart {
+			t.Errorf("%s: apart %v, want %v", when, ab, apart)
+		}
+	}
+	statement := []Entry{payment(bankID, 100)}
+	must(a.Import(statement))
+	want("the other has no entries", false)
+	must(b.Import(statement))
+	want("one statement in both", true)
+	mustSave(t, a, expense("Кафе", 200))
+	if err := b.Absorb(a); err != nil {
+		t.Fatal(err)
+	}
+	mustSave(t, b, expense("Подарки", 300))
+	want("entries of one in the other", false)
+}
+
+// TestAbsorb: a ledger takes in another one of its family from this device, but not as one more device: that would pass for
+// one that has the entries too when this one leaves.
+func TestAbsorb(t *testing.T) {
+	h := must(OpenHome(t.TempDir()))
+	defer h.Close()
+	a, _, err := h.Add(testCode)
+	b, _, berr := h.Add(otherCode)
+	if err := errors.Join(err, berr, a.markSeen("2026-12-27"), b.markSeen("2026-12-28")); err != nil {
+		t.Fatal(err)
+	}
+	mustSave(t, a, expense("Еда", 100))
+	mustSave(t, b, expense("Кафе", 200))
+	mama := []Cell{{"device/MAMA", "name", "Мама", 1, "x"}, {"device/MAMA", "seen", "2026-12-28", 1, "x"}}
+	if _, err := b.Merge(mama); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Absorb(b); err != nil {
+		t.Fatal(err)
+	}
+	if es, ds := must(a.Entries()), must(a.Devices()); len(es) != 2 || len(ds) != 1 || ds[0].Name != "Мама" {
+		t.Errorf("%d entries and the devices %+v, want both entries and Mama alone", len(es), ds)
+	}
+
+	// The other may go once nothing is alive in it alone.
+	covers := func(when string, want bool) {
+		t.Helper()
+		if got := must(a.Covers(b)); got != want {
+			t.Errorf("%s: covers %v, want %v", when, got, want)
+		}
+	}
+	covers("all taken in", true)
+	es := must(b.Entries())
+	if err := a.Delete(es[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	covers("an entry deleted here", false)
+	if err := b.Delete(es[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	covers("no entries", true)
+	if err := os.Mkdir(b.backupDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	covers("no entries but files beside it", false)
+}
+
 // TestComeBackEmpty: a ledger with nothing in it may be left and come back too, and is not taken for the blank one it replaces.
 func TestComeBackEmpty(t *testing.T) {
 	h := must(OpenHome(t.TempDir()))
