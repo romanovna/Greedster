@@ -1543,11 +1543,11 @@ func (u *ui) settings(first bool) {
 			own, _ := u.store.HasCode(c) // a lost one, typed in again
 			left, lerr := u.leftFamily(c)
 			switch {
-			case lerr != nil:
-				err = lerr
 			case own:
 				err = u.changeCode(c)
-			case first && (alone || !has):
+			case lerr != nil:
+				err = lerr
+			case first && (alone && left == nil || !has):
 				err = u.addFamily(c, "", me) // back into a family left lately, or into this ledger
 			case left != nil && !has:
 				err = u.openBeside(c, left)
@@ -1629,27 +1629,39 @@ func (u *ui) askNewCode(code string) {
 // The buttons say what each answer does, so the question stands alone. left is the family of that code left lately, if any:
 // as the same family, this ledger takes in its entries.
 func (u *ui) askFamily(code string, left *ledger.Store) {
-	n, _ := u.store.Count()
-	text := ""
+	s := u.store
+	n, _ := s.Count()
+	text := fmt.Sprintf(tr("Записей в семье «%s»: %d. Новый код — для этой же семьи или для другой?"), familyName(s), n)
+	stay := tr("Та же семья — записи остаются")
 	if left != nil {
-		text = fmt.Sprintf(tr("Это код семьи «%s»"), familyName(left)) + ". "
+		text = fmt.Sprintf(tr("Это код семьи «%s», из которой вы вышли. В семье «%s» записей: %d. Это одна и та же семья?"), familyName(left), familyName(s), n)
+		stay = tr("Та же семья — записи объединятся")
 	}
-	msg := widget.NewLabel(text + fmt.Sprintf(tr("Записей в семье «%s»: %d. Новый код — для этой же семьи или для другой?\n\nФайлы семьи, сохранённые раньше, откроются только со старым кодом: сохраните новый."), familyName(u.store), n))
+	msg := widget.NewLabel(text + "\n\n" + tr("Файлы семьи, сохранённые раньше, откроются только со старым кодом: сохраните новый."))
 	msg.Wrapping = fyne.TextWrapWord
-	var d dialog.Dialog
-	same := widget.NewButton(tr("Та же семья — записи остаются"), func() {
-		d.Hide()
-		var err error
-		if left != nil {
-			err = u.store.Absorb(left) // before the code: without it that family can still come back
-			u.reload()
-		}
-		if err == nil {
-			err = u.changeCode(code)
-		}
-		if err != nil {
+	take := func() {
+		if err := u.changeCode(code); err != nil {
 			u.showError(err)
 		}
+	}
+	var d dialog.Dialog
+	same := widget.NewButton(stay, func() {
+		d.Hide()
+		if left == nil {
+			take()
+			return
+		}
+		u.behindProgress(tr("Объединяю записи…"), func() func() {
+			err := s.Absorb(left) // before the code: without it that family can still come back
+			return func() {
+				if err != nil {
+					u.showError(err)
+					return
+				}
+				take()
+				u.edited()
+			}
+		})
 	})
 	other := widget.NewButton(tr("Другая семья — откроется отдельно"), func() {
 		d.Hide()

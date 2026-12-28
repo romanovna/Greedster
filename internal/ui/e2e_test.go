@@ -2252,7 +2252,7 @@ func TestE2EComeBackWithoutCode(t *testing.T) {
 		}
 		papa.familySettings()
 		papa.submit(field{"Код семьи", grannys})
-		papa.want(texts(papa.screen()), "Это код семьи «Бабушка». Записей в семье «"+familyName(s)+"»: 3.")
+		papa.want(texts(papa.screen()), "Это код семьи «Бабушка», из которой вы вышли. В семье «"+familyName(s)+"» записей: 3. Это одна и та же семья?")
 		papa.tap("Другая семья — откроется отдельно")
 		name, _ := papa.u.store.Get("name")
 		if now, _ := s.Family(); familyName(papa.u.store) != "Бабушка" || now != own || len(papa.u.home.Left()) != 0 || name != "Сын" {
@@ -2264,6 +2264,21 @@ func TestE2EComeBackWithoutCode(t *testing.T) {
 		}
 		papa.leave("")
 	}
+
+	// Alone here and without a code, it is asked about in the first-run settings as well.
+	s := papa.u.store
+	if err := s.Set("family", ""); err != nil {
+		t.Fatal(err)
+	}
+	papa.restart()
+	papa.set(papa.item("Код семьи"), grannys)
+	papa.tap("Начать")
+	papa.tap("Другая семья — откроется отдельно")
+	papa.leave("")
+	if err := papa.u.store.Set("family", family); err != nil {
+		t.Fatal(err)
+	}
+	papa.restart()
 
 	// Versions before gave its code to the family on screen. It stays left then: two of one code would never sync with each other.
 	if err := papa.u.changeCode(grannys); err != nil {
@@ -2284,11 +2299,23 @@ func TestE2EComeBackWithoutCode(t *testing.T) {
 	if got := familyName(papa.u.store); got != "Бабушка" || len(papa.u.home.Ledgers) != 2 {
 		t.Errorf("came back to «%s», one of %d families", got, len(papa.u.home.Ledgers))
 	}
+
+	// Left again and not to be read: whose code it is cannot be told, so nobody gets it.
+	left := papa.u.store
+	papa.leave("")
+	was := papa.code()
+	left.Close()
+	papa.familySettings()
+	papa.refused("database is closed", field{"Код семьи", grannys})
+	papa.tap("Отмена")
+	if now := papa.code(); now != was {
+		t.Errorf("the code is %q after an error, want %q as it was", now, was)
+	}
 }
 
-// TestE2EOneFamilyTwice: the new code of papa's family opened beside it by a wrong answer. He leaves that one and answers
+// TestE2EOneFamilyTwiceSyncs: the new code of papa's family opened beside it by a wrong answer. He leaves that one and answers
 // again: the family has the entries of both, those no other device has too, and syncs.
-func TestE2EOneFamilyTwice(t *testing.T) {
+func TestE2EOneFamilyTwiceSyncs(t *testing.T) {
 	test.NewTempApp(t)
 	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
 	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
@@ -2308,8 +2335,8 @@ func TestE2EOneFamilyTwice(t *testing.T) {
 	papa.leave("")
 	papa.familySettings()
 	papa.submit(field{"Код семьи", code})
-	papa.want(texts(papa.screen()), "Это код семьи «")
-	papa.tap("Та же семья — записи остаются")
+	papa.tap("Та же семья — записи объединятся")
+	papa.u.parsing.Wait()
 	papa.tap("Записи")
 	for _, d := range []*device{papa, mama} { // papa at once, mama by sync
 		for _, category := range []string{"Продукты", "Аптека", "Подарки"} {

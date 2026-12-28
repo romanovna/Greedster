@@ -312,8 +312,12 @@ var en = map[string]string{
 	"Сделать новый код": "Make a new code",
 	"Кода семьи «%s» на этом устройстве нет. Он может быть на другом устройстве семьи. С новым кодом записи останутся, но его придётся ввести на всех её устройствах.": "This device has no code of the family “%s”. Another device of the family may have it. With a new code the entries stay, but it has to be entered on every device of the family.",
 	"Новый код семьи": "New family code",
-	"Записей в семье «%s»: %d. Новый код — для этой же семьи или для другой?\n\nФайлы семьи, сохранённые раньше, откроются только со старым кодом: сохраните новый.": "Entries in the family “%s”: %d. Is the new code for this family or another one?\n\nFamily files saved before open only with the old code: save a new one.",
+	"Записей в семье «%s»: %d. Новый код — для этой же семьи или для другой?":                    "Entries in the family “%s”: %d. Is the new code for this family or another one?",
+	"Это код семьи «%s», из которой вы вышли. В семье «%s» записей: %d. Это одна и та же семья?": "This is the code of the family “%s”, which you left. Entries in the family “%s”: %d. Are they one and the same family?",
+	"Файлы семьи, сохранённые раньше, откроются только со старым кодом: сохраните новый.":        "Family files saved before open only with the old code: save a new one.",
+	"Объединяю записи…":                 "Joining the entries…",
 	"Та же семья — записи остаются":     "Same family: entries stay",
+	"Та же семья — записи объединятся":  "Same family: entries are joined",
 	"Другая семья — откроется отдельно": "Another family: opens separately",
 
 	"Без названия":                    "Unnamed",
