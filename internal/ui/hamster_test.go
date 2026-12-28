@@ -126,6 +126,7 @@ func TestRefreshKeepsPictures(t *testing.T) {
 func TestPetKeepsItsMoods(t *testing.T) {
 	test.NewTempApp(t)
 	p := newPet(112, 84)
+	p.setMood(moodNorm) // as the app does before its first frame
 	header := container.NewThemeOverride(p, theme.DefaultTheme())
 	w := test.NewTempWindow(t, header)
 	w.SetPadded(false)
@@ -134,12 +135,12 @@ func TestPetKeepsItsMoods(t *testing.T) {
 		p.setMood(m)
 		return [3]image.Image{p.behind.image.Image, p.heads.Objects[0].(*picture).image.Image, p.before.image.Image}
 	}
+	norm, look := layers(moodNorm), w.Canvas().Capture()
 	plus := layers(moodPlus)
-	look := w.Canvas().Capture()
-	if minus := layers(moodMinus); minus[0] == plus[0] || minus[1] == plus[1] || minus[2] == plus[2] {
+	if plus[0] == norm[0] || plus[1] == norm[1] || plus[2] == norm[2] {
 		t.Error("another mood shows a layer of the one before")
 	}
-	if layers(moodPlus) != plus {
+	if layers(moodNorm) != norm || layers(moodPlus) != plus || layers(moodNorm) != norm {
 		t.Error("the hamster was drawn again for a mood it had before")
 	}
 	if !reflect.DeepEqual(w.Canvas().Capture(), look) {
@@ -152,10 +153,20 @@ func TestPetKeepsItsMoods(t *testing.T) {
 			t.Fatalf("in a wide place the hamster is stretched: it reaches %d pixels from the left edge, want 168", x)
 		}
 	}
-	w.Canvas().(interface{ SetScale(float32) }).SetScale(2)
-	layers(moodMinus)
-	if px := layers(moodPlus)[1].Bounds().Dx(); px != 224 {
-		t.Errorf("on a screen of twice the scale the head is %d pixels wide, want 224", px)
+	for i, c := range []struct {
+		when string
+		do   func()
+	}{
+		{"in another mood", func() { p.setMood(moodPlus) }},
+		{"back in the mood it had", func() { p.setMood(moodNorm) }},
+		{"after a change of theme", func() { test.ApplyTheme(t, test.NewTheme()) }},
+	} {
+		scale := i + 2
+		w.Canvas().(interface{ SetScale(float32) }).SetScale(float32(scale))
+		c.do()
+		if px := p.heads.Objects[0].(*picture).image.Image.Bounds().Dx(); px != 112*scale {
+			t.Errorf("on a screen of scale %d %s the head is %d pixels wide, want %d", scale, c.when, px, 112*scale)
+		}
 	}
 }
 

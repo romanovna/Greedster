@@ -789,7 +789,7 @@ type picture struct {
 	widget.BaseWidget
 	image *canvas.Image
 	size  fyne.Size
-	drawn map[raster]image.Image // what SetResource drew, to show it again at once
+	drawn map[raster]image.Image // what it showed before, to show it again at once
 }
 
 // raster is an SVG drawn for a place of so many pixels: a window has another scale on another screen.
@@ -817,20 +817,19 @@ func (pictureRenderer) Refresh() {}
 
 // SetResource shows r, and draws it only the first time: that takes a phone about 30 ms for each layer of the hamster.
 func (p *picture) SetResource(r fyne.Resource) {
-	d := raster{name: r.Name()}
+	var wide, high int
 	if c := fyne.CurrentApp().Driver().CanvasForObject(p.image); c != nil {
-		d.wide, d.high = c.PixelCoordinateForPosition(fyne.NewPos(p.image.Size().Width, p.image.Size().Height))
+		wide, high = c.PixelCoordinateForPosition(fyne.NewPos(p.image.Size().Width, p.image.Size().Height))
 	}
-	if p.drawn[d] == nil {
-		p.image.Resource = r
+	if was := p.image.Image; was != nil && (was.Bounds().Dx() == wide || was.Bounds().Dy() == high) { // not one drawn for another scale
+		p.drawn[raster{p.image.Resource.Name(), wide, high}] = was
+	}
+	p.image.Resource, p.image.Image = r, p.drawn[raster{r.Name(), wide, high}]
+	if p.image.Image == nil {
 		p.image.Refresh()
-		if d.wide == 0 { // not on screen yet: Fyne draws it at the right scale there
-			return
-		}
-		p.drawn[d] = p.image.Image
+		return
 	}
-	p.image.Resource, p.image.Image = nil, p.drawn[d]
-	p.image.Refresh()
+	canvas.Refresh(p.image) // p.image.Refresh would draw r again
 }
 
 // entryAmount is e's amount signed in its own currency, "−1 600,00 RUB", and the colour of its kind.
