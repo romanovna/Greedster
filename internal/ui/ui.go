@@ -1542,7 +1542,7 @@ func (u *ui) settings(first bool) {
 			alone := len(u.home.Ledgers)+len(u.home.Failed) == 1
 			own, _ := u.store.HasCode(c) // a lost one, typed in again
 			switch {
-			case first && (alone || !has):
+			case first && (alone || !has) || u.leftFamily(c):
 				err = u.addFamily(c, "", me) // back into a family left lately, or into this ledger
 			case !own && (lost || has && (family != "" || first && c != fresh)):
 				u.askFamily(c) // the same family's code or another's

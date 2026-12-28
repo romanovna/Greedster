@@ -177,6 +177,11 @@ func (u *ui) otherFamily(code string) *ledger.Store {
 	return nil
 }
 
+// leftFamily reports whether code is of a family left lately. In another ledger it would keep that family from coming back.
+func (u *ui) leftFamily(code string) bool {
+	return slices.ContainsFunc(u.home.Left(), func(l ledger.LeftLedger) bool { has, _ := l.Store.HasCode(code); return has })
+}
+
 // leave takes the device out of s's family and opens another, or the first-run settings when none is left.
 func (u *ui) leave(s *ledger.Store) {
 	if err := u.home.Leave(s); err != nil {
