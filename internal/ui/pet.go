@@ -73,6 +73,9 @@ var reactions = func() map[mood][]beat {
 	weeps := cries
 	weeps.tears = 2
 
+	blinks := with(moodCalm, func(l *look) { l.eyes = "shut" })
+	hopes := with(moodCalm, func(l *look) { l.mouth = "smile" })
+
 	other := with(moodNorm, func(l *look) { l.eyes = "other" })
 	fond := with(moodNorm, func(l *look) { l.hearts = 1 })
 	loves := with(moodNorm, func(l *look) { l.eyes, l.mouth, l.hearts = "happy", "open", 2 })
@@ -87,6 +90,10 @@ var reactions = func() map[mood][]beat {
 		moodMinus: { // shakes its head and sheds a tear
 			{cries, -0.05, 0, 90 * ms}, {cries, 0.05, 0, 140 * ms}, {cries, -0.05, 0, 140 * ms}, {cries, 0.05, 0, 140 * ms},
 			{cries, 0, 0, 90 * ms}, {weeps, 0, 0.03, 200 * ms}, {weeps, 0, 0.03, 700 * ms}, {weeps, 0, 0, 150 * ms},
+		},
+		moodCalm: { // nods with its eyes shut, looks about and smiles after all
+			{blinks, 0, 0.03, 150 * ms}, {blinks, 0, 0, 150 * ms}, {hopes, -0.04, 0, 200 * ms}, {hopes, 0.04, 0, 250 * ms},
+			{hopes, 0, 0, 200 * ms}, {hopes, 0, 0, 700 * ms},
 		},
 		moodNorm: { // winks with the other eye, and back, and gives its heart
 			{other, -0.05, 0, 200 * ms}, {other, -0.05, 0, 100 * ms}, {fond, 0.05, 0, 250 * ms}, {fond, 0.05, 0, 100 * ms},

@@ -350,7 +350,7 @@ func (u *ui) showMood(income, expense float64, forecast bool) {
 	switch m {
 	case moodMinus:
 		lines = append(lines, line(tr("В минусе"), "", theme.SizeNameCaptionText, true))
-	case moodNorm, moodPlus:
+	case moodCalm, moodNorm, moodPlus:
 		lines = append(lines, line(fmt.Sprintf(tr("Отложено %.0f%%"), 100*(income-expense)/income), "", theme.SizeNameCaptionText, true))
 	}
 	if forecast && len(lines) > 0 {
