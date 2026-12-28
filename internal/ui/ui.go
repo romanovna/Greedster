@@ -1541,7 +1541,11 @@ func (u *ui) settings(first bool) {
 		} else if err == nil && (c != family || !u.sync.on) { // not on: the code did not open at the start and does now
 			alone := len(u.home.Ledgers)+len(u.home.Failed) == 1
 			own, _ := u.store.HasCode(c) // a lost one, typed in again
-			left, apart, lerr := u.leftFamily(c)
+			left, lerr := u.leftFamily(c)
+			apart := !has // nothing here to join it with
+			if has && left != nil && lerr == nil {
+				apart, lerr = u.store.Apart(left)
+			}
 			switch {
 			case own:
 				err = u.changeCode(c)
@@ -1549,7 +1553,7 @@ func (u *ui) settings(first bool) {
 				err = lerr
 			case first && (alone && left == nil || !has):
 				err = u.addFamily(c, "", me) // back into a family left lately, or into this ledger
-			case left != nil && (apart || !has):
+			case left != nil && apart:
 				err = u.openBeside(c, left)
 			case lost || has && (family != "" || left != nil || first && c != fresh):
 				u.askFamily(c, left) // the same family's code or another's
@@ -1627,7 +1631,8 @@ func (u *ui) askNewCode(code string) {
 
 // askFamily asks whether a new code is the same family's or another's: the ledger must go only to its own family.
 // The buttons say what each answer does, so the question stands alone. left is the family of that code left lately, if any,
-// and not known to be another: as the same family, this ledger takes in its entries, and it is gone.
+// and not known to be another: as the same family, this ledger takes in its entries, and it goes
+// from the device unless some are alive in it alone.
 func (u *ui) askFamily(code string, left *ledger.Store) {
 	s := u.store
 	n, _ := s.Count()
@@ -1639,32 +1644,31 @@ func (u *ui) askFamily(code string, left *ledger.Store) {
 	}
 	msg := widget.NewLabel(text + "\n\n" + tr("Файлы семьи, сохранённые раньше, откроются только со старым кодом: сохраните новый."))
 	msg.Wrapping = fyne.TextWrapWord
-	take := func() {
-		err := u.changeCode(code)
-		if err == nil && left != nil {
-			if n, _ := left.Count(); n > 0 { // all here now; one without entries may still hold their backups
-				err = u.forget(left)
-			}
-		}
-		if err != nil {
-			u.showError(err)
-		}
-	}
 	var d dialog.Dialog
 	same := widget.NewButton(stay, func() {
 		d.Hide()
 		if left == nil {
-			take()
+			if err := u.changeCode(code); err != nil {
+				u.showError(err)
+			}
 			return
 		}
 		u.behindProgress(tr("Объединяю записи…"), func() func() {
 			err := s.Absorb(left) // before the code: without it that family can still come back
+			spent := false
+			if err == nil {
+				spent, err = s.Covers(left)
+			}
 			return func() {
+				if err == nil {
+					err = u.changeCode(code)
+				}
+				if err == nil && spent {
+					err = u.forget(left)
+				}
 				if err != nil {
 					u.showError(err)
-					return
 				}
-				take()
 				u.edited()
 			}
 		})

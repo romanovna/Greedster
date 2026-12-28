@@ -2369,7 +2369,7 @@ func TestE2EOneFamilyTwiceSyncs(t *testing.T) {
 		t.Errorf("%d families to bring back, want none: the entries of the one left are all here", n)
 	}
 
-	// One joined without entries stays until its day: they may be in its backups alone.
+	// One without entries tells nothing, so it is asked about, and joined it goes as well.
 	empty := func() string {
 		papa.allFamilies()
 		papa.tap("Добавить семью")
@@ -2383,8 +2383,8 @@ func TestE2EOneFamilyTwiceSyncs(t *testing.T) {
 	papa.submit(field{"Код семьи", code})
 	papa.tap("Та же семья — записи объединятся")
 	papa.u.parsing.Wait()
-	if n := len(papa.u.home.Left()); n != 1 || papa.code() != code {
-		t.Errorf("%d families to bring back, want the one without entries still there", n)
+	if n := len(papa.u.home.Left()); n != 0 || papa.code() != code {
+		t.Errorf("%d families to bring back, want none: there is nothing in the one left", n)
 	}
 
 	// Into a family as empty it comes back unasked.
@@ -2393,8 +2393,26 @@ func TestE2EOneFamilyTwiceSyncs(t *testing.T) {
 	empty()
 	papa.familySettings()
 	papa.form(field{"Код семьи", code})
-	if n := len(papa.u.home.Left()); n != 1 || papa.code() != code {
+	if n := len(papa.u.home.Left()); n != 0 || papa.code() != code {
 		t.Errorf("%d families to bring back, want the last one back on screen", n)
+	}
+
+	// Joined with an entry deleted here, the one left stays: it is the only place that entry is still alive in.
+	papa.add(field{"Категория", "Кафе"}, field{"Сумма", "90"})
+	papa.add(field{"Категория", "Дом"}, field{"Сумма", "80"})
+	left := papa.u.store
+	es, err := left.Entries()
+	papa.leave("")
+	s := papa.u.store
+	if err = errors.Join(err, s.Absorb(left), s.Delete(es[0].ID)); err != nil {
+		t.Fatal(err)
+	}
+	papa.familySettings()
+	papa.submit(field{"Код семьи", code})
+	papa.tap("Та же семья — записи объединятся")
+	papa.u.parsing.Wait()
+	if n := len(papa.u.home.Left()); n != 1 || papa.code() != code {
+		t.Errorf("%d families to bring back, want the one with an entry deleted here", n)
 	}
 }
 

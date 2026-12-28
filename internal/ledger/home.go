@@ -271,43 +271,60 @@ func (h *Home) ComeBack(s *Store) error {
 	return nil
 }
 
-// Apart reports whether o is another family's ledger than s: it has entries, and no write is in both. A cell reaches the
-// other ledgers of its family, by a sync, a copy or a backup, with the random ID of the write session that made it, so two
-// families have none in common, even with one statement imported into both. A ledger without entries tells nothing.
+// Apart reports whether o looks like another family's ledger than s: it has entries, and no write is in both. A cell reaches
+// other ledgers, by a sync, a copy or a backup, with the random ID of the write session that made it, so two families that
+// began apart have none in common, even with one statement imported into both. Neither have two ledgers of one family that
+// has not synced both yet. One without entries tells nothing.
 func (s *Store) Apart(o *Store) (bool, error) {
 	n, err := o.Count()
 	if err != nil || n == 0 {
 		return false, err
 	}
-	ours, err := s.sessions()
-	if err != nil {
-		return false, err
-	}
-	theirs, err := o.sessions()
+	const sessions = `SELECT DISTINCT device FROM cells`
+	ours, err := s.set(sessions)
+	theirs, oerr := o.set(sessions)
 	for id := range theirs {
 		if ours[id] {
-			return false, err
+			return false, nil
 		}
 	}
+	err = errors.Join(err, oerr)
 	return err == nil, err
 }
 
-// sessions are the IDs of the write sessions s holds cells of.
-func (s *Store) sessions() (map[string]bool, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT device FROM cells`)
+// Covers reports whether o can go without a loss once Absorb took it in: every entry alive in it is alive in s, which a
+// deleted one would not be. One without entries may still have them in its backups.
+func (s *Store) Covers(o *Store) (bool, error) {
+	const alive = `SELECT entity FROM cells WHERE field = 'date' AND ` + notDeleted + ` AND ` + isEntry
+	ours, err := s.set(alive)
+	theirs, oerr := o.set(alive)
+	if err = errors.Join(err, oerr); err != nil {
+		return false, err
+	}
+	for id := range theirs {
+		if !ours[id] {
+			return false, nil
+		}
+	}
+	return len(theirs) > 0 || !o.hasFiles(), nil
+}
+
+// set is what a query of one column finds.
+func (s *Store) set(query string) (map[string]bool, error) {
+	rows, err := s.db.Query(query)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	ids := map[string]bool{}
+	found := map[string]bool{}
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var v string
+		if err := rows.Scan(&v); err != nil {
 			return nil, err
 		}
-		ids[id] = true
+		found[v] = true
 	}
-	return ids, rows.Err()
+	return found, rows.Err()
 }
 
 // Absorb takes in the cells of left, another ledger of s's family on this device, as a sync would, but for left's own line in

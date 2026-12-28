@@ -336,6 +336,28 @@ func TestAbsorb(t *testing.T) {
 	if es, ds := must(a.Entries()), must(a.Devices()); len(es) != 2 || len(ds) != 1 || ds[0].Name != "Мама" {
 		t.Errorf("%d entries and the devices %+v, want both entries and Mama alone", len(es), ds)
 	}
+
+	// The other may go once nothing is alive in it alone.
+	covers := func(when string, want bool) {
+		t.Helper()
+		if got := must(a.Covers(b)); got != want {
+			t.Errorf("%s: covers %v, want %v", when, got, want)
+		}
+	}
+	covers("all taken in", true)
+	es := must(b.Entries())
+	if err := a.Delete(es[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	covers("an entry deleted here", false)
+	if err := b.Delete(es[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	covers("no entries", true)
+	if err := os.Mkdir(b.backupDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	covers("no entries but files beside it", false)
 }
 
 // TestComeBackEmpty: a ledger with nothing in it may be left and come back too, and is not taken for the blank one it replaces.

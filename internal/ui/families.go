@@ -178,18 +178,13 @@ func (u *ui) otherFamily(code string) *ledger.Store {
 }
 
 // leftFamily is the family of that code left lately, if any. Its code in another ledger would keep it from coming back.
-// apart: the entries themselves show that it is not the family on screen, so there is nothing to ask.
-func (u *ui) leftFamily(code string) (left *ledger.Store, apart bool, err error) {
+func (u *ui) leftFamily(code string) (*ledger.Store, error) {
 	for _, l := range u.home.Left() {
-		has, err := l.Store.HasCode(code)
-		if has && err == nil {
-			apart, err = u.store.Apart(l.Store)
-		}
-		if has || err != nil {
-			return l.Store, apart, err
+		if has, err := l.Store.HasCode(code); has || err != nil {
+			return l.Store, err
 		}
 	}
-	return nil, false, nil
+	return nil, nil
 }
 
 // openBeside opens the family of code beside the one on screen: left, if given, under the name it signs with, or one that
