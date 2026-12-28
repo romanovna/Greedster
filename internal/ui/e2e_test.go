@@ -2240,8 +2240,8 @@ func TestE2EComeBackWithoutCode(t *testing.T) {
 		t.Errorf("code %q in one of %d families, want %q in the only one", papa.code(), len(papa.u.home.Ledgers), family)
 	}
 
-	// The code of a family left, typed into the settings of one with entries, is asked about, even in a family without a code.
-	// Another family comes back whole, under the name it signs with, and the entries here never go to it.
+	// The code of a family left without entries, typed into the settings of one with them, tells nothing, so it is asked about,
+	// even in a family without a code. Another family comes back under the name it signs with, and the entries here never go to it.
 	for _, own := range []string{family, ""} {
 		s := papa.u.store
 		if err := s.Set("family", own); err != nil {
@@ -2266,19 +2266,40 @@ func TestE2EComeBackWithoutCode(t *testing.T) {
 	}
 
 	// Alone here and without a code, it is asked about in the first-run settings as well.
-	s := papa.u.store
-	if err := s.Set("family", ""); err != nil {
+	if err := papa.u.store.Set("family", ""); err != nil {
 		t.Fatal(err)
 	}
 	papa.restart()
 	papa.set(papa.item("Код семьи"), grannys)
 	papa.tap("Начать")
 	papa.tap("Другая семья — откроется отдельно")
+	papa.add(field{"Категория", "Аптека"}, field{"Сумма", "50"})
+	granny := install(t, "Нина", grannys, "Русский")
+	exchange(granny, papa)
 	papa.leave("")
 	if err := papa.u.store.Set("family", family); err != nil {
 		t.Fatal(err)
 	}
 	papa.restart()
+
+	// With entries of its own it is seen to be another family, so nothing is asked: a wrong answer would mix the two for good.
+	for _, own := range []string{family, ""} {
+		s := papa.u.store
+		if err := s.Set("family", own); err != nil {
+			t.Fatal(err)
+		}
+		papa.familySettings()
+		papa.form(field{"Код семьи", grannys})
+		papa.wantRow("Аптека", "Сын")
+		papa.wantNoRow("Продукты")
+		exchange(granny, papa)
+		granny.wantRow("Аптека", "Сын")
+		granny.wantNoRow("Продукты")
+		if err := s.Set("family", family); err != nil {
+			t.Fatal(err)
+		}
+		papa.leave("")
+	}
 
 	// Versions before gave its code to the family on screen. It stays left then: two of one code would never sync with each other.
 	if err := papa.u.changeCode(grannys); err != nil {
@@ -2343,6 +2364,37 @@ func TestE2EOneFamilyTwiceSyncs(t *testing.T) {
 			d.wantRow(category, "Папа")
 		}
 		exchange(papa, mama)
+	}
+	if n := len(papa.u.home.Left()); n != 0 {
+		t.Errorf("%d families to bring back, want none: the entries of the one left are all here", n)
+	}
+
+	// One joined without entries stays until its day: they may be in its backups alone.
+	empty := func() string {
+		papa.allFamilies()
+		papa.tap("Добавить семью")
+		papa.way("")
+		papa.tap("Добавить")
+		return papa.code()
+	}
+	code = empty()
+	papa.leave("")
+	papa.familySettings()
+	papa.submit(field{"Код семьи", code})
+	papa.tap("Та же семья — записи объединятся")
+	papa.u.parsing.Wait()
+	if n := len(papa.u.home.Left()); n != 1 || papa.code() != code {
+		t.Errorf("%d families to bring back, want the one without entries still there", n)
+	}
+
+	// Into a family as empty it comes back unasked.
+	code = empty()
+	papa.leave("")
+	empty()
+	papa.familySettings()
+	papa.form(field{"Код семьи", code})
+	if n := len(papa.u.home.Left()); n != 1 || papa.code() != code {
+		t.Errorf("%d families to bring back, want the last one back on screen", n)
 	}
 }
 
