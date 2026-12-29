@@ -1478,6 +1478,10 @@ func (u *ui) formPage(title string, items []*widget.FormItem, onSubmit func() er
 	form.Validate() // as dialog.NewForm does: Save starts disabled while a field is invalid
 }
 
+// errAsking is no failure: the form stays as filled while the phone asks for its owner, who may close the question by
+// mistake. The answer goes on from there.
+var errAsking = errors.New("the phone asks for its owner")
+
 // pageForm is a form on the settings page; Save and Cancel go back to the list, but an error of onSubmit shows over the
 // form, which stays as filled.
 func (u *ui) pageForm(items []*widget.FormItem, onSubmit func() error) *widget.Form {
@@ -1485,7 +1489,10 @@ func (u *ui) pageForm(items []*widget.FormItem, onSubmit func() error) *widget.F
 	form.Orientation = widget.Vertical // labels above fields fit a phone
 	form.SubmitText, form.CancelText = tr("Сохранить"), tr("Отмена")
 	form.OnSubmit = func() {
-		if err := onSubmit(); err != nil {
+		switch err := onSubmit(); {
+		case err == errAsking:
+			return
+		case err != nil:
 			u.showError(err)
 			return
 		}
@@ -1636,7 +1643,7 @@ func (u *ui) settings(first bool) {
 				}
 				return u.changeCode(c)
 			}
-			if first || own || AskOwner == nil {
+			if first || own || AskOwner == nil { // the first run asks sooner, in familyWay
 				err = take()
 			} else { // with a code of a stranger's own, what is entered on this phone would go to the stranger
 				u.asOwner(tr("Код семьи"), func() {
@@ -1644,8 +1651,9 @@ func (u *ui) settings(first bool) {
 						u.showError(err)
 						return
 					}
-					u.settingsMenu() // a family without a name goes by its code
+					u.settingsMenu()
 				})
+				return errAsking
 			}
 		}
 		if first && err == nil {
@@ -1672,7 +1680,7 @@ func (u *ui) settings(first bool) {
 		if rows := u.leftRows(func() { d.Hide() }, func() { d.Hide(); u.settings(true) }); len(rows) > 0 {
 			items = append(items, widget.NewFormItem(tr("Вернуться в семью"), container.NewVBox(rows...)))
 		}
-		items = append(items, familyWay(way, has, func(w int) {
+		items = append(items, u.familyWay(way, has, func(w int) {
 			way = w
 			d.Hide()
 			greet() // anew: a form cannot hide a field

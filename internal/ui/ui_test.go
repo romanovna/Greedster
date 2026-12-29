@@ -297,7 +297,7 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 				{"deleted-empty", func(u *ui) { u.deletedEntries(); u.parsing.Wait() }},
 				{"new-family-code", func(u *ui) { u.askFamily(ledger.NewFamilyCode(), u.store) }},
 				{"families", func(u *ui) { u.familyMenu() }},
-				{"new-family", func(u *ui) { u.familyForm() }},
+				{"new-family", func(u *ui) { u.newFamily() }},
 				{"family-qr", func(u *ui) { u.showQR(ledger.NewFamilyCode()) }},
 				{"leave", func(u *ui) { u.confirmLeave() }},
 				{"empty", func(u *ui) { u.shiftMonth(1) }}, // months before hold history

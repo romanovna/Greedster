@@ -26,6 +26,7 @@ type phoneOwner struct {
 	hidden bool // the app's picture in the list of recent apps
 }
 
+// newPhoneOwner comes after install, which joins by a code and would be asked too.
 func newPhoneOwner(t *testing.T) *phoneOwner {
 	p := &phoneOwner{t: t}
 	hide := HideInRecents
@@ -68,8 +69,8 @@ func away(clock *time.Time, long time.Duration) {
 // without a screen lock has nothing to ask by.
 func TestE2EFamilyCodeAsksOwner(t *testing.T) {
 	test.NewTempApp(t)
-	phone := newPhoneOwner(t)
 	d := install(t, "Папа", family, "Русский")
+	phone := newPhoneOwner(t)
 	d.familySettings()
 	clip, qr := fyne.CurrentApp().Clipboard(), theme.NewThemedResource(drawing("qr-code"))
 	clip.SetContent("список покупок")
@@ -127,9 +128,9 @@ func TestE2EFamilyCodeAsksOwner(t *testing.T) {
 	was := family
 	for _, entries := range []int{0, 1} {
 		fresh := ledger.NewFamilyCode()
-		for _, o := range []Owner{NotOwner, IsOwner} {
-			d.familySettings()
-			d.set(d.item("Код семьи"), fresh)
+		d.familySettings()
+		d.set(d.item("Код семьи"), fresh)
+		for _, o := range []Owner{NotOwner, IsOwner} { // a question closed by mistake leaves the form as filled
 			d.submit()
 			if got, _ := d.u.store.Family(); got != was || d.w.Canvas().Overlays().Top() != nil {
 				t.Fatalf("%d entries: the app takes another code before the phone answers", entries)
@@ -157,19 +158,32 @@ func TestE2EFamilyCodeAsksOwner(t *testing.T) {
 		t.Errorf("the guide shows a stranger %s", texts(top))
 	}
 
-	// Nor can a stranger have the entries go on in a family of their own.
+	// Nor can a stranger have the entries go on in a family whose code they know: added, on a first run, or left before.
+	joins := func(where string) {
+		t.Helper()
+		for _, o := range []Owner{NotOwner, IsOwner} {
+			d.pill("Войти по коду")
+			phone.answer("Войти по коду", o)
+			if may := strings.Contains(d.text(), "Код есть на другом устройстве семьи"); may != (o == IsOwner) {
+				t.Errorf("%s: owner %v may type a code: %v", where, o, may)
+			}
+		}
+	}
 	d.allFamilies()
 	d.tap("Добавить семью")
-	phone.answer("Добавить семью", NotOwner)
-	if top := d.w.Canvas().Overlays().Top(); top != nil {
-		t.Errorf("a stranger may add a family: %s", texts(top))
+	joins("a family more")
+	d.tap("Отмена")
+	d.leave("Вернуться можно до")
+	joins("the first run")
+	d.tap("Вернуть")
+	phone.answer("Вернуться в семью", NotOwner)
+	if got, _ := d.u.store.Family(); got == was {
+		t.Error("a stranger brought a family back")
 	}
-	d.familySettings()
-	d.tap("Выйти из семьи")
-	d.tap("Выйти")
-	phone.answer("Выйти из семьи", NotOwner)
+	d.tap("Вернуть")
+	phone.answer("Вернуться в семью", IsOwner)
 	if got, _ := d.u.store.Family(); got != was {
-		t.Error("a stranger took the phone out of the family")
+		t.Error("the owner's family is not back")
 	}
 }
 
@@ -180,9 +194,9 @@ func TestE2ELockAndSync(t *testing.T) {
 	defer func(f func() time.Time) { now = f }(now)
 	clock := time.Now()
 	now = func() time.Time { return clock }
-	phone := newPhoneOwner(t)
 	const enter, title = "Вход в Greedster", "Вход по отпечатку или PIN"
 	mama, papa := install(t, "Мама", family, "Русский"), install(t, "Папа", family, "Русский")
+	phone := newPhoneOwner(t)
 	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
 
 	locked := func(when string) {
@@ -300,8 +314,8 @@ func TestE2ELockAndSync(t *testing.T) {
 func TestE2ELockLooks(t *testing.T) {
 	test.NewTempApp(t)
 	test.ApplyTheme(t, variantTheme{v: theme.VariantLight})
-	phone := newPhoneOwner(t)
 	d := install(t, "Папа", family, "Русский")
+	phone := newPhoneOwner(t)
 	if err := d.u.home.Set("lock", "on"); err != nil {
 		t.Fatal(err)
 	}
