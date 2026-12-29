@@ -488,7 +488,7 @@ func TestOwnIcons(t *testing.T) {
 			t.Errorf("%q draws %d pixels", name, drawn)
 		}
 	}
-	seen["qr-code"] = true // no category's: the button by the family code
+	seen["qr-code"], seen["share-network"] = true, true // no category's: the buttons by the family code
 	if files, err := iconFiles.ReadDir("icons"); err != nil || len(files) != len(seen) {
 		t.Errorf("%d icon files for %d names, %v", len(files), len(seen), err)
 	}
