@@ -1,0 +1,53 @@
+package org.golang.app;
+
+import android.app.Activity;
+import android.app.KeyguardManager;
+import android.hardware.biometrics.BiometricManager.Authenticators;
+import android.hardware.biometrics.BiometricPrompt;
+import android.os.Build;
+import android.os.CancellationSignal;
+import android.view.WindowManager.LayoutParams;
+
+// Has the phone tell whether its owner holds it, by finger, face or the phone's own PIN, pattern or password.
+final class Owner {
+    private static final int NOT_OWNER = 0, IS_OWNER = 1, NO_LOCK = 2; // as ui.Owner has them
+
+    private static native void answered(int question, int owner); // in cmd/greedster/owner_android.go
+
+    static void ask(Activity activity, int question, String title) {
+        activity.runOnUiThread(() -> {
+            if (!activity.getSystemService(KeyguardManager.class).isDeviceSecure()) {
+                answered(question, NO_LOCK);
+                return;
+            }
+            BiometricPrompt.Builder prompt = new BiometricPrompt.Builder(activity).setTitle(title).setConfirmationRequired(false);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                prompt.setAllowedAuthenticators(Authenticators.BIOMETRIC_WEAK | Authenticators.DEVICE_CREDENTIAL);
+            } else {
+                prompt.setDeviceCredentialAllowed(true);
+            }
+            prompt.build().authenticate(new CancellationSignal(), activity.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                @Override
+                public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                    answered(question, IS_OWNER);
+                }
+
+                @Override
+                public void onAuthenticationError(int code, CharSequence why) { // closed too; a finger not known is no error, the phone goes on asking
+                    answered(question, NOT_OWNER);
+                }
+            });
+        });
+    }
+
+    // Keeps the app's picture out of the list of recent apps. Before Android 13 that takes the person's screenshots of it too.
+    static void hideInRecents(Activity activity, boolean hide) {
+        activity.runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                activity.setRecentsScreenshotEnabled(!hide);
+            } else {
+                activity.getWindow().setFlags(hide ? LayoutParams.FLAG_SECURE : 0, LayoutParams.FLAG_SECURE);
+            }
+        });
+    }
+}

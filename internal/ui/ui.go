@@ -51,7 +51,7 @@ var (
 )
 
 type ui struct {
-	w         fyne.Window
+	w         *lockWindow
 	home      *ledger.Home
 	running   map[*ledger.Store]*runningLedger // every ledger the device is in, at work
 	dismiss   map[fyne.CanvasObject]func()     // how to close each open dialog, by its overlay; nil for one that stays
@@ -63,6 +63,7 @@ type ui struct {
 	cancel    context.CancelFunc
 	overdue   ledger.Nudge   // starts the hourly part of that work, see wake
 	woke      time.Time      // when overdue was last nudged, by the wall clock
+	left      time.Time      // when the app last went off the screen, see lockAfter
 	day       time.Time      // the day last noticed, see newDay
 	bg        sync.WaitGroup // that work: the ledgers close only once it is over
 	parsing   sync.WaitGroup // files and backups read or built off the UI goroutine; stop and tests wait on it
@@ -220,7 +221,9 @@ func show(w fyne.Window, home *ledger.Home) *ui {
 		u.setUp()
 	}
 	fyne.CurrentApp().Lifecycle().SetOnEnteredForeground(u.wake)
+	fyne.CurrentApp().Lifecycle().SetOnExitedForeground(func() { u.left = now().Round(0) })
 	u.readLost() // last: it draws on what is built by now
+	u.lock()     // but for this, which hides it all
 	return u
 }
 
@@ -238,6 +241,12 @@ const wakeEvery = 10 * time.Minute
 // opens it for a minute: what fell due meanwhile must not wait for the next turn. Leaving the screen stops nothing:
 // the seconds before the freeze carry the entry just saved to the family, and a file being read or written stays whole.
 func (u *ui) wake() {
+	if u.locks() {
+		HideInRecents(true) // Android may have made the window anew
+		if away := now().Round(0).Sub(u.left); away < 0 || away >= lockAfter {
+			u.lock()
+		}
+	}
 	ledger.RereadZone()
 	if u.store == nil {
 		return // no family opened
@@ -278,7 +287,7 @@ func monthOf(t time.Time) time.Time {
 
 func newUI(w fyne.Window, home *ledger.Home) *ui {
 	t := now().Round(0)
-	u := &ui{w: w, home: home, running: map[*ledger.Store]*runningLedger{}, dismiss: map[fyne.CanvasObject]func(){}, month: monthOf(t), woke: t, day: t, sync: syncState{heard: map[string]heard{}}}
+	u := &ui{w: &lockWindow{Window: w}, home: home, running: map[*ledger.Store]*runningLedger{}, dismiss: map[fyne.CanvasObject]func(){}, month: monthOf(t), woke: t, left: t, day: t, sync: syncState{heard: map[string]heard{}}}
 	u.ctx, u.cancel = context.WithCancel(context.Background())
 	u.lostBox = container.NewVBox()
 	w.Canvas().SetOnTypedKey(u.typedKey)
@@ -632,7 +641,7 @@ func (u *ui) withMonth(i int) bool { return i < 2 }
 // paintBars has a phone's clock white on the blue of edgeColor.
 func (u *ui) paintBars() {
 	bars := [2]string{themeChoice, themeChoice}
-	if above, _ := u.w.Canvas().InteractiveArea(); above.Y > 0 && u.withMonth(u.page) {
+	if above, _ := u.w.Canvas().InteractiveArea(); above.Y > 0 && u.withMonth(u.page) && !u.w.locked {
 		bars[0] = "dark"
 	}
 	if bars != u.bars {
@@ -1378,10 +1387,19 @@ func (u *ui) codeEntry(family string) *entry {
 	if family != "" { // before SetText: it builds the renderer, which takes the action item only once
 		code.Password = true // kept out of screenshots and screen sharing until asked for
 		show := widget.NewButtonWithIcon("", theme.VisibilityIcon(), nil)
-		show.OnTapped = func() {
+		turn := func() {
 			code.Password = !code.Password
 			show.SetIcon(map[bool]fyne.Resource{true: theme.VisibilityIcon(), false: theme.VisibilityOffIcon()}[code.Password])
 			code.Refresh()
+		}
+		// Whoever sees the code once has all the family's entries, later ones too, so an unlocked phone in hand is not enough.
+		guarded := func(do func()) func() { return func() { asOwner(tr("Код семьи"), do) } }
+		show.OnTapped = func() {
+			if code.Password {
+				guarded(turn)()
+			} else {
+				turn()
+			}
 		}
 		inField := func() string { // a new code just read or pasted is given on, not the old one
 			if c, err := ledger.CleanFamilyCode(code.Text); err == nil {
@@ -1390,14 +1408,14 @@ func (u *ui) codeEntry(family string) *entry {
 			return family
 		}
 		buttons := container.NewGridWithColumns(2, show,
-			widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { copySecret(inField()) }),
-			widget.NewButtonWithIcon("", theme.NewThemedResource(drawing("qr-code")), func() { u.showQR(inField()) }))
+			widget.NewButtonWithIcon("", theme.ContentCopyIcon(), guarded(func() { copySecret(inField()) })),
+			widget.NewButtonWithIcon("", theme.NewThemedResource(drawing("qr-code")), guarded(func() { u.showQR(inField()) })))
 		if Scan != nil { // the family may have a new code
 			buttons.Add(widget.NewButtonWithIcon("", theme.MediaPhotoIcon(), func() {
 				u.scanCode(func(c string) {
 					code.SetText(c)
 					if code.Password { // the new code would look the same, as if nothing was read
-						show.OnTapped()
+						turn()
 					}
 				})
 			}))

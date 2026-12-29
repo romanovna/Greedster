@@ -106,7 +106,7 @@
      }
  
      private void setupEntry() {
-@@ -493,25 +520,50 @@
+@@ -493,25 +520,59 @@
          updateSystemBarsAppearance(dark);
      }
  
@@ -131,6 +131,15 @@
 +    // Opens ScanActivity; Go cannot, as on its thread the VM finds only the system's classes.
 +    static void scan(String hint) {
 +        goNativeActivity.startActivity(new Intent(goNativeActivity, ScanActivity.class).putExtra("hint", hint));
++    }
++
++    // These two lead to Owner for the same reason.
++    static void askOwner(int question, String title) {
++        Owner.ask(goNativeActivity, question, title);
++    }
++
++    static void hideInRecents(boolean hide) {
++        Owner.hideInRecents(goNativeActivity, hide);
 +    }
 +
      private void updateSystemBarsAppearance(boolean dark) {

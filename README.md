@@ -15,6 +15,7 @@ A family income and expense tracker. Every device keeps its own copy of the entr
 - Import of bank statements in PDF. Export to CSV for Excel, and import back.
 - Several families on one device, each synced only with its own devices: "Settings" → "All families".
 - Everything sent over the network, and every family file, is encrypted with the family code.
+- On an Android phone, an optional lock: Greedster opens only by your fingerprint, face or the phone's PIN.
 - Daily backups on the device.
 - Once a day it asks GitHub whether a new version is out, and offers to download it.
 - Tips on the pages they are about, until you close them, and the full list in "Settings" → "How to use Greedster".
@@ -53,6 +54,8 @@ When a new version is out, a card above the entries says so. Tap "Download" in i
 To Android, version 0.3.0 and older are another app: a newer one installs beside them, without the entries. Let the old one sync with a computer, or save a family file in it, and close it. In the new one join the same family by its code, then wait for the entries or load the file. **Uninstall the old one only after you have checked the entries in the new one.**
 
 The phone syncs only while Greedster is on its screen.
+
+To lock the app, turn on "Settings" → "Unlock with fingerprint or PIN". Greedster then asks when it starts and after a minute off the screen, and its picture is hidden in the list of recent apps; on Android 12 and older, screenshots of it are blocked too. The PIN is the phone's own, so whoever knows it can open Greedster too. Without a screen lock on the phone, Greedster opens without asking. The family code asks the same way before the phone shows or copies it, whether or not the app is locked.
 
 Uninstalling the app asks whether to keep its data, and the box is unticked. Without the tick, all entries and backups are gone from the phone. Before you change phones, check that the entries are on another family device, or move a family file, and write down the family code. Google's cloud backup does not hold the entries.
 

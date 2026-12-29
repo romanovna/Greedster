@@ -65,10 +65,14 @@ func (u *ui) settingsMenu() {
 	about := newMenuRow(hued(categoryColors[4], theme.InfoIcon()), tr("О программе"), u.aboutPage, news...)
 	about.setValue(appVersion())
 
+	first := []*menuRow{family, newMenuRow(hued(categoryColors[5], theme.HomeIcon()), tr("Все семьи"), u.familyList, u.aboutFamilies()...), sync}
+	if AskOwner != nil {
+		first = append(first, u.lockRow())
+	}
+	first = append(first, newMenuRow(hued(categoryColors[0], theme.QuestionIcon()), tr("Как пользоваться"), u.guidePage), about)
 	u.setView(container.NewVBox(
 		pageTitle(tr("Настройки")),
-		menu(family, newMenuRow(hued(categoryColors[5], theme.HomeIcon()), tr("Все семьи"), u.familyList, u.aboutFamilies()...), sync,
-			newMenuRow(hued(categoryColors[0], theme.QuestionIcon()), tr("Как пользоваться"), u.guidePage), about),
+		menu(first...),
 		groupTitle(tr("Записи и файлы")),
 		// Arrows say where the data goes from the app: out of it up, into it down.
 		menu(
