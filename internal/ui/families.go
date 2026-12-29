@@ -491,8 +491,12 @@ func (u *ui) cameByCode() {
 	u.reload()
 }
 
-// newFamily adds a family: an existing one by its code, or a new one to give its code out.
-func (u *ui) newFamily() {
+// newFamily has the phone's owner add a family: a stranger could carry the entries by CSV into one of their own, and go on
+// getting those entered there.
+func (u *ui) newFamily() { u.asOwner(tr("Добавить семью"), u.familyForm) }
+
+// familyForm adds a family: an existing one by its code, or a new one to give its code out.
+func (u *ui) familyForm() {
 	code := u.codeEntry("")
 	title := newEntry()
 	title.SetPlaceHolder(tr("Ивановы, Бабушка…"))
@@ -550,7 +554,7 @@ func (u *ui) confirmLeave() {
 	msg.Wrapping = fyne.TextWrapWord
 	d := dialog.NewCustomConfirm(fmt.Sprintf(tr("Выйти из семьи «%s»?"), familyName(s)), tr("Выйти"), tr("Отмена"), msg, func(ok bool) {
 		if ok {
-			u.leave(s)
+			u.asOwner(tr("Выйти из семьи"), func() { u.leave(s) })
 		}
 	}, u.w)
 	u.showFitted(d)

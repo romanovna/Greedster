@@ -1620,27 +1620,32 @@ func (u *ui) settings(first bool) {
 			if has && left != nil && lerr == nil {
 				apart, lerr = u.store.Apart(left)
 			}
-			switch {
-			case own:
-				err = u.changeCode(c)
-			case lerr != nil:
-				err = lerr
-			case first && (alone && left == nil || !has):
-				err = u.addFamily(c, "", me) // back into a family left lately, or into this ledger
-			case left != nil && apart:
-				err = u.openBeside(c, left)
-			case lost || has && (family != "" || left != nil || first && c != fresh):
-				u.askFamily(c, left) // the same family's code or another's
-			case family != "" && AskOwner != nil: // no entries yet, but those to come would go to whoever gave the code
+			take := func() error {
+				switch {
+				case own:
+					return u.changeCode(c)
+				case lerr != nil:
+					return lerr
+				case first && (alone && left == nil || !has):
+					return u.addFamily(c, "", me) // back into a family left lately, or into this ledger
+				case left != nil && apart:
+					return u.openBeside(c, left)
+				case lost || has && (family != "" || left != nil || first && c != fresh):
+					u.askFamily(c, left) // the same family's code or another's
+					return nil
+				}
+				return u.changeCode(c)
+			}
+			if first || own || AskOwner == nil {
+				err = take()
+			} else { // with a code of a stranger's own, what is entered on this phone would go to the stranger
 				u.asOwner(tr("Код семьи"), func() {
-					if err := u.changeCode(c); err != nil {
+					if err := take(); err != nil {
 						u.showError(err)
 						return
 					}
 					u.settingsMenu() // a family without a name goes by its code
 				})
-			default:
-				err = u.changeCode(c)
 			}
 		}
 		if first && err == nil {
@@ -1733,7 +1738,7 @@ func (u *ui) askFamily(code string, left *ledger.Store) {
 			u.showError(err)
 		}
 	}
-	take := func() {
+	same := widget.NewButton(stay, func() {
 		if left == nil {
 			done(u.changeCode(code))
 			return
@@ -1755,9 +1760,7 @@ func (u *ui) askFamily(code string, left *ledger.Store) {
 				u.edited()
 			}
 		})
-	}
-	// On a phone only its owner gives the family another code: with one of a stranger's own, the entries go to the stranger.
-	same := widget.NewButton(stay, func() { u.asOwner(tr("Код семьи"), take) })
+	})
 	other := widget.NewButton(tr("Другая семья — откроется отдельно"), func() { done(u.openBeside(code, left)) })
 	// Stacked, not in the button row: the labels are too long for a phone side by side.
 	d = dialog.NewCustom(tr("Новый код семьи"), tr("Отмена"), container.NewVBox(msg, same, other), u.w)

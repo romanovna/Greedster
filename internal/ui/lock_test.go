@@ -131,16 +131,13 @@ func TestE2EFamilyCodeAsksOwner(t *testing.T) {
 			d.familySettings()
 			d.set(d.item("Код семьи"), fresh)
 			d.submit()
-			if entries > 0 {
-				d.tap("Та же семья — записи остаются")
-			}
-			if got, _ := d.u.store.Family(); got != was {
-				t.Fatalf("%d entries: the family takes another code before the phone answers", entries)
+			if got, _ := d.u.store.Family(); got != was || d.w.Canvas().Overlays().Top() != nil {
+				t.Fatalf("%d entries: the app takes another code before the phone answers", entries)
 			}
 			phone.answer("Код семьи", o)
-			if o == NotOwner && entries > 0 {
-				d.tap("Отмена")
-			}
+		}
+		if entries > 0 {
+			d.tap("Та же семья — записи остаются")
 		}
 		if got, _ := d.u.store.Family(); got != fresh {
 			t.Errorf("%d entries: the owner's new code is not taken: %q", entries, got)
@@ -158,6 +155,21 @@ func TestE2EFamilyCodeAsksOwner(t *testing.T) {
 	phone.answer("Код семьи", NotOwner)
 	if top := d.w.Canvas().Overlays().Top(); top != nil {
 		t.Errorf("the guide shows a stranger %s", texts(top))
+	}
+
+	// Nor can a stranger have the entries go on in a family of their own.
+	d.allFamilies()
+	d.tap("Добавить семью")
+	phone.answer("Добавить семью", NotOwner)
+	if top := d.w.Canvas().Overlays().Top(); top != nil {
+		t.Errorf("a stranger may add a family: %s", texts(top))
+	}
+	d.familySettings()
+	d.tap("Выйти из семьи")
+	d.tap("Выйти")
+	phone.answer("Выйти из семьи", NotOwner)
+	if got, _ := d.u.store.Family(); got != was {
+		t.Error("a stranger took the phone out of the family")
 	}
 }
 

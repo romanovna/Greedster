@@ -154,7 +154,7 @@ func TestScreens(t *testing.T) {
 // closeTips closes every tip on the device, so none stands in the way of what a test is about.
 func closeTips(t *testing.T, home *ledger.Home) {
 	t.Helper()
-	if err := home.Set("tips", "devices edit statement find overview categories trends"); err != nil {
+	if err := home.Set("tips", "devices edit statement find lock overview categories trends"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -230,6 +230,11 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 					_ = u.store.Set("joined", "")
 				}},
 				{"tip", func(u *ui) { openTips(t, u) }},
+				{"tip-lock", func(u *ui) { // on a computer the entries, which have no such tip
+					_ = u.home.Set("tips", "devices edit statement find overview categories trends")
+					u.reload()
+					closeTips(t, u.home)
+				}},
 				{"new-release", func(u *ui) { packaged(u, "0.4.0", u.reload) }},
 				{"settings-new-release", func(u *ui) { packaged(u, "0.4.0", func() { u.showPage(2) }) }},
 				{"about-new-release", func(u *ui) { packaged(u, "0.4.0", func() { u.showPage(2); u.aboutPage() }) }},
@@ -292,7 +297,7 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 				{"deleted-empty", func(u *ui) { u.deletedEntries(); u.parsing.Wait() }},
 				{"new-family-code", func(u *ui) { u.askFamily(ledger.NewFamilyCode(), u.store) }},
 				{"families", func(u *ui) { u.familyMenu() }},
-				{"new-family", func(u *ui) { u.newFamily() }},
+				{"new-family", func(u *ui) { u.familyForm() }},
 				{"family-qr", func(u *ui) { u.showQR(ledger.NewFamilyCode()) }},
 				{"leave", func(u *ui) { u.confirmLeave() }},
 				{"empty", func(u *ui) { u.shiftMonth(1) }}, // months before hold history
