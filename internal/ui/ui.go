@@ -64,6 +64,7 @@ type ui struct {
 	overdue   ledger.Nudge   // starts the hourly part of that work, see wake
 	woke      time.Time      // when overdue was last nudged, by the wall clock
 	left      time.Time      // when the app last went off the screen, see lockAfter
+	unseen    []func()       // each hides a family code in sight, see inSight
 	day       time.Time      // the day last noticed, see newDay
 	bg        sync.WaitGroup // that work: the ledgers close only once it is over
 	parsing   sync.WaitGroup // files and backups read or built off the UI goroutine; stop and tests wait on it
@@ -221,10 +222,28 @@ func show(w fyne.Window, home *ledger.Home) *ui {
 		u.setUp()
 	}
 	fyne.CurrentApp().Lifecycle().SetOnEnteredForeground(u.wake)
-	fyne.CurrentApp().Lifecycle().SetOnExitedForeground(func() { u.left = now().Round(0) })
+	fyne.CurrentApp().Lifecycle().SetOnExitedForeground(u.offScreen)
 	u.readLost() // last: it draws on what is built by now
 	u.lock()     // but for this, which hides it all
 	return u
+}
+
+// offScreen runs each time the app leaves the screen.
+func (u *ui) offScreen() {
+	u.left = now()
+	for _, hide := range u.unseen {
+		hide()
+	}
+	u.unseen = nil
+}
+
+// inSight has a family code just shown on a phone gone by hide once the app leaves the screen: the next to look at it may
+// not be the owner. Until then the list of recent apps does not picture it.
+func (u *ui) inSight(hide func()) {
+	if AskOwner != nil {
+		u.unseen = append(u.unseen, hide)
+		HideInRecents(true)
+	}
 }
 
 // stop ends the background work and waits for it, so the ledgers may close.
@@ -241,11 +260,10 @@ const wakeEvery = 10 * time.Minute
 // opens it for a minute: what fell due meanwhile must not wait for the next turn. Leaving the screen stops nothing:
 // the seconds before the freeze carry the entry just saved to the family, and a file being read or written stays whole.
 func (u *ui) wake() {
-	if u.locks() {
-		HideInRecents(true) // Android may have made the window anew
-		if away := now().Round(0).Sub(u.left); away < 0 || away >= lockAfter {
-			u.lock()
-		}
+	HideInRecents(u.locks() || len(u.unseen) > 0) // on Android 10 a code comes in sight before the app is back
+	// The phone's clock can be set back; the monotonic one cannot, but stands still while the phone sleeps.
+	if t := now(); t.Sub(u.left) >= lockAfter || t.Round(0).Sub(u.left.Round(0)).Abs() >= lockAfter {
+		u.lock()
 	}
 	ledger.RereadZone()
 	if u.store == nil {
@@ -1387,18 +1405,24 @@ func (u *ui) codeEntry(family string) *entry {
 	if family != "" { // before SetText: it builds the renderer, which takes the action item only once
 		code.Password = true // kept out of screenshots and screen sharing until asked for
 		show := widget.NewButtonWithIcon("", theme.VisibilityIcon(), nil)
-		turn := func() {
-			code.Password = !code.Password
-			show.SetIcon(map[bool]fyne.Resource{true: theme.VisibilityIcon(), false: theme.VisibilityOffIcon()}[code.Password])
+		hide := func() {
+			code.Password = true
+			show.SetIcon(theme.VisibilityIcon())
 			code.Refresh()
+		}
+		reveal := func() {
+			code.Password = false
+			show.SetIcon(theme.VisibilityOffIcon())
+			code.Refresh()
+			u.inSight(hide)
 		}
 		// Whoever sees the code once has all the family's entries, later ones too, so an unlocked phone in hand is not enough.
 		guarded := func(do func()) func() { return func() { asOwner(tr("Код семьи"), do) } }
 		show.OnTapped = func() {
 			if code.Password {
-				guarded(turn)()
+				guarded(reveal)()
 			} else {
-				turn()
+				hide()
 			}
 		}
 		inField := func() string { // a new code just read or pasted is given on, not the old one
@@ -1414,9 +1438,7 @@ func (u *ui) codeEntry(family string) *entry {
 			buttons.Add(widget.NewButtonWithIcon("", theme.MediaPhotoIcon(), func() {
 				u.scanCode(func(c string) {
 					code.SetText(c)
-					if code.Password { // the new code would look the same, as if nothing was read
-						turn()
-					}
+					reveal() // hidden, the new code would look the same, as if nothing was read
 				})
 			}))
 		}
@@ -1703,7 +1725,7 @@ func (u *ui) askFamily(code string, left *ledger.Store) {
 			u.showError(err)
 		}
 	}
-	same := widget.NewButton(stay, func() {
+	take := func() {
 		if left == nil {
 			done(u.changeCode(code))
 			return
@@ -1725,7 +1747,9 @@ func (u *ui) askFamily(code string, left *ledger.Store) {
 				u.edited()
 			}
 		})
-	})
+	}
+	// On a phone only its owner gives the family another code: with one of a stranger's own, the entries go to the stranger.
+	same := widget.NewButton(stay, func() { asOwner(tr("Код семьи"), take) })
 	other := widget.NewButton(tr("Другая семья — откроется отдельно"), func() { done(u.openBeside(code, left)) })
 	// Stacked, not in the button row: the labels are too long for a phone side by side.
 	d = dialog.NewCustom(tr("Новый код семьи"), tr("Отмена"), container.NewVBox(msg, same, other), u.w)

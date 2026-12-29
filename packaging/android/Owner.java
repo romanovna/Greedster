@@ -40,9 +40,12 @@ final class Owner {
         });
     }
 
+    static boolean hidden; // as last asked; an activity starts without it, and the app opened over itself gets a new one
+
     // Keeps the app's picture out of the list of recent apps. Before Android 13 that takes the person's screenshots of it too.
     static void hideInRecents(Activity activity, boolean hide) {
         activity.runOnUiThread(() -> {
+            hidden = hide;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 activity.setRecentsScreenshotEnabled(!hide);
             } else {

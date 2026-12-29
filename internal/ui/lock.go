@@ -31,6 +31,7 @@ func (u *ui) lock() {
 	}
 	open := func() {
 		asOwner(tr("Вход в Greedster"), func() {
+			u.left = now() // on Android 10 the PIN is typed off the app's screen, for over a minute at times, and wake runs next
 			u.w.unlock()
 			u.paintBars()
 		})
@@ -75,8 +76,8 @@ func (u *ui) lockRow() *menuRow {
 }
 
 // lockWindow is the app's window. While it is locked the screen of the lock is all that is in it, and what the app puts
-// there waits outside. An overlay would not do: a dialog that work in the background opens would come over it, Fyne takes
-// it away along with one that closes under it, and a screen reader reads what lies beneath.
+// there waits outside. An overlay would not do: a dialog that work in the background opens would come over it, and
+// Fyne takes it away along with one that closes under it.
 type lockWindow struct {
 	fyne.Window
 	locked   bool

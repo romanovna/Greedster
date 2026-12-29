@@ -88,7 +88,7 @@
          ignoreKey = false;
      }
  
-@@ -418,6 +434,17 @@
+@@ -418,6 +434,18 @@
  				GoNativeActivity.this.updateLayout();
  			}
  		});
@@ -103,10 +103,11 @@
 +				return v.onApplyWindowInsets(insets);
 +			}
 +		});
++		Owner.hideInRecents(this, Owner.hidden);
      }
  
      private void setupEntry() {
-@@ -493,25 +520,59 @@
+@@ -493,25 +521,59 @@
          updateSystemBarsAppearance(dark);
      }
  

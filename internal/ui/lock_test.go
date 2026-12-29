@@ -14,6 +14,8 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+
+	"greedster/internal/ledger"
 )
 
 // phoneOwner stands in for the phone's own question: it keeps the last one until answer.
@@ -62,7 +64,8 @@ func away(clock *time.Time, long time.Duration) {
 }
 
 // TestE2EFamilyCodeAsksOwner: on a phone the family's code comes in sight, into the clipboard and as a QR code only for
-// the phone's owner. A phone without a screen lock has nothing to ask by.
+// the phone's owner, stays in sight until the app leaves the screen, and gives way to another only for the owner. A phone
+// without a screen lock has nothing to ask by.
 func TestE2EFamilyCodeAsksOwner(t *testing.T) {
 	test.NewTempApp(t)
 	phone := newPhoneOwner(t)
@@ -99,10 +102,42 @@ func TestE2EFamilyCodeAsksOwner(t *testing.T) {
 	if clip.Content() != family {
 		t.Errorf("copied %q", clip.Content())
 	}
+	d.tapIcon(theme.VisibilityIcon()) // stays so under the QR code
+	phone.answer("Код семьи", IsOwner)
 	d.tapIcon(qr)
 	phone.answer("Код семьи", IsOwner)
 	d.want(d.text(), "На новом телефоне выберите «Войти по коду»")
-	d.tap("Закрыть")
+	if !phone.hidden {
+		t.Error("the list of recent apps shows the QR code")
+	}
+	clock := time.Now()
+	away(&clock, time.Second)
+	if d.w.Canvas().Overlays().Top() != nil || in() {
+		t.Fatalf("back on the screen, the app still shows the code: %s", d.text())
+	}
+	if phone.hidden {
+		t.Error("with the code gone, the list of recent apps still hides the app")
+	}
+
+	// A stranger's own code would bring the family's entries to the stranger.
+	d.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
+	fresh := ledger.NewFamilyCode()
+	for _, o := range []Owner{NotOwner, IsOwner} {
+		d.familySettings()
+		d.set(d.item("Код семьи"), fresh)
+		d.submit()
+		d.tap("Та же семья — записи остаются")
+		if got, _ := d.u.store.Family(); got != family {
+			t.Fatal("the family takes another code before the phone answers")
+		}
+		phone.answer("Код семьи", o)
+		if o == NotOwner {
+			d.tap("Отмена")
+		}
+	}
+	if got, _ := d.u.store.Family(); got != fresh {
+		t.Errorf("the owner's new code is not taken: %q", got)
+	}
 
 	d.tap("Настройки")
 	d.tap("Как пользоваться")
@@ -204,6 +239,16 @@ func TestE2ELockAndSync(t *testing.T) {
 	away(&clock, -time.Hour) // the clock set back is no way past the lock
 	locked("the clock went back")
 	phone.answer(enter, NoLock) // it took the phone's PIN to take its screen lock off
+	papa.wantRow("Кафе", "Мама")
+
+	// On Android 10 the PIN is typed off the app's screen, and the answer comes before the app is back on it.
+	away(&clock, lockAfter)
+	life := fyne.CurrentApp().Lifecycle().(interface{ OnExitedForeground() func() })
+	life.OnExitedForeground()()
+	clock = clock.Add(lockAfter)
+	phone.answer(enter, IsOwner)
+	returnToScreen(fyne.CurrentApp())
+	phone.silent("the PIN is typed")
 	papa.wantRow("Кафе", "Мама")
 
 	// The setting is of this device alone, and off again takes the owner too.
