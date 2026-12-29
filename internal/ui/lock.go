@@ -19,8 +19,11 @@ var HideInRecents = func(hide bool) {}
 
 // locks says whether this device's settings have the app ask for the phone's owner.
 func (u *ui) locks() bool {
+	if AskOwner == nil {
+		return false
+	}
 	on, err := u.home.Get("lock")
-	return AskOwner != nil && (on != "" || err != nil)
+	return on != "" || err != nil
 }
 
 // lock takes the window over until the phone's owner agrees, if the settings ask for that. Only the window: sync, imports
@@ -30,8 +33,7 @@ func (u *ui) lock() {
 		return
 	}
 	open := func() {
-		asOwner(tr("Вход в Greedster"), func() {
-			u.left = now() // on Android 10 the PIN is typed off the app's screen, for over a minute at times, and wake runs next
+		u.asOwner(tr("Вход в Greedster"), func() {
 			u.w.unlock()
 			u.paintBars()
 		})
@@ -54,7 +56,7 @@ func (u *ui) lockRow() *menuRow {
 	}
 	var r *menuRow
 	r = newMenuRow(hued(categoryColors[1], drawing("key")), title, func() {
-		ask(title, func(o Owner) {
+		u.ask(title, func(o Owner) {
 			on := map[bool]string{false: "on"}[u.locks()]
 			switch {
 			case o == NotOwner:

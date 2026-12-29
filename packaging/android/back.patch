@@ -107,7 +107,19 @@
      }
  
      private void setupEntry() {
-@@ -493,25 +521,59 @@
+@@ -444,6 +472,11 @@
+ 
+ 	@Override
+     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
++        if (requestCode == Owner.REQUEST) {
++            Owner.answered(resultCode == Activity.RESULT_OK);
++            return;
++        }
++
+         // unhandled request
+         if (requestCode != FILE_OPEN_CODE && requestCode != FILE_SAVE_CODE) {
+             return;
+@@ -493,25 +526,59 @@
          updateSystemBarsAppearance(dark);
      }
  

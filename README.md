@@ -15,7 +15,7 @@ A family income and expense tracker. Every device keeps its own copy of the entr
 - Import of bank statements in PDF. Export to CSV for Excel, and import back.
 - Several families on one device, each synced only with its own devices: "Settings" → "All families".
 - Everything sent over the network, and every family file, is encrypted with the family code.
-- On an Android phone, an optional lock: Greedster opens only by your fingerprint, face or the phone's PIN.
+- On an Android phone, an optional lock: Greedster opens only by your fingerprint or the phone's PIN.
 - Daily backups on the device.
 - Once a day it asks GitHub whether a new version is out, and offers to download it.
 - Tips on the pages they are about, until you close them, and the full list in "Settings" → "How to use Greedster".

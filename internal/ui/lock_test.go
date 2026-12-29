@@ -111,6 +111,10 @@ func TestE2EFamilyCodeAsksOwner(t *testing.T) {
 		t.Error("the list of recent apps shows the QR code")
 	}
 	clock := time.Now()
+	returnToScreen(fyne.CurrentApp()) // from the PIN, which Android 10 has off the app's screen
+	if !phone.hidden {
+		t.Error("back from the PIN, the list of recent apps shows the QR code")
+	}
 	away(&clock, time.Second)
 	if d.w.Canvas().Overlays().Top() != nil || in() {
 		t.Fatalf("back on the screen, the app still shows the code: %s", d.text())
@@ -119,24 +123,33 @@ func TestE2EFamilyCodeAsksOwner(t *testing.T) {
 		t.Error("with the code gone, the list of recent apps still hides the app")
 	}
 
-	// A stranger's own code would bring the family's entries to the stranger.
-	d.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
-	fresh := ledger.NewFamilyCode()
-	for _, o := range []Owner{NotOwner, IsOwner} {
-		d.familySettings()
-		d.set(d.item("Код семьи"), fresh)
-		d.submit()
-		d.tap("Та же семья — записи остаются")
-		if got, _ := d.u.store.Family(); got != family {
-			t.Fatal("the family takes another code before the phone answers")
+	// A stranger's own code would bring the family's entries to the stranger, also those it does not have yet.
+	was := family
+	for _, entries := range []int{0, 1} {
+		fresh := ledger.NewFamilyCode()
+		for _, o := range []Owner{NotOwner, IsOwner} {
+			d.familySettings()
+			d.set(d.item("Код семьи"), fresh)
+			d.submit()
+			if entries > 0 {
+				d.tap("Та же семья — записи остаются")
+			}
+			if got, _ := d.u.store.Family(); got != was {
+				t.Fatalf("%d entries: the family takes another code before the phone answers", entries)
+			}
+			phone.answer("Код семьи", o)
+			if o == NotOwner && entries > 0 {
+				d.tap("Отмена")
+			}
 		}
-		phone.answer("Код семьи", o)
-		if o == NotOwner {
-			d.tap("Отмена")
+		if got, _ := d.u.store.Family(); got != fresh {
+			t.Errorf("%d entries: the owner's new code is not taken: %q", entries, got)
 		}
-	}
-	if got, _ := d.u.store.Family(); got != fresh {
-		t.Errorf("the owner's new code is not taken: %q", got)
+		was = fresh
+		if entries == 0 {
+			d.want(d.text(), fresh[len(fresh)-4:]) // settings name the family by it
+			d.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
+		}
 	}
 
 	d.tap("Настройки")
@@ -184,7 +197,15 @@ func TestE2ELockAndSync(t *testing.T) {
 	phone.answer(title, NotOwner)
 	papa.want(papa.text(), title+" Выключен")
 	papa.tap(title)
-	phone.answer(title, IsOwner)
+	typePIN := func(asked string) { // on Android 10: off the app's screen, and the answer comes before the app is back on it
+		t.Helper()
+		fyne.CurrentApp().Lifecycle().(interface{ OnExitedForeground() func() }).OnExitedForeground()()
+		clock = clock.Add(lockAfter)
+		phone.answer(asked, IsOwner)
+		returnToScreen(fyne.CurrentApp())
+		phone.silent("the PIN is typed")
+	}
+	typePIN(title)
 	papa.want(papa.text(), title+" Включён")
 	if !phone.hidden {
 		t.Error("the list of recent apps shows the entries")
@@ -241,14 +262,8 @@ func TestE2ELockAndSync(t *testing.T) {
 	phone.answer(enter, NoLock) // it took the phone's PIN to take its screen lock off
 	papa.wantRow("Кафе", "Мама")
 
-	// On Android 10 the PIN is typed off the app's screen, and the answer comes before the app is back on it.
 	away(&clock, lockAfter)
-	life := fyne.CurrentApp().Lifecycle().(interface{ OnExitedForeground() func() })
-	life.OnExitedForeground()()
-	clock = clock.Add(lockAfter)
-	phone.answer(enter, IsOwner)
-	returnToScreen(fyne.CurrentApp())
-	phone.silent("the PIN is typed")
+	typePIN(enter)
 	papa.wantRow("Кафе", "Мама")
 
 	// The setting is of this device alone, and off again takes the owner too.

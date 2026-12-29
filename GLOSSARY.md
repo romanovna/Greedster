@@ -222,8 +222,12 @@ _Avoid_: offline device, lost device
 **Farewell**:
 A device's answer to devices of a family it left, or took a new code for, within the last 7 days: it says why they no longer sync.
 
+**Phone's owner**:
+Whoever opens the phone's own screen lock, by the finger, a face the phone trusts or its PIN. Not the author of the entries.
+_Avoid_: user
+
 **App lock**:
-A setting of one phone: Greedster opens only once the phone knows its owner by the finger, the face or its own PIN. In Russian it is «вход по отпечатку или PIN».
+A setting of one phone: Greedster opens only for the phone's owner. In Russian it is «вход по отпечатку или PIN».
 _Avoid_: password, passcode, login
 
 **Tip**:

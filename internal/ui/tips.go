@@ -65,7 +65,7 @@ func (u *ui) guide() (entries, totals, family []tip) {
 				u.showError(err)
 				return
 			}
-			asOwner(tr("Код семьи"), func() { u.showQR(code) })
+			u.asOwner(tr("Код семьи"), func() { u.showQR(code) })
 		}},
 		{"", categoryColors[2], theme.ViewRefreshIcon(), tr("Синхронизация"), tr("Устройства семьи сами обмениваются записями, когда Greedster открыт на них одновременно и они в одной сети Wi-Fi."), "", u.syncPage},
 		{"", categoryColors[4], theme.UploadIcon(), tr("Передать записи файлом"), tr("Если устройства не бывают в одной сети Wi-Fi, сохраните файл семьи, отправьте его и загрузите на другом устройстве."), "", u.settingsMenu},
