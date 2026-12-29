@@ -453,9 +453,9 @@ const (
 // getting those entered there. The code of a new family no stranger gets to see.
 func (u *ui) familyWay(way int, has bool, pick func(way int)) *widget.FormItem {
 	row, names := newPills([]string{tr("Новая семья"), tr("Войти по коду")}, func(w int) {
-		switch {
-		case w == way:
-		case w == wayCode:
+		switch w {
+		case way:
+		case wayCode:
 			u.asOwner(tr("Войти по коду"), func() { pick(w) })
 		default:
 			pick(w)
