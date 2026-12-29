@@ -73,7 +73,7 @@ func (u *ui) guide() (entries, totals, family []tip) {
 		{"", categoryColors[3], theme.DeleteIcon(), tr("Если запись пропала"), tr("Удалённую запись можно вернуть, если она успела попасть в копию: Greedster сохраняет копию всех записей раз в день."), "", u.deletedEntries},
 	}
 	if AskOwner != nil {
-		family = append(family, tip{"lock", categoryColors[1], drawing("key"), tr("Вход по отпечатку или PIN"), tr("Greedster будет открываться только по отпечатку или PIN телефона. Тогда записи не увидит тот, кому вы дали телефон."), tr("Настройки"), func() { u.showPage(2); u.settingsMenu() }})
+		family = append(family, tip{"lock", categoryColors[1], drawing("key"), tr("Вход по отпечатку или PIN"), tr("Greedster будет спрашивать отпечаток или PIN телефона при запуске и после минуты вне экрана. Так записи не увидит тот, кому вы дали телефон."), tr("Настройки"), func() { u.showPage(2); u.settingsMenu() }})
 	}
 	return entries, totals, family
 }

@@ -92,22 +92,25 @@ func TestE2ETips(t *testing.T) {
 // TestE2ETipOfLock: a phone's last tip is about the lock, unless it is on already.
 func TestE2ETipOfLock(t *testing.T) {
 	test.NewTempApp(t)
-	phone := newPhoneOwner(t)
 	d := install(t, "Папа", family, "Русский")
+	phone := newPhoneOwner(t)
 	d.tips = true
 	d.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
-	closeOthers := func() {
-		if err := d.u.home.Set("tips", "devices statement edit find"); err != nil {
+	closed := func(tips string) {
+		if err := d.u.home.Set("tips", tips); err != nil {
 			t.Fatal(err)
 		}
 	}
-	closeOthers()
+	closed("devices statement edit")
+	d.u.reload()
+	d.wantTip(0, "Найти запись")
+	closed("devices statement edit find")
 	d.u.reload()
 	d.wantTip(0, "Вход по отпечатку или PIN")
 	test.Tap(find(d.u.tips[0], func(b *widget.Button) bool { return b.Text == "Настройки" }))
 	d.tap("Вход по отпечатку или PIN")
 	phone.answer("Вход по отпечатку или PIN", IsOwner)
-	closeOthers() // the button closed this tip for good
+	closed("devices statement edit find") // the button closed this tip for good
 	d.restart()
 	phone.answer("Вход в Greedster", IsOwner)
 	d.wantTip(0, "")

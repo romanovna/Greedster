@@ -57,7 +57,7 @@ func testHome(t *testing.T) (*ledger.Home, *ledger.Store) {
 // Set GREEDSTER_SHOTS to a directory to draw them as PNGs, in both languages and themes.
 func TestScreens(t *testing.T) {
 	test.NewTempApp(t)
-	defer func() { Scan, AskOwner = nil, nil }()
+	defer func() { Scan, AskOwner, Share = nil, nil, nil }()
 	home, store := testHome(t)
 	closeTips(t, home)
 	month := time.Now().Format("2006-01")
@@ -297,7 +297,7 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 				{"deleted-empty", func(u *ui) { u.deletedEntries(); u.parsing.Wait() }},
 				{"new-family-code", func(u *ui) { u.askFamily(ledger.NewFamilyCode(), u.store) }},
 				{"families", func(u *ui) { u.familyMenu() }},
-				{"new-family", func(u *ui) { u.familyForm() }},
+				{"new-family", func(u *ui) { u.newFamily() }},
 				{"family-qr", func(u *ui) { u.showQR(ledger.NewFamilyCode()) }},
 				{"leave", func(u *ui) { u.confirmLeave() }},
 				{"empty", func(u *ui) { u.shiftMonth(1) }}, // months before hold history
@@ -341,9 +341,10 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 					}
 					name += "-full"
 				}
-				if Scan, AskOwner = nil, nil; size.Width < 400 { // a phone
+				if Scan, AskOwner, Share = nil, nil, nil; size.Width < 400 { // a phone
 					Scan = func(string, func(string) bool, func()) {}
 					AskOwner = func(string, func(Owner)) {}
+					Share = func(string) {}
 				}
 				w := test.NewWindow(nil)
 				w.Resize(size)

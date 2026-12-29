@@ -222,8 +222,10 @@ func (u *ui) leftRows(hide, refresh func()) []fyne.CanvasObject {
 		text := widget.NewRichText(line(familyName(l.Store), "", "", true), caption(when))
 		text.Truncation = fyne.TextTruncateEllipsis // the buttons keep their place on a phone
 		back := widget.NewButton(tr("Вернуть"), func() {
-			hide()
-			u.comeBack(l.Store)
+			u.asOwner(tr("Вернуться в семью"), func() { // whoever knows its code gets what is entered there
+				hide()
+				u.comeBack(l.Store)
+			})
 		})
 		forget := widget.NewButtonWithIcon("", theme.NewColoredResource(theme.DeleteIcon(), theme.ColorNameError), func() { u.confirmForget(l, refresh) })
 		forget.Importance = widget.LowImportance
@@ -447,9 +449,15 @@ const (
 
 // familyWay is the choice of the way into a family, on way. None is chosen for the person: a new family made by someone
 // who meant to join would never sync with the one meant. has: the ledger has entries already, which a new family keeps.
-func familyWay(way int, has bool, pick func(way int)) *widget.FormItem {
+// Only the phone's owner joins by a code: a stranger could carry the entries by CSV into a family of their own, and go on
+// getting those entered there. The code of a new family no stranger gets to see.
+func (u *ui) familyWay(way int, has bool, pick func(way int)) *widget.FormItem {
 	row, names := newPills([]string{tr("Новая семья"), tr("Войти по коду")}, func(w int) {
-		if w != way {
+		switch {
+		case w == way:
+		case w == wayCode:
+			u.asOwner(tr("Войти по коду"), func() { pick(w) })
+		default:
 			pick(w)
 		}
 	})
@@ -491,12 +499,8 @@ func (u *ui) cameByCode() {
 	u.reload()
 }
 
-// newFamily has the phone's owner add a family: a stranger could carry the entries by CSV into one of their own, and go on
-// getting those entered there.
-func (u *ui) newFamily() { u.asOwner(tr("Добавить семью"), u.familyForm) }
-
-// familyForm adds a family: an existing one by its code, or a new one to give its code out.
-func (u *ui) familyForm() {
+// newFamily adds a family: an existing one by its code, or a new one to give its code out.
+func (u *ui) newFamily() {
 	code := u.codeEntry("")
 	title := newEntry()
 	title.SetPlaceHolder(tr("Ивановы, Бабушка…"))
@@ -529,7 +533,7 @@ func (u *ui) familyForm() {
 	var ask func()
 	ask = func() {
 		var d dialog.Dialog
-		items := []*widget.FormItem{familyWay(way, false, func(w int) {
+		items := []*widget.FormItem{u.familyWay(way, false, func(w int) {
 			way = w
 			d.Hide()
 			ask() // anew: a form cannot hide a field
@@ -554,7 +558,7 @@ func (u *ui) confirmLeave() {
 	msg.Wrapping = fyne.TextWrapWord
 	d := dialog.NewCustomConfirm(fmt.Sprintf(tr("Выйти из семьи «%s»?"), familyName(s)), tr("Выйти"), tr("Отмена"), msg, func(ok bool) {
 		if ok {
-			u.asOwner(tr("Выйти из семьи"), func() { u.leave(s) })
+			u.leave(s)
 		}
 	}, u.w)
 	u.showFitted(d)

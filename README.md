@@ -25,7 +25,7 @@ A family income and expense tracker. Every device keeps its own copy of the entr
 
 1. Download the app from the [releases page](https://github.com/romanovna/Greedster/releases/latest) and install it on every device. For a phone, see [On an Android phone](#on-an-android-phone). On Windows, run `Greedster-<version>-windows-amd64.msi`. The installer is not signed, so Windows may say it protected your PC: click "More info" → "Run anyway". On Linux, unpack `Greedster-<version>-linux-amd64.tar.xz` into a folder of its own and run `make user-install` there. A new version installs over the old one and keeps the entries.
 2. On the first device, choose "New family": the app makes a new code.
-3. Open "Settings" → "Family “…”" there. To add a phone, tap the QR icon in the "Family code" field, then on the phone choose "Join with a code", tap "QR" and point the camera at the first device's screen. To add a computer, copy the code (if the first device is a phone, tap the share icon and send the code to yourself), then on the computer choose "Join with a code" and paste it.
+3. Open "Settings" → "Family “…”" there. To add a phone, tap the QR icon in the "Family code" field, then on the phone choose "Join with a code", tap "QR" and point the camera at the first device's screen. To add a computer, copy the code, then on the computer choose "Join with a code" and paste it. If the first device is a phone, tap the share icon and send the code to yourself; once the computer is in, delete that message: the code opens all your entries.
 
 ## Sync
 
@@ -55,7 +55,7 @@ To Android, version 0.3.0 and older are another app: a newer one installs beside
 
 The phone syncs only while Greedster is on its screen.
 
-To lock the app, turn on "Settings" → "Unlock with fingerprint or PIN". Greedster then asks when it starts and after a minute off the screen, and its picture is hidden in the list of recent apps; on Android 12 and older, screenshots of it are blocked too. The PIN is the phone's own, so whoever knows it can open Greedster too. Without a screen lock on the phone, Greedster opens without asking. Whether or not the app is locked, the phone asks the same way before it shows, shares or replaces the family code, adds a family or leaves one, so nobody you hand it to can go on getting your entries.
+To lock the app, turn on "Settings" → "Unlock with fingerprint or PIN". Greedster then asks when it starts and after a minute off the screen, and its picture is hidden in the list of recent apps; on Android 12 and older, screenshots of it are blocked too. The PIN is the phone's own, so whoever knows it can open Greedster too. Without a screen lock on the phone, Greedster opens without asking. Even with the app not locked, a phone with a screen lock asks the same way before it shows, shares or replaces the family code, joins a family by a code or brings back one you left. So nobody you hand it to can go on getting your entries.
 
 Uninstalling the app asks whether to keep its data, and the box is unticked. Without the tick, all entries and backups are gone from the phone. Before you change phones, check that the entries are on another family device, or move a family file, and write down the family code. Google's cloud backup does not hold the entries.
 
