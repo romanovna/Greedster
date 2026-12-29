@@ -1490,7 +1490,7 @@ func (u *ui) pageForm(items []*widget.FormItem, onSubmit func() error) *widget.F
 	form.SubmitText, form.CancelText = tr("Сохранить"), tr("Отмена")
 	form.OnSubmit = func() {
 		switch err := onSubmit(); {
-		case err == errAsking:
+		case errors.Is(err, errAsking):
 			return
 		case err != nil:
 			u.showError(err)
