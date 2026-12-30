@@ -39,8 +39,8 @@ import java.util.Collections;
 public class ScanActivity extends Activity implements SurfaceHolder.Callback {
     // The picture on the screen, along the phone's long side. Android has every camera offer this size.
     private static final int LONG = 1280, SHORT = 720;
-    // The frame that is read, if the camera offers it: a receipt has up to 48 letters in a line.
-    private static final Size FINE = new Size(1920, 1080);
+    // The frames to read print from, the best first: a receipt has up to 48 letters in a line, and people hold all of it in view.
+    private static final Size[] FINE = {new Size(3840, 2160), new Size(1920, 1080)};
 
     // All are in cmd/greedster/scan_android.go.
     private static native boolean scanned(String text); // whether the app takes it
@@ -171,11 +171,11 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
                 fail();
                 return;
             }
-            boolean fine = Arrays.asList(cameras.getCameraCharacteristics(back).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-                    .getOutputSizes(ImageFormat.YUV_420_888)).contains(FINE);
-            Integer degrees = cameras.getCameraCharacteristics(back).get(CameraCharacteristics.SENSOR_ORIENTATION);
+            CameraCharacteristics features = cameras.getCameraCharacteristics(back);
+            Integer degrees = features.get(CameraCharacteristics.SENSOR_ORIENTATION);
             tilt = degrees == null ? 0 : degrees / 90;
-            frames = ImageReader.newInstance(fine ? FINE.getWidth() : LONG, fine ? FINE.getHeight() : SHORT, ImageFormat.YUV_420_888, 2);
+            Size size = frame(features);
+            frames = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 2);
             frames.setOnImageAvailableListener(this::arrived, null);
             cameras.openCamera(back, new CameraDevice.StateCallback() {
                 @Override
@@ -203,6 +203,21 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         } catch (CameraAccessException | RuntimeException e) {
             fail();
         }
+    }
+
+    private Size frame(CameraCharacteristics features) {
+        Integer level = features.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL);
+        boolean able = level != null && (level == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL
+                || level == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3); // to give any size along with the picture on the screen
+        if (getIntent().getBooleanExtra("print", false)) {
+            Size[] offered = features.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP).getOutputSizes(ImageFormat.YUV_420_888);
+            for (Size size : FINE) {
+                if ((able || size.getHeight() <= 1080) && Arrays.asList(offered).contains(size)) {
+                    return size;
+                }
+            }
+        }
+        return new Size(LONG, SHORT);
     }
 
     private void show() {
@@ -255,8 +270,10 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
     private void read(byte[] grey, int stride, int width, int height) {
         boolean taken = false;
         try {
-            BinaryBitmap frame = new BinaryBitmap(new HybridBinarizer(
-                    new PlanarYUVLuminanceSource(grey, stride, height, 0, 0, width, height, false)));
+            boolean large = height > 1080; // a code needs no more, and takes four times as long there
+            BinaryBitmap frame = new BinaryBitmap(new HybridBinarizer(large
+                    ? new PlanarYUVLuminanceSource(half(grey, stride, width, height), width / 2, height / 2, 0, 0, width / 2, height / 2, false)
+                    : new PlanarYUVLuminanceSource(grey, stride, height, 0, 0, width, height, false)));
             String code = new QRCodeReader().decode(frame, Collections.singletonMap(DecodeHintType.TRY_HARDER, true)).getText();
             taken = isOpen() && scanned(code);
         } catch (ReaderException e) {
@@ -272,6 +289,16 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         } else {
             busy = false;
         }
+    }
+
+    private static byte[] half(byte[] grey, int stride, int width, int height) {
+        byte[] small = new byte[width / 2 * (height / 2)];
+        for (int i = 0, y = 0; y < height / 2; y++) {
+            for (int at = 2 * y * stride, end = at + width / 2 * 2; at < end; at += 2) {
+                small[i++] = (byte) ((255 & grey[at]) + (255 & grey[at + 1]) + (255 & grey[at + stride]) + (255 & grey[at + stride + 1]) >> 2);
+            }
+        }
+        return small;
     }
 
     // Whoever goes Back while a frame is being read wants nothing from it.

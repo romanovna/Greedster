@@ -128,8 +128,12 @@ func upright(frame []byte, stride, w, h, quarters int) *image.Gray {
 		w, h = h, w
 	}
 	p := image.NewGray(image.Rect(0, 0, w, h))
-	for i := range p.Pix {
-		p.Pix[i] = frame[first+i%w*right+i/w*down]
+	for y := range h {
+		at := first + y*down
+		for i := y * w; i < (y+1)*w; i++ {
+			p.Pix[i] = frame[at]
+			at += right
+		}
 	}
 	return p
 }

@@ -75,7 +75,6 @@ func (r *Reader) read(picture *image.Gray, scale float64, dates bool) (texts []s
 	lines := inLines(boxes, tilt)
 
 	script := r.Scripts[r.turn%len(r.Scripts)]
-	var more []*box
 	total, strongest, russian := 0, 0, false
 	for pass := range 3 {
 		var words []*box
@@ -92,10 +91,8 @@ func (r *Reader) read(picture *image.Gray, scale float64, dates bool) (texts []s
 		}); err != nil {
 			return nil, 0, err
 		}
-		more = nil
 		for i, l := range lines {
 			if strength, currency := namesTotal(text(l)); strength > 0 {
-				more = append(more, l...)
 				russian = russian || currency == "RUB"
 				if strength >= strongest {
 					total, strongest = i, strength
@@ -104,6 +101,13 @@ func (r *Reader) read(picture *image.Gray, scale float64, dates bool) (texts []s
 		}
 		if strongest > 1 {
 			break
+		}
+	}
+	var more []*box
+	for i, l := range lines {
+		if strength, _ := namesTotal(text(l)); strength > 0 {
+			lines[i] = joined(l)
+			more = append(more, lines[i]...)
 		}
 	}
 	if strongest > 0 && dates {
@@ -151,6 +155,25 @@ func inLines(boxes []box, tilt direction) (lines [][]*box) {
 	}
 	slices.SortFunc(lines, func(a, b []*box) int { return cmp.Compare(a[0].down(tilt), b[0].down(tilt)) })
 	return lines
+}
+
+// joined is a line with the boxes that touch made one: small print has gaps in a number that take it apart, and a digit there
+// would be read in both.
+func joined(line []*box) []*box {
+	all := line[:1:1]
+	for _, b := range line[1:] {
+		a := all[len(all)-1]
+		left := direction{a.x - a.length/2*a.along.x, a.y - a.length/2*a.along.y}
+		right := direction{b.x + b.length/2*b.along.x, b.y + b.length/2*b.along.y}
+		length := math.Hypot(right.x-left.x, right.y-left.y)
+		if length >= a.length+b.length {
+			all = append(all, b)
+			continue
+		}
+		all[len(all)-1] = &box{x: (left.x + right.x) / 2, y: (left.y + right.y) / 2, length: length, height: max(a.height, b.height),
+			along: direction{(right.x - left.x) / length, (right.y - left.y) / length}}
+	}
+	return all
 }
 
 // text is what has been read of a line.
@@ -359,7 +382,8 @@ func (r *Reader) find(p *image.Gray, scale float64) (boxes []box, tilt direction
 		if b.length < 3*b.height { // too short to tell its own direction
 			b = around(g, tilt)
 		}
-		if min(b.length, b.height) < 3 {
+		across := math.Abs(b.along.x*tilt.x+b.along.y*tilt.y) < .8 // as the paper's own print along its edge
+		if across || min(b.length, b.height) < 3 {
 			continue
 		}
 		grow := 1.6 * b.length * b.height / (b.length + b.height) // the network marks only the middle of the letters

@@ -72,12 +72,13 @@ var totals = []struct {
 	{anyOf("ИТОГО К ОПЛАТЕ", "ИТОГ К ОПЛАТЕ", "ВСЕГО К ОПЛАТЕ", "К ОПЛАТЕ"), 3, "RUB"},
 	{anyOf("ทั้งสิ้น", "ยอดสุทธิ", "รวมสุทธิ", "เงินสุทธิ"), 3, "THB"},
 	{anyOf("GRAND TOTAL", "TOTAL DUE", "AMOUNT DUE", "BALANCE DUE"), 3, ""},
-	{anyOf("ИТОГО", "ИТОГ", "ВСЕГО"), 2, "RUB"},
+	{regexp.MustCompile(anyOf("ИТОГО", "ИТОГ", "ВСЕГО").String() + `|[MHNW]T[O0]ГO?`), 2, "RUB"}, // small print makes И look like М
 	{anyOf("จำนวนเงินทั้งหมด", "ยอดรวม", "รวมเงิน"), 2, "THB"},
 	{anyOf("TOTAL"), 2, ""},
 	{anyOf("СУММА"), 1, "RUB"},
 	{anyOf("รวม"), 1, "THB"},
 	{anyOf("DUE"), 1, ""},
+	{regexp.MustCompile(anyOf("AMOUNT").String() + `|^[\pL?]? ?AMT`), 1, ""}, // slips of Thai banks, where a letter of the paper's own print runs into it
 }
 
 var (
@@ -91,7 +92,8 @@ var (
 	roubles = regexp.MustCompile(anyOf("РУБ", "₽").String() + `|\bRUB\b`)
 	baht    = regexp.MustCompile(`บาท|฿|\bTHB\b|\p{Thai}{5}`) // fewer Thai letters are misread Latin ones
 
-	column = regexp.MustCompile(`\d[.,]\d\d +$`)                        // the left one of two, with a sum of its own: ОКРУГЛЕНИЕ: 0.35 ИТОГ: 412.00
+	column = regexp.MustCompile(`\d[.,]\d\d *$`)                        // the left one of two, with a sum of its own: ОКРУГЛЕНИЕ: 0.35 ИТОГ: 412.00
+	worn   = regexp.MustCompile(`(?:[.,] ?[\d?]{1,2}|: ?\d \d\d) *$`)   // the same, not clear, in Russian: ?.35, 0 .35, .??, 0 35
 	sub    = regexp.MustCompile(`[A-ZА-Я?]$|(?:^|\PL)[S5?].{0,2}\PL*$`) // of a subtotal, cut off or misread too
 	letter = regexp.MustCompile(`[\pL?]`)
 	number = regexp.MustCompile(`\d[\d.,]*`)
@@ -105,7 +107,8 @@ var (
 	cents     = regexp.MustCompile(`(?:^|[^\d.,])\d+[.,]\d\d(?:[^\d.,]|$)`)
 	thousands = regexp.MustCompile(`(?:^|[^\d.,])[1-9]\d{0,2}(?:[.,]\d{3})+(?:[^\d.,]|$)`)
 	// Two digits of the day always: 8.12.2026 may be 28.12.2026 with a digit lost, and without a date the form keeps today.
-	date = regexp.MustCompile(`(?:^|[^\d?])(?:(\d{4})[./-](\d\d)[./-](\d\d)|(\d\d)[./-](\d\d)[./-](\d{4}|\d\d))(?:[^\d?]|$)`)
+	named = regexp.MustCompile(`(?i)(\d\d)[ ,./-]{0,3}(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[ ,./-]{0,3}(\d{4}|\d\d)`) // 30, Dec,26
+	date  = regexp.MustCompile(`(?:^|[^\d?])(?:(\d{4})[./-](\d\d)[./-](\d\d)|(\d\d)[./-](\d\d)[./-](\d{4}|\d\d))(?:[^\d?]|$)`)
 )
 
 // alike turns letters that readings mix up into one of them: those of two alphabets that look the same, and Thai ones.
@@ -171,7 +174,7 @@ func FromLines(lines []string, today string) (ledger.Entry, bool) {
 				continue
 			}
 			head, rest := line[:at[0]], units.ReplaceAllString(line[at[1]:], " ")
-			if column.MatchString(head) {
+			if column.MatchString(head) || t.currency == "RUB" && worn.MatchString(head) {
 				head, line = "", line[at[0]:]
 			}
 			if others.MatchString(line) || sub.MatchString(head) || t.strength == 1 && letter.MatchString(head+rest) {
@@ -252,6 +255,10 @@ func dateIn(lines []string, today string) (found string) {
 		return ""
 	}
 	for _, line := range lines {
+		line = named.ReplaceAllStringFunc(line, func(s string) string {
+			m := named.FindStringSubmatch(s)
+			return fmt.Sprintf("%s.%02d.%s", m[1], strings.Index("janfebmaraprmayjunjulaugsepoctnovdec", strings.ToLower(m[2]))/3+1, m[3])
+		})
 		for _, m := range date.FindAllStringSubmatch(line, -1) {
 			year, _ := strconv.Atoi(m[1] + m[6])
 			for _, y := range []int{year, year + 2000, year - 543, year + 2500 - 543} { // Thai years are 543 ahead
