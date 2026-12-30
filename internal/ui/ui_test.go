@@ -215,6 +215,13 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 				{"entries", func(*ui) {}},
 				{"totals", func(u *ui) { u.showPage(1) }},
 				{"edit", func(u *ui) { u.edit(u.entries[1]) }},
+				{"new", func(u *ui) { u.addEntry("Продукты") }},
+				{"new-from-receipt", func(u *ui) { // on a computer the same as new
+					u.addEntry("Продукты")
+					if b := find(u.w.Canvas().Overlays().Top(), func(b *widget.Button) bool { return b.Icon == theme.MediaPhotoIcon() }); b != nil {
+						test.Tap(b)
+					}
+				}},
 				{"categories", func(u *ui) { u.edit(u.entries[1]); u.newCategoryField(ledger.Expense, "Дети").open("") }},
 				{"categories-found", func(u *ui) { u.edit(u.entries[1]); u.newCategoryField(ledger.Expense, "Дети").open("ко") }},
 				{"day", func(u *ui) { u.showPage(1); u.showDay(u.entries[1].Date) }},
@@ -342,7 +349,11 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 					name += "-full"
 				}
 				if Scan, AskOwner, Share = nil, nil, nil; size.Width < 400 { // a phone
-					Scan = func(string, func(string) bool, func()) {}
+					Scan = func(_ string, _ func(string) bool, lines func([]string) bool, _ func()) {
+						for range 2 { // readings that agree
+							lines([]string{"КАФЕ РОМАШКА", "ИТОГ 1 234,50"})
+						}
+					}
 					AskOwner = func(string, func(Owner)) {}
 					Share = func(string) {}
 				}

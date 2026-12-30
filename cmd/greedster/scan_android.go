@@ -40,7 +40,7 @@ type scanning struct {
 var scan atomic.Pointer[scanning]
 
 func init() {
-	ui.Scan = func(hint string, read func(string) bool, failed func()) {
+	ui.Scan = func(hint string, read func(string) bool, _ func([]string) bool, failed func()) {
 		scan.Store(&scanning{read, failed})
 		if err := tell("scan", hint); err != nil {
 			failed()

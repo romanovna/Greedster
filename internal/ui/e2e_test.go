@@ -1739,7 +1739,11 @@ func TestE2EFamilyByQR(t *testing.T) {
 	var read func(string) bool
 	var failed func()
 	defer func() { Scan = nil }()
-	Scan = func(_ string, r func(string) bool, f func()) { read, failed = r, f }
+	Scan = func(_ string, r func(string) bool, lines func([]string) bool, f func()) {
+		if read, failed = r, f; lines != nil {
+			t.Error("the scanner reads print in search of a family code")
+		}
+	}
 	mama := newDevice(t)
 	mama.launch()
 	mama.set(mama.item(tr("Язык")), "Русский")
@@ -1780,6 +1784,97 @@ func TestE2EFamilyByQR(t *testing.T) {
 	mama.tap("Та же семья — записи остаются")
 	exchange(mama, papa)
 	mama.wantRow("Транспорт", "Папа")
+}
+
+// TestE2EReceipt: the camera fills a new entry in from a receipt: by its QR code at once, by its print when two readings
+// in a row that found a total agree, with a hint to check it. What the receipt does not tell stays as it was.
+func TestE2EReceipt(t *testing.T) {
+	test.NewTempApp(t)
+	defer func(f func() time.Time) { now = f }(now)
+	now = func() time.Time { return time.Date(2026, 12, 20, 12, 0, 0, 0, time.Local) }
+	const hint = "Прочитано с чека, проверьте сумму"
+	d := install(t, "Папа", family, "Русский")
+	d.tap("Добавить")
+	if b := find(d.screen(), func(b *widget.Button) bool { return b.Icon == theme.MediaPhotoIcon() }); b != nil {
+		t.Error("the form offers a camera the device does not have")
+	}
+	d.tap("Отмена")
+
+	var read func(string) bool
+	var lines func([]string) bool
+	var failed func()
+	defer func() { Scan = nil }()
+	Scan = func(_ string, r func(string) bool, l func([]string) bool, f func()) { read, lines, failed = r, l, f }
+	filled := func(amount, currency, date string, printed bool) {
+		t.Helper()
+		if a, c, day := d.value("Сумма"), d.value("Валюта"), d.item("Дата").(*dateField).date; a != amount || c != currency || day != date {
+			t.Errorf("the form has %s %s on %s, want %s %s on %s", a, c, day, amount, currency, date)
+		}
+		if shown := slices.Contains(d.screenTexts(), hint); shown != printed {
+			t.Errorf("the hint to check the sum shows: %t, want %t", shown, printed)
+		}
+	}
+
+	d.tap("Добавить")
+	d.set(d.item("Дата"), "2026-12-19")
+	d.set(d.item("Категория"), "Кафе")
+	d.set(d.item("Валюта"), "USD")
+	d.set(d.item("Заметка"), "с бабушкой")
+	d.tapIcon(theme.MediaPhotoIcon())
+	failed()
+	d.want(strings.Join(d.screenTexts(), " "), "Камера недоступна. Разрешите её для Greedster в настройках телефона или введите сумму вручную")
+	d.tap(fynelang.L("OK"))
+
+	d.tapIcon(theme.MediaPhotoIcon())
+	if read("https://example.com/menu") {
+		t.Error("took a QR code that is no receipt's")
+	}
+	right, wrong := []string{"COFFEE HOUSE", "TOTAL 84.30"}, []string{"COFFEE HOUSE", "TOTAL 34.30"}
+	for i, print := range [][]string{right, wrong, right, {"THANK YOU"}} {
+		if lines(print) {
+			t.Fatalf("took reading %d, %q, before a second one agreed", i, print)
+		}
+	}
+	filled("", "USD", "2026-12-19", false)
+	if !lines(right) {
+		t.Fatal("two readings agree, and the total is not taken")
+	}
+	filled("84,30", "USD", "2026-12-19", true)
+	d.set(d.item("Сумма"), "85")
+	filled("85", "USD", "2026-12-19", false)
+
+	// The same print again, then the QR code of goods returned: exact, so nothing is left to check.
+	d.tapIcon(theme.MediaPhotoIcon())
+	if lines(right) {
+		t.Error("a reading of the scan before counts in this one")
+	}
+	lines(right)
+	filled("84,30", "USD", "2026-12-19", true)
+	d.tapIcon(theme.MediaPhotoIcon())
+	const code = "t=20261218T1830&s=1234.50&fn=9960440300000000&i=12345&fp=1234567890&n="
+	if !read(code + "2") {
+		t.Fatal("the QR code of a receipt is not taken")
+	}
+	filled("1 234,50", "RUB", "2026-12-18", false)
+	if k := d.item("Категория").(*categoryField).kind; d.item("Тип").(*kindToggle).Selected != "Доход" || k != ledger.Income {
+		t.Errorf("goods returned are %s, with categories of %s", d.item("Тип").(*kindToggle).Selected, k)
+	}
+	d.tapIcon(theme.MediaPhotoIcon())
+	read(code + "1")
+	d.form()
+	d.wantRow("Кафе", "Папа", "с бабушкой", "1 234,50 RUB")
+	if got := d.u.shown[0]; got.Date != "2026-12-18" || got.Kind != ledger.Expense {
+		t.Errorf("saved %+v", got)
+	}
+
+	d.open("Кафе")
+	if b := find(d.screen(), func(b *widget.Button) bool { return b.Icon == theme.MediaPhotoIcon() }); b != nil {
+		t.Error("the camera would write over an entry already saved")
+	}
+	d.tap("Отмена")
+	d.tap("Настройки")
+	d.tap("Как пользоваться")
+	d.want(texts(d.u.view), "Записать по чеку")
 }
 
 // TestE2EFamilyByCode: the first device starts a family, the next joins by its code copied from settings.
