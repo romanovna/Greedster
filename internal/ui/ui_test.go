@@ -57,7 +57,7 @@ func testHome(t *testing.T) (*ledger.Home, *ledger.Store) {
 // Set GREEDSTER_SHOTS to a directory to draw them as PNGs, in both languages and themes.
 func TestScreens(t *testing.T) {
 	test.NewTempApp(t)
-	defer func() { Scan, AskOwner = nil, nil }()
+	defer func() { Scan, AskOwner, Share = nil, nil, nil }()
 	home, store := testHome(t)
 	closeTips(t, home)
 	month := time.Now().Format("2006-01")
@@ -341,9 +341,10 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 					}
 					name += "-full"
 				}
-				if Scan, AskOwner = nil, nil; size.Width < 400 { // a phone
+				if Scan, AskOwner, Share = nil, nil, nil; size.Width < 400 { // a phone
 					Scan = func(string, func(string) bool, func()) {}
 					AskOwner = func(string, func(Owner)) {}
+					Share = func(string) {}
 				}
 				w := test.NewWindow(nil)
 				w.Resize(size)
@@ -488,7 +489,7 @@ func TestOwnIcons(t *testing.T) {
 			t.Errorf("%q draws %d pixels", name, drawn)
 		}
 	}
-	seen["qr-code"] = true // no category's: the button by the family code
+	seen["qr-code"], seen["share-network"] = true, true // no category's: the buttons by the family code
 	if files, err := iconFiles.ReadDir("icons"); err != nil || len(files) != len(seen) {
 		t.Errorf("%d icon files for %d names, %v", len(files), len(seen), err)
 	}

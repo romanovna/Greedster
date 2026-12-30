@@ -1395,8 +1395,8 @@ func nameEntry(cur string) *entry {
 	return name
 }
 
-// codeEntry is the field for a family code, filled with family: hidden then, with buttons to show and copy it and to
-// give it to a phone. On a phone the camera reads one into it.
+// codeEntry is the field for a family code, filled with family: hidden then, with buttons to show it, to copy it or, on a
+// phone, share it, and to give it to a phone. On a phone the camera reads one into it.
 func (u *ui) codeEntry(family string) *entry {
 	// Wrapped, all of it in view: on one line it scrolled sideways under the buttons.
 	code := newEntry()
@@ -1431,8 +1431,11 @@ func (u *ui) codeEntry(family string) *entry {
 			}
 			return family
 		}
-		buttons := container.NewGridWithColumns(2, show,
-			widget.NewButtonWithIcon("", theme.ContentCopyIcon(), guarded(func() { copySecret(inField()) })),
+		give := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), guarded(func() { copySecret(inField()) }))
+		if Share != nil { // Android lets an app off the screen neither read the clipboard nor run, so a copy would stay there
+			give = widget.NewButtonWithIcon("", theme.NewThemedResource(drawing("share-network")), guarded(func() { Share(inField()) }))
+		}
+		buttons := container.NewGridWithColumns(2, show, give,
 			widget.NewButtonWithIcon("", theme.NewThemedResource(drawing("qr-code")), guarded(func() { u.showQR(inField()) })))
 		if Scan != nil { // the family may have a new code
 			buttons.Add(widget.NewButtonWithIcon("", theme.MediaPhotoIcon(), func() {

@@ -2,15 +2,15 @@ package main
 
 // #include <jni.h>
 // #include <stdlib.h>
-// // GoNativeActivity.scan of packaging/android/back.patch; false if the activity has none.
-// static jboolean scan(uintptr_t e, uintptr_t activity, const char *hint) {
+// // Hands a text to a static method of GoNativeActivity, from packaging/android/back.patch; false if the activity has none.
+// static jboolean tell(uintptr_t e, uintptr_t activity, const char *method, const char *text) {
 // 	JNIEnv *env = (JNIEnv *)e;
 // 	jclass c = (*env)->GetObjectClass(env, (jobject)activity);
-// 	jmethodID m = (*env)->GetStaticMethodID(env, c, "scan", "(Ljava/lang/String;)V");
+// 	jmethodID m = (*env)->GetStaticMethodID(env, c, method, "(Ljava/lang/String;)V");
 // 	if (m) {
-// 		jstring h = (*env)->NewStringUTF(env, hint);
-// 		(*env)->CallStaticVoidMethod(env, c, m, h);
-// 		(*env)->DeleteLocalRef(env, h);
+// 		jstring t = (*env)->NewStringUTF(env, text);
+// 		(*env)->CallStaticVoidMethod(env, c, m, t);
+// 		(*env)->DeleteLocalRef(env, t);
 // 	}
 // 	jboolean bad = (*env)->ExceptionCheck(env);
 // 	(*env)->ExceptionClear(env);
@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"unsafe"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver"
 
 	"greedster/internal/ui"
@@ -41,18 +42,24 @@ var scan atomic.Pointer[scanning]
 func init() {
 	ui.Scan = func(hint string, read func(string) bool, failed func()) {
 		scan.Store(&scanning{read, failed})
-		h := C.CString(hint)
-		defer C.free(unsafe.Pointer(h))
-		opened := false
-		err := driver.RunNative(func(ctx any) error {
-			a := ctx.(*driver.AndroidContext)
-			opened = C.scan(C.uintptr_t(a.Env), C.uintptr_t(a.Ctx), h) != 0
-			return nil
-		})
-		if err != nil || !opened {
+		if err := tell("scan", hint); err != nil {
 			failed()
 		}
 	}
+	ui.Share = func(text string) {
+		if err := tell("share", text); err != nil {
+			fyne.LogError("Failed to open the phone's share sheet", err)
+		}
+	}
+}
+
+func tell(method, text string) error {
+	m, t := C.CString(method), C.CString(text)
+	defer C.free(unsafe.Pointer(m))
+	defer C.free(unsafe.Pointer(t))
+	return onActivity(func(a *driver.AndroidContext) C.jboolean {
+		return C.tell(C.uintptr_t(a.Env), C.uintptr_t(a.Ctx), m, t)
+	})
 }
 
 //export Java_org_golang_app_ScanActivity_scanned

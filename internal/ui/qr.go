@@ -22,6 +22,9 @@ import (
 // cmd/greedster sets it on Android.
 var Scan func(hint string, read func(text string) bool, failed func())
 
+// Share opens the phone's own sheet of apps to send text by. nil on a computer; cmd/greedster sets it on Android.
+var Share func(text string)
+
 // scanCode hands got the family code the camera reads. Other QR codes in view are passed by.
 func (u *ui) scanCode(got func(code string)) {
 	Scan(tr("Наведите камеру на QR-код семьи на другом устройстве"), func(text string) bool {

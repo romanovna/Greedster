@@ -24,15 +24,17 @@ type phoneOwner struct {
 	title  string
 	reply  func(Owner)
 	hidden bool // the app's picture in the list of recent apps
+	shared string
 }
 
 // newPhoneOwner comes after install, which joins by a code and would be asked too.
 func newPhoneOwner(t *testing.T) *phoneOwner {
 	p := &phoneOwner{t: t}
 	hide := HideInRecents
-	t.Cleanup(func() { AskOwner, HideInRecents = nil, hide })
+	t.Cleanup(func() { AskOwner, HideInRecents, Share = nil, hide, nil })
 	AskOwner = func(title string, answer func(Owner)) { p.title, p.reply = title, answer }
 	HideInRecents = func(hide bool) { p.hidden = hide }
+	Share = func(text string) { p.shared = text }
 	return p
 }
 
@@ -64,25 +66,26 @@ func away(clock *time.Time, long time.Duration) {
 	returnToScreen(fyne.CurrentApp())
 }
 
-// TestE2EFamilyCodeAsksOwner: on a phone the family's code comes in sight, into the clipboard and as a QR code only for
-// the phone's owner, stays in sight until the app leaves the screen, and gives way to another only for the owner. A phone
-// without a screen lock has nothing to ask by.
+// TestE2EFamilyCodeAsksOwner: on a phone the family's code comes in sight, to another app and as a QR code only for
+// the phone's owner, stays in sight until the app leaves the screen, and gives way to another only for the owner. It never
+// comes into the clipboard, which the app could not clear. A phone without a screen lock has nothing to ask by.
 func TestE2EFamilyCodeAsksOwner(t *testing.T) {
 	test.NewTempApp(t)
 	d := install(t, "Папа", family, "Русский")
 	phone := newPhoneOwner(t)
 	d.familySettings()
-	clip, qr := fyne.CurrentApp().Clipboard(), theme.NewThemedResource(drawing("qr-code"))
+	share, qr := theme.NewThemedResource(drawing("share-network")), theme.NewThemedResource(drawing("qr-code"))
+	clip := fyne.CurrentApp().Clipboard()
 	clip.SetContent("список покупок")
 	in := func() bool { return strings.Contains(d.text(), family[:9]) }
 
-	for _, icon := range []fyne.Resource{theme.VisibilityIcon(), theme.ContentCopyIcon(), qr} {
+	for _, icon := range []fyne.Resource{theme.VisibilityIcon(), share, qr} {
 		d.tapIcon(icon)
-		if in() || clip.Content() != "список покупок" || d.w.Canvas().Overlays().Top() != nil {
+		if in() || phone.shared != "" || d.w.Canvas().Overlays().Top() != nil {
 			t.Fatalf("%s: gives the code away before the phone answers", icon.Name())
 		}
 		phone.answer("Код семьи", NotOwner)
-		if in() || clip.Content() != "список покупок" || d.w.Canvas().Overlays().Top() != nil {
+		if in() || phone.shared != "" || d.w.Canvas().Overlays().Top() != nil {
 			t.Fatalf("%s: gives the code away to a stranger", icon.Name())
 		}
 	}
@@ -98,10 +101,10 @@ func TestE2EFamilyCodeAsksOwner(t *testing.T) {
 			t.Fatal("the code stays in sight")
 		}
 	}
-	d.tapIcon(theme.ContentCopyIcon())
+	d.tapIcon(share)
 	phone.answer("Код семьи", IsOwner)
-	if clip.Content() != family {
-		t.Errorf("copied %q", clip.Content())
+	if phone.shared != family || clip.Content() != "список покупок" {
+		t.Errorf("shared %q, the clipboard has %q", phone.shared, clip.Content())
 	}
 	d.tapIcon(theme.VisibilityIcon()) // stays so under the QR code
 	phone.answer("Код семьи", IsOwner)
