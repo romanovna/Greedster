@@ -91,6 +91,9 @@ func TestFromLines(t *testing.T) {
 		{"things or thousands", "TOTAL 2 600.00", 0, "", ""},
 		{"wide digits apart", "TOTAL 2 6,000", 0, "", ""},
 		{"named roubles", "TOTAL 45.00 RUB", 4500, "RUB", ""},
+		{"letters misread and lost", "Tatal 45.00 / GRAND TOTA 45.00", 4500, "", ""},
+		{"a word like it", "TATAKAN 502100007", 0, "", ""},
+		{"the cash given is misread", "TOTAL CSH 50.00", 0, "", ""},
 		{"no total", "Coffee 45.00 / Thank you", 0, "", ""},
 		{"nothing", "", 0, "", ""},
 
@@ -101,6 +104,9 @@ func TestFromLines(t *testing.T) {
 		{"beside the date of a law", "28.12.2026 / Постановление N 1 от 31.12.2020 / ИТОГ 90.00", 9000, "RUB", "2026-12-28"},
 		{"either of two dates", "28.12.2026 / Акция с 01.12.2026 / ИТОГ 90.00", 9000, "RUB", ""},
 		{"no such day", "31.11.2026 / ИТОГ 90.00", 9000, "RUB", ""},
+		{"a day cut off", "?8.12.2026 18:30 / ИТОГ 90.00", 9000, "RUB", ""},
+		{"a year cut off", "?2026-12-08 / 28.12.26? / ИТОГ 90.00", 9000, "RUB", ""},
+		{"a day of one digit, maybe the last of two", "8.12.2026 / ИТОГ 90.00", 9000, "RUB", ""},
 	} {
 		var want ledger.Entry
 		if c.amount != 0 {

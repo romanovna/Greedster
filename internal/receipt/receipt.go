@@ -74,9 +74,10 @@ var totals = []struct {
 	{anyOf("GRAND TOTAL", "TOTAL DUE", "AMOUNT DUE", "BALANCE DUE"), 3, ""},
 	{anyOf("ИТОГО", "ИТОГ", "ВСЕГО"), 2, "RUB"},
 	{anyOf("จำนวนเงินทั้งหมด", "ยอดรวม", "รวมเงิน"), 2, "THB"},
-	{anyOf("TOTAL", "TOTA"), 2, ""},
+	{anyOf("TOTAL"), 2, ""},
 	{anyOf("СУММА"), 1, "RUB"},
 	{anyOf("รวม"), 1, "THB"},
+	{anyOf("DUE"), 1, ""},
 }
 
 var (
@@ -90,15 +91,18 @@ var (
 	baht    = regexp.MustCompile(`บาท|฿|\bTHB\b|\p{Thai}{5}`) // fewer Thai letters are misread Latin ones
 
 	sub    = regexp.MustCompile(`[A-ZА-Я?]$|(?:^|\PL)[S5?].{0,2}\PL*$`) // of a subtotal, cut off or misread too
-	letter = regexp.MustCompile(`\pL`)
+	letter = regexp.MustCompile(`[\pL?]`)
 	number = regexp.MustCompile(`\d[\d.,]*`)
 	amount = regexp.MustCompile(`^((?:[1-9]\d{0,2}(?:(?:,\d{3})+|(?:\.\d{3})+)|0|[1-9]\d*))(?:[.,]+(\d\d))?[.,]*$`)
 	spaced = regexp.MustCompile(`\b[1-9]\d{0,2}(?: \d{3})+[.,]+\d\d\b`)
 	torn   = regexp.MustCompile(`(\d[.,]) (\d)`)                            // 46, 000
 	before = regexp.MustCompile(`(?:[^\s=≡*×·:_().,]|[\pL?][.,]|\d [.,])$`) // a misread digit or a minus
 	after  = regexp.MustCompile(`^[^\s=≡*×·:_()-]`)
-	cents  = regexp.MustCompile(`(?:^|[^\d.,])\d+[.,]\d\d(?:[^\d.,]|$)`)
-	date   = regexp.MustCompile(`(?:^|\D)(?:(\d{4})[./-](\d\d)[./-](\d\d)|(\d\d?)[./-](\d\d?)[./-](\d{4}|\d\d))(?:\D|$)`)
+	// how the other numbers of a receipt are written
+	cents     = regexp.MustCompile(`(?:^|[^\d.,])\d+[.,]\d\d(?:[^\d.,]|$)`)
+	thousands = regexp.MustCompile(`(?:^|[^\d.,])[1-9]\d{0,2}(?:[.,]\d{3})+(?:[^\d.,]|$)`)
+	// Two digits of the day always: 8.12.2026 may be 28.12.2026 with a digit lost, and without a date the form keeps today.
+	date = regexp.MustCompile(`(?:^|[^\d?])(?:(\d{4})[./-](\d\d)[./-](\d\d)|(\d\d)[./-](\d\d)[./-](\d{4}|\d\d))(?:[^\d?]|$)`)
 )
 
 // alike turns letters that readings mix up into one of them: those of two alphabets that look the same, and Thai ones.
@@ -116,7 +120,7 @@ func fold(line string) string {
 }
 
 // anyOf finds one of the words in a folded line, with any signs or none for a space, digits in place of letters and, in a
-// word long enough to be told from others all the same, one letter misread.
+// word long enough to be told from others all the same, one letter misread or lost.
 func anyOf(words ...string) *regexp.Regexp {
 	loose := strings.NewReplacer(" ", `[^\pL\d]*`, "O", "[O0]", "I", "[I1|]")
 	var all []string
@@ -124,8 +128,8 @@ func anyOf(words ...string) *regexp.Regexp {
 		w = fold(w)
 		all = append(all, loose.Replace(w))
 		for i, r := range w {
-			if i > 0 && r != ' ' && utf8.RuneCountInString(w) > 4 {
-				all = append(all, loose.Replace(w[:i])+`[\pL?]`+loose.Replace(w[i+utf8.RuneLen(r):]))
+			if i > 0 && r != ' ' && utf8.RuneCountInString(w) > 3 {
+				all = append(all, loose.Replace(w[:i])+`[\pL?]?`+loose.Replace(w[i+utf8.RuneLen(r):]))
 			}
 		}
 	}
@@ -157,7 +161,7 @@ func FromLines(lines []string, today string) (ledger.Entry, bool) {
 			if next := units.ReplaceAllString(folded[min(i+1, len(lines))], " "); !counted && !number.MatchString(rest) && !letter.MatchString(next) {
 				rest = next
 			}
-			sum, clear := amountIn(rest, t.currency, counted, cents.MatchString(text))
+			sum, clear := amountIn(rest, text, t.currency, counted)
 			if sum == 0 && clear {
 				break
 			}
@@ -181,7 +185,7 @@ func FromLines(lines []string, today string) (ledger.Entry, bool) {
 }
 
 // amountIn is the amount in what follows a word for the total, 0 if there is none; not clear if it may be misread.
-func amountIn(text, currency string, counted, cents bool) (sum int64, clear bool) {
+func amountIn(text, receipt, currency string, counted bool) (sum int64, clear bool) {
 	text = torn.ReplaceAllString(text, "$1$2")
 	if currency == "RUB" {
 		text = spaced.ReplaceAllStringFunc(text, func(s string) string { return strings.ReplaceAll(s, " ", "") })
@@ -189,8 +193,8 @@ func amountIn(text, currency string, counted, cents bool) (sum int64, clear bool
 		return 0, false
 	}
 	found := number.FindAllStringIndex(text, -1)
-	if counted && len(found) == 1 {
-		return 0, true
+	if counted { // the first number is how many things were bought
+		found = found[max(len(found)-1, min(len(found), 1)):]
 	}
 	things := false
 	for _, at := range found {
@@ -204,17 +208,19 @@ func amountIn(text, currency string, counted, cents bool) (sum int64, clear bool
 		if parts == nil || before.MatchString(text[:at[0]]) || after.MatchString(text[at[1]:]) {
 			return 0, false
 		}
-		if parts[2] == "" && (currency == "RUB" || plain && (cents || currency != "")) { // the point before the cents may be lost
+		whole := strings.NewReplacer(".", "", ",", "").Replace(parts[1])
+		grouped, round := whole != parts[1], parts[2] == ""
+		if round && (currency == "RUB" || !grouped && (currency == "THB" || cents.MatchString(receipt))) || // 4500 for 45.00
+			currency == "" && len(whole) < 4 && thousands.MatchString(receipt) { // 15.50 for 15.500
 			return 0, false
 		}
-		whole := strings.NewReplacer(".", "", ",", "").Replace(parts[1])
 		value, err := ledger.EN.Parse(whole + "." + parts[2])
-		if err != nil && strings.Trim(whole+parts[2], "0") != "" || sum != 0 && value != sum && !counted {
+		if err != nil && strings.Trim(whole+parts[2], "0") != "" || sum != 0 && value != sum {
 			return 0, false
 		}
 		sum = value
 	}
-	return sum, sum == 0 || counted || !things // 2 6,000 may be 26,000 in wide print
+	return sum, sum == 0 || !things // 2 6,000 may be 26,000 in wide print
 }
 
 // dateIn is the only date in the lines that a receipt taken today may have, or "". It is at most three months old: people
@@ -228,7 +234,7 @@ func dateIn(lines []string, today string) (found string) {
 		for _, m := range date.FindAllStringSubmatch(line, -1) {
 			year, _ := strconv.Atoi(m[1] + m[6])
 			for _, y := range []int{year, year + 2000, year - 543, year + 2500 - 543} { // Thai years are 543 ahead
-				at, err := time.Parse("2006-1-2", fmt.Sprintf("%04d-%s-%s", y, m[2]+m[5], m[3]+m[4]))
+				at, err := time.Parse(time.DateOnly, fmt.Sprintf("%04d-%s-%s", y, m[2]+m[5], m[3]+m[4]))
 				if err != nil || at.After(now) || at.Before(now.AddDate(0, -3, 0)) {
 					continue
 				}
