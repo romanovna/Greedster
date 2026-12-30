@@ -57,6 +57,9 @@ var en = map[string]string{
 	"Зарплата": "Salary", "Фриланс": "Freelance", "Подарки": "Gifts",
 	"Премия": "Bonus", "Проценты": "Interest", "Инвестиции": "Investments", "Сдача жилья": "Rental income",
 	"Кэшбэк": "Cashback", "Возвраты": "Refunds", "Продажа вещей": "Sold items",
+	"Доставка еды": "Food delivery", "Уборка и стирка": "Cleaning & laundry", "Техника": "Electronics", "Ремонт": "Renovation",
+	"Такси": "Taxi", "Хобби": "Hobbies", "Помощь близким": "Family support", "Комиссии банка": "Bank fees",
+	"Налоговый вычет": "Tax refund", "Пенсия и пособия": "Pension & benefits",
 
 	"Январь": "January", "Февраль": "February", "Март": "March", "Апрель": "April", "Май": "May", "Июнь": "June",
 	"Июль": "July", "Август": "August", "Сентябрь": "September", "Октябрь": "October", "Ноябрь": "November", "Декабрь": "December",

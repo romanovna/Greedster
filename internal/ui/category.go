@@ -19,16 +19,22 @@ import (
 )
 
 // categoryWords are other words for a preset, in Russian and English: whoever types one is offered the preset. They
-// only find it and are never stored. A word may stand under several presets.
+// only find it and are never stored. A word may stand under several presets. Of those found alike the first in the
+// window's order leads, and Enter takes it: give a preset no word that means another one first, as "перевод" for a fee.
 var categoryWords = map[string]string{
 	"Продукты":            "еда магазин супермаркет гипермаркет рынок овощи фрукты мясо хлеб молоко вода чай пиво алкоголь food grocery supermarket market",
-	"Кафе и рестораны":    "еда кофе кофейня столовая обед ужин завтрак доставка пицца суши бар фастфуд cafe coffee restaurant lunch dinner breakfast delivery pizza bar food",
+	"Кафе и рестораны":    "еда кофе кофейня столовая обед ужин завтрак пицца суши бар фастфуд cafe coffee restaurant lunch dinner breakfast pizza bar food",
+	"Доставка еды":        "еда курьер готовая пицца суши food takeaway courier pizza",
 	"Жильё":               "аренда квартира квартплата дом съем ипотека комната rent mortgage apartment flat house home",
 	"Коммуналка":          "жкх свет вода газ электричество электроэнергия отопление мусор квартплата electricity water gas heating bills",
 	"Связь":               "интернет телефон мобильный сотовый симка роуминг internet mobile sim wifi",
 	"Подписки":            "музыка сервисы netflix spotify youtube music streaming",
-	"Дом и быт":           "мебель ремонт посуда хозтовары техника уборка бытовая химия furniture repair appliances cleaning kitchen",
-	"Транспорт":           "такси метро автобус электричка проезд парковка каршеринг самокат машина авто автомойка мойка taxi bus metro subway parking uber grab car",
+	"Дом и быт":           "мебель посуда хозтовары бытовая химия furniture kitchen",
+	"Уборка и стирка":     "клининг прачечная химчистка уборщица домработница горничная cleaner maid laundromat",
+	"Техника":             "электроника телефон смартфон ноутбук компьютер планшет наушники телевизор холодильник гаджеты phone laptop computer tablet headphones appliances gadgets",
+	"Ремонт":              "стройка стройматериалы инструменты краска обои плитка сантехника мастер repair building materials tools paint",
+	"Транспорт":           "метро автобус электричка проезд парковка каршеринг самокат машина авто автомойка мойка bus metro subway parking car",
+	"Такси":               "яндекс убер uber grab bolt cab ride",
 	"Заправка":            "бензин топливо азс дизель машина авто gas petrol gasoline diesel car",
 	"Автосервис":          "сто шиномонтаж шины запчасти ремонт техосмотр мойка машина авто repair garage mechanic tires",
 	"Мотосервис":          "мотоцикл мопед скутер байк шиномонтаж шины запчасти ремонт техосмотр motorcycle scooter bike repair garage mechanic tires",
@@ -37,14 +43,17 @@ var categoryWords = map[string]string{
 	"Дети":                "ребенок игрушки детский сад садик кружок няня подгузники children child toys kindergarten nanny diapers",
 	"Образование":         "учеба курсы школа университет книги репетитор school university courses books tutor study",
 	"Одежда":              "обувь ботинки кроссовки куртка платье футболка джинсы shoes clothing wear",
-	"Развлечения":         "кино кинотеатр театр игры концерт музей отдых хобби cinema movies theatre games concert museum hobby fun",
+	"Развлечения":         "кино кинотеатр театр игры концерт музей отдых cinema movies theatre games concert museum fun",
+	"Хобби":               "увлечение рукоделие творчество коллекция рыбалка охота hobby craft collection fishing hunting",
 	"Спорт":               "фитнес спортзал тренировка бассейн йога тренажерный зал fitness gym pool yoga",
 	"Путешествия":         "отпуск билеты отель гостиница самолет поезд поездка тур flight hotel tickets trip vacation train",
 	"Питомцы":             "питомец животные кот кошка собака щенок корм ветеринар зоомагазин animals cat dog vet",
 	"Подарки":             "подарок цветы букет праздник день рождения открытка presents flowers birthday",
+	"Помощь близким":      "родители родные родственники мама папа бабушка дедушка parents relatives mother father",
 	"Кредиты":             "долги рассрочка банк ипотека займ credit debt bank mortgage",
 	"Страховка":           "осаго каско дмс полис страхование policy",
-	"Налоги":              "штраф пошлина госпошлина ндфл fines duty",
+	"Налоги":              "штраф пошлина госпошлина ндфл tax fines duty",
+	"Комиссии банка":      "обслуживание commission charge",
 	"Визы и документы":    "паспорт загранпаспорт нотариус справка перевод мфц passport notary papers",
 	"Благотворительность": "пожертвование помощь донат фонд donation donate help",
 	"Зарплата":            "аванс оклад зп работа wage payroll pay job",
@@ -55,6 +64,8 @@ var categoryWords = map[string]string{
 	"Сдача жилья":         "аренда квартира квартиранты rent tenants",
 	"Кэшбэк":              "кешбек кэшбек бонусы баллы cash back points",
 	"Возвраты":            "возмещение компенсация return reimbursement",
+	"Налоговый вычет":     "ндфл декларация налог deduction",
+	"Пенсия и пособия":    "маткапитал материнский капитал детские выплаты стипендия allowance scholarship",
 	"Продажа вещей":       "авито объявление sale second hand",
 	"Прочее":              "разное другое misc",
 }
@@ -94,6 +105,9 @@ func findCategories(q string, all []string) (found []string, named bool) {
 		name, near := fold(c), categoryWords[c]
 		if isPreset(c) {
 			name += " " + fold(en[c])
+		}
+		if c == delivery { // "еда" is groceries first, though the word is in this name
+			name = "доставка delivery"
 		}
 		switch {
 		case c == key:

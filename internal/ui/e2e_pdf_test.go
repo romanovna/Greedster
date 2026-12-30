@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
@@ -754,7 +755,10 @@ func TestE2EKnownShopsFiledAtStart(t *testing.T) {
 		return ledger.Entry{Kind: ledger.Expense, Date: "2026-12-" + day, Category: "Прочее", Amount: 10000, Currency: "THB", Note: note, Author: "Папа", Checked: "import"}
 	}
 	es := []ledger.Entry{bank("01", "PMT FOR GOODS: MAKRO"), bank("02", "PMT FOR GOODS: MAKRO"), bank("03", "PMT FOR GOODS: SOMCHAI"), bank("04", "PMT FOR GOODS: SOMCHAI"),
-		bank("05", "PMT FOR GOODS: BIG C"), bank("06", "PMT FOR GOODS: BIG C"), bank("07", "PMT FOR GOODS: SOMCHAI")}
+		bank("05", "PMT FOR GOODS: BIG C"), bank("06", "PMT FOR GOODS: BIG C"), bank("07", "PMT FOR GOODS: SOMCHAI"),
+		bank("08", "PMT FOR GOODS: DNS"), bank("09", "PMT FOR GOODS: YANDEX GO"), bank("10", "PMT FOR GOODS: YANDEX GO"), bank("11", "PMT FOR GOODS: YANDEX GO")}
+	es[8].Category, es[9].Category, es[10].Category = "Транспорт", "Транспорт", "Транспорт" // as a version without "Такси" filed them
+	es[9].Amount = 90000                                                                    // to the airport, unlike the others
 	ledger.FillImportIDs(es)
 	if _, err := papa.u.store.Import(es); err != nil {
 		t.Fatal(err)
@@ -775,6 +779,7 @@ func TestE2EKnownShopsFiledAtStart(t *testing.T) {
 	move(es[4], "Подарки") // one gift, of a shop the app knows by now
 
 	papa.restartWithUpkeep()
+	papa.w.Resize(fyne.NewSize(400, 1400)) // the list draws only the rows on screen
 	papa.showMonth("2026-12")
 	papa.wantRow("Продукты", "1 дек", "MAKRO")
 	papa.wantRow("Прочее", "2 дек", "MAKRO")
@@ -782,6 +787,9 @@ func TestE2EKnownShopsFiledAtStart(t *testing.T) {
 	papa.wantRow("Дом и быт", "4 дек", "SOMCHAI")
 	papa.wantRow("Подарки", "5 дек", "BIG C")
 	papa.wantRow("Продукты", "6 дек", "BIG C")
+	papa.wantRow("Техника", "8 дек", "DNS")
+	papa.wantRow("Транспорт", "9 дек", "YANDEX GO") // a start takes nothing out of it
+	papa.wantRow("Транспорт", "10 дек", "YANDEX GO")
 	backups, err := papa.u.store.Backups(t.Context())
 	if err != nil || len(backups) != 1 {
 		t.Fatalf("backups %v, %v, want one taken before the filing", backups, err)
@@ -792,12 +800,24 @@ func TestE2EKnownShopsFiledAtStart(t *testing.T) {
 	papa.u.reload()
 	papa.wantRow("Прочее", "1 дек", "MAKRO")
 	papa.restartWithUpkeep()
+	papa.w.Resize(fyne.NewSize(400, 1400)) // the list draws only the rows on screen
 	papa.showMonth("2026-12")
 	papa.wantRow("Прочее", "1 дек", "MAKRO") // the restore was asked for: a start does not take it back
 	papa.wantRow("Прочее", "4 дек", "SOMCHAI")
 	papa.u.list.open(slices.IndexFunc(papa.u.shown, func(e ledger.Entry) bool { return e.ID == es[3].ID }))
 	papa.form(field{"Категория", "Дом и быт"})
 	papa.wantRow("Дом и быт", "7 дек", "SOMCHAI") // but the family's next choice moves the rest of that shop
+	ride := func(e ledger.Entry, category string) {
+		t.Helper()
+		papa.u.list.open(slices.IndexFunc(papa.u.shown, func(s ledger.Entry) bool { return s.ID == e.ID }))
+		papa.form(field{"Категория", category})
+	}
+	ride(es[8], "Путешествия") // of the ride alone: nobody asked for "Такси"
+	papa.wantRow("Транспорт", "10 дек", "YANDEX GO")
+	papa.wantRow("Транспорт", "11 дек", "YANDEX GO")
+	ride(es[10], "Такси") // now the old rides go along, of any amount, but not one a person chose for
+	papa.wantRow("Такси", "10 дек", "YANDEX GO")
+	papa.wantRow("Путешествия", "9 дек", "YANDEX GO")
 }
 
 // A new version may bring a preset for a category the family has made itself, in other letters or in English. At the
@@ -814,6 +834,7 @@ func TestE2EOwnCategoryJoinsNewPresetAtStart(t *testing.T) {
 	for _, e := range []ledger.Entry{
 		{Kind: ledger.Expense, Date: "2026-12-06", Category: "мотосервис", Amount: 210000, Currency: "THB", Note: "замена масла"},
 		{Kind: ledger.Expense, Date: "2026-12-07", Category: "car REPAIR", Amount: 90000, Currency: "THB", Note: "мойка"},
+		{Kind: ledger.Expense, Date: "2026-12-09", Category: "taxi", Amount: 20000, Currency: "THB", Note: "аэропорт"},
 		{Kind: ledger.Expense, Date: "2026-12-08", Category: "кот", Amount: 50000, Currency: "THB", Note: "корм"},
 	} {
 		if _, err := papa.u.store.Save(e); err != nil {
@@ -828,12 +849,13 @@ func TestE2EOwnCategoryJoinsNewPresetAtStart(t *testing.T) {
 		d.wantRow("Мотосервис", "6 дек", "замена масла")
 		d.wantRow("Автосервис", "7 дек", "мойка")
 		d.wantRow("кот", "8 дек", "корм")
+		d.wantRow("Такси", "9 дек", "аэропорт")
 	}
 	if auto, err := papa.u.store.AutoFiled(); err != nil || len(auto) != 1 || auto[es[0].ID] == 0 {
 		t.Errorf("the app's own choices are %v, %v; want the statement's entry alone", auto, err)
 	}
 	backups, err := papa.u.store.Backups(t.Context())
-	if err != nil || len(backups) != 1 || backups[0].Entries != 4 {
+	if err != nil || len(backups) != 1 || backups[0].Entries != 5 {
 		t.Fatalf("backups %v, %v, want one taken before", backups, err)
 	}
 }

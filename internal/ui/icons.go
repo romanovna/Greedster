@@ -19,14 +19,15 @@ var iconFiles embed.FS
 
 // categoryIcons names each preset's drawing.
 var categoryIcons = map[string]string{
-	"Продукты": "basket", "Кафе и рестораны": "fork-knife",
+	"Продукты": "basket", "Кафе и рестораны": "fork-knife", "Доставка еды": "hamburger",
 	"Жильё": "house", "Коммуналка": "lightbulb", "Связь": "device-mobile", "Подписки": "monitor-play", "Дом и быт": "armchair",
-	"Транспорт": "bus", "Заправка": "gas-pump", "Автосервис": "wrench", "Мотосервис": "motorcycle", "Путешествия": "airplane-tilt", "Визы и документы": "identification-card",
-	"Здоровье": "pill", "Красота и уход": "scissors", "Спорт": "barbell", "Одежда": "t-shirt", "Развлечения": "game-controller",
-	"Кредиты": "credit-card", "Страховка": "umbrella", "Налоги": "bank",
-	"Дети": "baby-carriage", "Образование": "graduation-cap", "Питомцы": "paw-print", "Подарки": "gift", "Благотворительность": "hand-heart",
+	"Уборка и стирка": "broom", "Техника": "devices", "Ремонт": "toolbox",
+	"Транспорт": "bus", "Такси": "car-profile", "Заправка": "gas-pump", "Автосервис": "wrench", "Мотосервис": "motorcycle", "Путешествия": "airplane-tilt", "Визы и документы": "identification-card",
+	"Здоровье": "pill", "Красота и уход": "scissors", "Спорт": "barbell", "Одежда": "t-shirt", "Развлечения": "game-controller", "Хобби": "puzzle-piece",
+	"Кредиты": "credit-card", "Страховка": "umbrella", "Налоги": "bank", "Комиссии банка": "receipt",
+	"Дети": "baby-carriage", "Образование": "graduation-cap", "Питомцы": "paw-print", "Подарки": "gift", "Помощь близким": "users-three", "Благотворительность": "hand-heart",
 	"Зарплата": "wallet", "Премия": "trophy", "Фриланс": "laptop", "Проценты": "percent", "Инвестиции": "chart-line-up",
-	"Сдача жилья": "key", "Кэшбэк": "coins", "Возвраты": "arrow-u-up-left", "Продажа вещей": "tag",
+	"Сдача жилья": "key", "Кэшбэк": "coins", "Возвраты": "arrow-u-up-left", "Налоговый вычет": "calculator", "Пенсия и пособия": "hand-coins", "Продажа вещей": "tag",
 	"Прочее": "dots-three-outline",
 }
 

@@ -847,7 +847,7 @@ func TestE2EOwnIcon(t *testing.T) {
 	for _, yes := range []bool{false, true} { // a new name and icon at once
 		edit("Рыбалка")
 		pick("tent")
-		papa.set(papa.item("Название"), "Хобби")
+		papa.set(papa.item("Название"), "Охота")
 		papa.tap("Сохранить")
 		answer(yes)
 		if !yes {
@@ -855,9 +855,9 @@ func TestE2EOwnIcon(t *testing.T) {
 		}
 	}
 	exchange(mama, papa)
-	papa.wantChip("Хобби", "tent")
-	mama.wantChip("Хобби", "tent")
-	edit("Хобби") // a new name alone, one that had an icon before
+	papa.wantChip("Охота", "tent")
+	mama.wantChip("Охота", "tent")
+	edit("Охота") // a new name alone, one that had an icon before
 	papa.set(papa.item("Название"), "Рыбалка на море")
 	papa.tap("Сохранить")
 	answer(true)

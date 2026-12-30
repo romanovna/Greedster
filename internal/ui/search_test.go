@@ -21,8 +21,8 @@ func clock(t *testing.T, day string) {
 	now = func() time.Time { return at.Add(12 * time.Hour) }
 }
 
-// presets are the categories the app comes with, as the search is told of them.
-var presets = slices.Concat(expenseCategories, incomeCategories)
+// presets are the categories the app comes with, as the search is told of them: those of several words in either language.
+var presets = slices.DeleteFunc(slices.Concat(expenseCategories, incomeCategories), func(c string) bool { return !strings.Contains(c, " ") && !strings.Contains(en[c], " ") })
 
 func TestParseQuery(t *testing.T) {
 	clock(t, "2026-12-24")
@@ -163,6 +163,16 @@ func TestTopics(t *testing.T) {
 		{"такси", "Транспорт", "Yandex*4121*Go", true},
 		{"такси", "Транспорт", "Метро", false},
 		{"транспорт", "Транспорт", "Такси", true},
+		{"такси", "Такси", "", true},
+		{"транспорт", "Такси", "Yandex Go", false},
+		{"ремонт", "Ремонт", "", true},
+		{"ремонт", "Дом и быт", "LEROY MERLIN", true}, // from before "Ремонт" came with the app
+		{"ремонт", "Дом и быт", "IKEA", false},
+		{"ремонт", "Автосервис", "Ремонт подвески", true},
+		{"ремонт", "Автосервис", "Авторемонт", false}, // letters inside another word, as with "спорт"
+		{"доставка еды", "Доставка еды", "", true},
+		{"комиссии", "Комиссии банка", "", true},
+		{"пенсия", "Пенсия и пособия", "", true},
 		{"здоровье", "Здоровье", "Стоматолог", true},
 		{"аптека", "Здоровье", "Стоматолог", false},
 		{"жилье", "Сдача жилья", "", false},
@@ -255,6 +265,15 @@ func TestShopHome(t *testing.T) {
 		"Payment: Paid for Ref X0006 SOMCHAI SHOP":                                              "",
 		"PMT FOR GOODS: GRAB":               "Прочее", // a ride or a dinner
 		"PMT FOR GOODS: GRAB 0042":          "Прочее",
+		"PMT FOR GOODS: YANDEX*4121*GO":     "Такси",
+		"PMT FOR GOODS: YANDEX*4121*EDA":    "Доставка еды",
+		"PMT FOR GOODS: GRAB FOOD":          "Доставка еды",
+		"PMT FOR GOODS: KFC DELIVERY":       "Доставка еды",
+		"PMT FOR GOODS: MAKRO DELIVERY":     "Продукты",
+		"PMT FOR GOODS: SOMCHAI DELIVERY":   "",
+		"PMT FOR GOODS: DNS-SHOP.RU":        "Техника",
+		"PMT FOR GOODS: M.VIDEO":            "Техника",
+		"PMT FOR GOODS: LEROY MERLIN":       "Ремонт",
 		"PMT FOR GOODS: PTT":                "Заправка",
 		"PMT FOR GOODS: PTT 7-ELEVEN":       "",
 		"PMT FOR GOODS: LOTUS'S CHIANG MAI": "Продукты",
@@ -267,6 +286,8 @@ func TestShopHome(t *testing.T) {
 		"PMT FOR GOODS: WATSONS BTS SIAM":           "",
 		"PMT FOR GOODS: MTS BANK":                   "",
 		"PMT FOR GOODS: ZARA HOME":                  "",
+		"PMT FOR GOODS: ELDORADO HOTEL":             "",
+		"ПЕТРОВ ПЁТР ПЕТРОВИЧ: Переводы через СБП.": "",
 		"Супермаркеты: MAGNIT KOSMETIK. Операция по карте ****0002":                 "",
 		"Супермаркеты: MAGNIT APTEKA. Операция по карте ****0002":                   "",
 		"APTEKA,TK LENTA, UL LESNAYA, SANKT-PETERBU, RU: Покупка товара 01.12.2026": "",
