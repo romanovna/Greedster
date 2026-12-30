@@ -59,8 +59,11 @@ func (u *ui) scanReceipt(got func(e ledger.Entry, hint string)) {
 		if last = e; e.Amount != before.Amount {
 			return false
 		}
-		// Each picture is read in another alphabet, and only one of them may know the currency.
+		// One of the two may have missed the words that tell the currency or that the shop gave the money back.
 		e.Currency = cmp.Or(e.Currency, before.Currency)
+		if before.Kind == ledger.Income {
+			e.Kind = before.Kind
+		}
 		if e.Date != before.Date {
 			e.Date = ""
 		}

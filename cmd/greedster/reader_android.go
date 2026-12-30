@@ -48,6 +48,7 @@ import (
 	"embed"
 	"errors"
 	"image"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -98,26 +99,26 @@ func newReader() (*receipt.Reader, error) {
 	if ort == nil {
 		return nil, errors.New("no ONNX Runtime: " + C.GoString(C.dlerror()))
 	}
-	find, err := network(ort, "find")
+	find, err := network(ort, "find", min(4, runtime.NumCPU()))
 	if err != nil {
 		return nil, err
 	}
 	r := &receipt.Reader{Find: find}
-	for _, name := range []string{"cyrillic", "thai"} {
-		read, err := network(ort, name)
+	for _, own := range []struct{ name, words string }{{"cyrillic", `\p{Cyrillic}{5}`}, {"thai", `\p{Thai}{5}`}} {
+		read, err := network(ort, own.name, 1) // the reader runs it on several lines at once
 		if err != nil {
 			return nil, err
 		}
-		letters, err := models.ReadFile("models/" + name + ".txt")
+		letters, err := models.ReadFile("models/" + own.name + ".txt")
 		if err != nil {
 			return nil, err
 		}
-		r.Scripts = append(r.Scripts, receipt.Script{Read: read, Letters: strings.Split(strings.TrimSuffix(string(letters), "\n"), "\n")})
+		r.Scripts = append(r.Scripts, receipt.Script{Read: read, Letters: strings.Split(strings.TrimSuffix(string(letters), "\n"), "\n"), Own: regexp.MustCompile(own.words)})
 	}
 	return r, nil
 }
 
-func network(ort *C.OrtApi, name string) (receipt.Network, error) {
+func network(ort *C.OrtApi, name string, threads int) (receipt.Network, error) {
 	model, err := models.ReadFile("models/" + name + ".onnx")
 	if err != nil {
 		return nil, err
@@ -130,7 +131,7 @@ func network(ort *C.OrtApi, name string) (receipt.Network, error) {
 		return errors.New(name + ".onnx: " + C.GoString(C.why(ort, bad)))
 	}
 	var n *C.OrtSession
-	if err := failure(C.load(ort, unsafe.Pointer(&model[0]), C.size_t(len(model)), C.int(min(4, runtime.NumCPU())), &n)); err != nil {
+	if err := failure(C.load(ort, unsafe.Pointer(&model[0]), C.size_t(len(model)), C.int(threads), &n)); err != nil {
 		return nil, err
 	}
 	return func(input []float32, h, w int) ([]float32, []int, error) {

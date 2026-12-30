@@ -86,6 +86,7 @@ var (
 		"TAX", "VAT", "GST", "DISC", "SAVING", "CASH", "CARD", "CHANGE", "TENDER", "POINT",
 		"ภาษี", "ส่วนลด", "ก่อน", "เงินสด", "เงินทอน", "คะแนน", "คงเหลือ")
 	counts  = anyOf("ТОВАР", "ПОЗИЦ", "КОЛ", "ШТ", "ITEM", "QTY", "PCS", "ชิ้น", "รายการ") // a number beside these counts things
+	refund  = anyOf("ВОЗВРАТ ПРИХОДА")                                                     // the law has a receipt say so when the shop gives the money back
 	units   = regexp.MustCompile(`(?:` + anyOf("РУБ", "₽", "RUB", "บาท", "THB", "฿", "RP").String() + `)\.?`)
 	roubles = regexp.MustCompile(anyOf("РУБ", "₽").String() + `|\bRUB\b`)
 	baht    = regexp.MustCompile(`บาท|฿|\bTHB\b|\p{Thai}{5}`) // fewer Thai letters are misread Latin ones
@@ -147,6 +148,9 @@ func FromLines(lines []string, today string) (ledger.Entry, bool) {
 	}
 	text := strings.Join(folded, "\n")
 	e := ledger.Entry{Kind: ledger.Expense, Date: dateIn(lines, today)}
+	if refund.MatchString(text) {
+		e.Kind = ledger.Income
+	}
 	best, sure := 0, false
 	for i, line := range folded {
 		for _, t := range totals {

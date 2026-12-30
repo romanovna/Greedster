@@ -51,7 +51,7 @@ func TestFromLines(t *testing.T) {
 	const today = "2026-12-30"
 	for _, c := range []struct {
 		name, lines string // parted by " / "
-		amount      int64  // 0 if no total is to be taken
+		amount      int64  // 0 if no total is to be taken, less for goods returned
 		currency    string
 		date        string
 	}{
@@ -63,6 +63,7 @@ func TestFromLines(t *testing.T) {
 			41200, "RUB", ""},
 		{"a discount in the left column", "СКИДКА: 12.35 ИТОГ: 400.00", 40000, "RUB", ""},
 		{"a subtotal in the right column", "СКИДКА: 0.00 ПОДЫТОГ: 412.35", 0, "", ""},
+		{"goods returned", "ВОЗВРАТ ПРИХОДА / ИТОГ ≡550.00 / СНО: УСН доход-расход", -55000, "RUB", ""},
 		{"a card slip", "Сумма (Руб): 1480.00 / Комиссия за операцию 0 Руб.", 148000, "RUB", ""},
 		{"only the tax is in sight", "СУММА НДС 20% =246.67 / НДС =246.67", 0, "", ""},
 		{"only the cash is in sight", "ВСЕГО ПОЛУЧЕНО НАЛИЧНЫМИ 5000.00 / СДАЧА 520.00", 0, "", ""},
@@ -115,6 +116,9 @@ func TestFromLines(t *testing.T) {
 		var want ledger.Entry
 		if c.amount != 0 {
 			want = ledger.Entry{Kind: ledger.Expense, Date: c.date, Amount: c.amount, Currency: c.currency}
+		}
+		if c.amount < 0 { // the shop gave it back
+			want.Kind, want.Amount = ledger.Income, -c.amount
 		}
 		if got, ok := FromLines(strings.Split(c.lines, " / "), today); got != want || ok != (c.amount != 0) {
 			t.Errorf("%s: got %+v, %v, want %+v", c.name, got, ok, want)

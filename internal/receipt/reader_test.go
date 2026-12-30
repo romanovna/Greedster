@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,8 @@ const (
 	bar      = 230
 )
 
+var none = regexp.MustCompile("$^.")
+
 func shade(letter int) uint8 { return uint8(5 + 9*letter) }
 
 // word is some text on a picture, its middle left at x, y and its line turned by angle degrees. "_" is a hole in it.
@@ -25,7 +28,7 @@ type word struct {
 }
 
 func draw(words ...word) *image.Gray {
-	const letter, gap, height = 20, 10, 20
+	const letter, gap, height = 20, 10, 28
 	p := image.NewGray(image.Rect(0, 0, 720, 1280))
 	for i := range p.Pix {
 		p.Pix[i] = paper
@@ -38,7 +41,7 @@ func draw(words ...word) *image.Gray {
 				continue
 			}
 			p.Pix[i] = bar
-			if at := slices.Index([]rune(alphabet), text[int(u)/(letter+gap)]); at >= 0 && int(u)%(letter+gap) < letter {
+			if at := slices.Index([]rune(alphabet), text[int(u)/(letter+gap)]); at >= 0 && int(u)%(letter+gap) < letter && math.Abs(v) < height/2-3 {
 				p.Pix[i] = shade(at)
 			}
 		}
@@ -102,24 +105,27 @@ func TestLines(t *testing.T) {
 		{"not clear", []word{{60, 300, 0, "ИТОГ"}, {400, 300, 0, "=1800.00"}}, []string{"ИТОГ =1?00.00"}},
 		{"not printed", []word{{60, 300, 0, "ИТОГ"}, {400, 300, 0, "=15_0.00"}}, []string{"ИТОГ =15 0.00"}},
 		{"cut off", []word{{-70, 300, 0, "ИТОГ"}, {550, 300, 0, "=1500.00"}}, []string{"?ОГ =1500.?"}},
+		{"lines that touch", []word{{60, 100, 0, "ЧЕК 0012"}, {60, 160, 0, "НДС"}, {400, 160, 0, "=37.45"}, {60, 220, 0, "ЧЕК"}, {60, 300, 0, "НДС"}, {400, 300, 0, "=250.00"}, {60, 328, 0, "ИТОГ"}, {400, 328, 0, "=1500.00"}},
+			[]string{"ЧЕК 0012", "НДС =37.45", "ЧЕК", "НДС =250.00", "ИТОГ =1500.00"}},
 		{"an empty picture", nil, []string{}},
 	} {
-		r := Reader{Find: findBars, Scripts: []Script{{Read: readShades, Letters: letters}}}
+		r := Reader{Find: findBars, Scripts: []Script{{readShades, letters, none}}}
 		if got, err := r.Lines(draw(c.words...)); err != nil || !slices.Equal(got, c.want) {
 			t.Errorf("%s: got %q, %v, want %q", c.name, got, err, c.want)
 		}
 	}
 }
 
+// TestLinesInTurn: pictures are read in one script after another until one finds words of its own.
 func TestLinesInTurn(t *testing.T) {
 	letters := strings.Split(strings.TrimSuffix(alphabet, " "), "")
 	other := slices.Clone(letters)
 	other[0] = "И́"
-	p := draw(word{60, 300, 0, "ИТОГ"})
-	r := Reader{Find: findBars, Scripts: []Script{{readShades, letters}, {readShades, other}}}
-	for i, want := range []string{"ИТОГ", "И́ТОГ", "ИТОГ"} {
-		if got, err := r.Lines(p); err != nil || !slices.Equal(got, []string{want}) {
-			t.Errorf("picture %d: got %q, %v, want %q", i, got, err, want)
+	first, second := Script{readShades, letters, regexp.MustCompile("ЧЕК")}, Script{readShades, other, regexp.MustCompile("И́ТОГ")}
+	r := Reader{Find: findBars, Scripts: []Script{first, second}}
+	for i, c := range [][2]string{{"ЧЕК И", "ЧЕК И"}, {"ЧЕК И", "ЧЕК И"}, {"И 100", "И 100"}, {"И 100", "И́ 100"}, {"И 100", "И 100"}, {"ИТОГ", "И́ТОГ"}, {"ИТОГ", "И́ТОГ"}} {
+		if got, err := r.Lines(draw(word{60, 300, 0, c[0]})); err != nil || !slices.Equal(got, c[1:]) {
+			t.Errorf("picture %d: got %q, %v, want %q", i, got, err, c[1:])
 		}
 	}
 }
@@ -133,9 +139,9 @@ func TestLinesFail(t *testing.T) {
 		reader Reader
 		want   error // nil for any
 	}{
-		"finding":                {Reader{Find: fail, Scripts: []Script{{readShades, letters}}}, broken},
-		"reading":                {Reader{Find: findBars, Scripts: []Script{{fail, letters}}}, broken},
-		"letters of another one": {Reader{Find: findBars, Scripts: []Script{{readShades, letters[1:]}}}, nil},
+		"finding":                {Reader{Find: fail, Scripts: []Script{{readShades, letters, none}}}, broken},
+		"reading":                {Reader{Find: findBars, Scripts: []Script{{fail, letters, none}}}, broken},
+		"letters of another one": {Reader{Find: findBars, Scripts: []Script{{readShades, letters[1:], none}}}, nil},
 	} {
 		if got, err := c.reader.Lines(p); err == nil || c.want != nil && !errors.Is(err, c.want) {
 			t.Errorf("%s: got %q, %v", name, got, err)

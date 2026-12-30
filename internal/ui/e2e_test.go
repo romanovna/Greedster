@@ -1858,6 +1858,14 @@ func TestE2EReceipt(t *testing.T) {
 	filled("84,30", "THB", "2026-12-19", true)
 
 	d.tapIcon(theme.MediaPhotoIcon())
+	lines([]string{"ВОЗВРАТ ПРИХОДА", "ИТОГ 84.30"})
+	lines([]string{"ИТОГ 84.30"})
+	filled("84,30", "RUB", "2026-12-19", true)
+	if k := d.item("Тип").(*kindToggle).Selected; k != "Доход" {
+		t.Errorf("goods returned by print are %s", k)
+	}
+
+	d.tapIcon(theme.MediaPhotoIcon())
 	const code = "t=20261218T1830&s=1234.50&fn=9960440300000000&i=12345&fp=1234567890&n="
 	if !read(code + "2") {
 		t.Fatal("the QR code of a receipt is not taken")

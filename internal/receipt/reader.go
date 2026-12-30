@@ -2,12 +2,14 @@ package receipt
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"image"
 	"math"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -17,11 +19,13 @@ type Network func(input []float32, h, w int) (output []float32, shape []int, err
 // Script reads lines printed in one alphabet, and in Latin letters and digits.
 type Script struct {
 	Read    Network
-	Letters []string // what each class of the output after the first, blank one stands for
+	Letters []string       // what each class of the output after the first, blank one stands for
+	Own     *regexp.Regexp // words no other script has
 }
 
 // Reader reads the text in pictures. The script of a receipt is not known before it is read, so each picture is read in
-// the next one of Scripts.
+// the next one of Scripts, until one of them finds words of its own: the next picture is of the same receipt. Two scripts
+// that both read a receipt in Latin letters go on in turn, as they hardly misread a number alike.
 type Reader struct {
 	Find    Network // where the text is
 	Scripts []Script
@@ -31,18 +35,28 @@ type Reader struct {
 // Lines gives the text of the picture line by line, top to bottom. A "?" stands for a digit that is not clear and for
 // what the edge of the picture cuts off: an amount without it would look as good as the right one.
 func (r *Reader) Lines(picture *image.Gray) ([]string, error) {
-	script := r.Scripts[r.turn%len(r.Scripts)]
-	r.turn++
 	boxes, tilt, err := r.find(picture)
 	if err != nil {
+		return nil, err
+	}
+	// A receipt has over 100 boxes. Five at once, each on one core, take a phone 2.5 s, and one by one on four cores 4.5 s.
+	script := r.Scripts[r.turn%len(r.Scripts)]
+	var reading sync.WaitGroup
+	errs, free := make([]error, len(boxes)), make(chan struct{}, 5)
+	for i := range boxes {
+		free <- struct{}{}
+		reading.Go(func() {
+			boxes[i].text, errs[i] = script.read(picture, boxes[i])
+			<-free
+		})
+	}
+	reading.Wait()
+	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
 	slices.SortFunc(boxes, func(a, b box) int { return cmp.Compare(a.right(tilt), b.right(tilt)) })
 	var lines [][]box
 	for _, b := range boxes {
-		if b.text, err = script.read(picture, b); err != nil {
-			return nil, err
-		}
 		if b.text == "" {
 			continue
 		}
@@ -66,6 +80,9 @@ func (r *Reader) Lines(picture *image.Gray) ([]string, error) {
 		}
 		texts[i] = strings.Join(words, " ")
 	}
+	if !slices.ContainsFunc(texts, script.Own.MatchString) {
+		r.turn++
+	}
 	return texts, nil
 }
 
@@ -77,6 +94,7 @@ type box struct {
 	x, y           float64 // centre
 	along          direction
 	length, height float64
+	core           float64 // the height the network marked, without the edges of the letters
 	text           string
 }
 
@@ -93,6 +111,40 @@ func (b box) off(next box) float64 {
 		return math.Inf(1)
 	}
 	return off
+}
+
+// apart gives the lines in b, a box tall for the usual one: the network takes two that nearly touch for one, and then reads
+// neither. Little ink lies between two lines, and through the middle of tall letters there is enough of it.
+func (b box) apart(p *image.Gray, usual float64) []box {
+	if b.height < 1.5*usual {
+		return []box{b}
+	}
+	h, w := int(b.height), max(int(b.length), 2)
+	grey, ink := b.cut(p, h, w, 0, 1), make([]float64, h)
+	for y := range h {
+		for x := 1; x < w; x++ {
+			ink[y] += math.Abs(float64(grey[y*w+x] - grey[y*w+x-1]))
+		}
+	}
+	edge := int((b.height - b.core) / 2)
+	core := slices.Sorted(slices.Values(ink[edge : h-edge]))
+	blank := .65 * core[len(core)/2]
+	var lines []box
+	for top := 0; top < h; top++ {
+		bottom := top
+		for bottom < h && ink[bottom] >= blank {
+			bottom++
+		}
+		v, tall := float64(top+bottom-h)/2, float64(bottom-top)
+		if tall > usual/4 && math.Abs(v) < b.core/2 { // the rest are edges of the lines above and below
+			lines = append(lines, box{x: b.x - v*b.along.y, y: b.y + v*b.along.x, along: b.along, length: b.length, height: 1.6 * tall})
+		}
+		top = bottom
+	}
+	if len(lines) < 2 {
+		return []box{b}
+	}
+	return lines
 }
 
 // cut reads the box out of the picture as the input of a network, h by w. Beyond the edge of the picture its last pixels
@@ -121,7 +173,7 @@ func (b box) cut(p *image.Gray, h, w int, mean, spread float64) []float32 {
 // find gives the boxes of text in the picture and the direction most of it runs in.
 func (r *Reader) find(p *image.Gray) (boxes []box, tilt direction, err error) {
 	size := p.Rect.Size()
-	scale := 960 / float64(max(size.X, size.Y))
+	scale := 1600 / float64(max(size.X, size.Y))
 	h, w := (int(float64(size.Y)*scale)+31)/32*32, (int(float64(size.X)*scale)+31)/32*32 // the network wants blocks of 32
 	whole := box{x: float64(w) / scale / 2, y: float64(h) / scale / 2, along: direction{1, 0}, length: float64(w) / scale, height: float64(h) / scale}
 	seen, shape, err := r.Find(whole.cut(p, h, w, .449, .226), h, w)
@@ -198,9 +250,18 @@ func (r *Reader) find(p *image.Gray) (boxes []box, tilt direction, err error) {
 			continue
 		}
 		grow := 1.6 * b.length * b.height / (b.length + b.height) // the network marks only the middle of the letters
-		boxes = append(boxes, box{x: b.x / scale, y: b.y / scale, along: b.along, length: (b.length + grow) / scale, height: (b.height + grow) / scale})
+		boxes = append(boxes, box{x: b.x / scale, y: b.y / scale, along: b.along, length: (b.length + grow) / scale, height: (b.height + grow) / scale, core: b.height / scale})
 	}
-	return boxes, tilt, nil
+	heights := make([]float64, len(boxes))
+	for i, b := range boxes {
+		heights[i] = b.height
+	}
+	slices.Sort(heights)
+	var lines []box
+	for _, b := range boxes {
+		lines = append(lines, b.apart(p, heights[len(heights)/2])...)
+	}
+	return lines, tilt, nil
 }
 
 var digit = regexp.MustCompile(`[\d?]`)

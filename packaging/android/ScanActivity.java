@@ -18,6 +18,7 @@ import android.media.ImageReader;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.util.Size;
 import android.view.Gravity;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
@@ -36,8 +37,10 @@ import java.util.Collections;
 // lines. No frame leaves the phone's memory.
 // It closes as soon as it is off the screen, so Android never brings it back without the app under it.
 public class ScanActivity extends Activity implements SurfaceHolder.Callback {
-    // The camera's frame, along the phone's long side. Android has every camera offer this size.
+    // The picture on the screen, along the phone's long side. Android has every camera offer this size.
     private static final int LONG = 1280, SHORT = 720;
+    // The frame that is read, if the camera offers it: a receipt has up to 48 letters in a line.
+    private static final Size FINE = new Size(1920, 1080);
 
     // All are in cmd/greedster/scan_android.go.
     private static native boolean scanned(String text); // whether the app takes it
@@ -168,9 +171,11 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
                 fail();
                 return;
             }
+            boolean fine = Arrays.asList(cameras.getCameraCharacteristics(back).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                    .getOutputSizes(ImageFormat.YUV_420_888)).contains(FINE);
             Integer degrees = cameras.getCameraCharacteristics(back).get(CameraCharacteristics.SENSOR_ORIENTATION);
             tilt = degrees == null ? 0 : degrees / 90;
-            frames = ImageReader.newInstance(LONG, SHORT, ImageFormat.YUV_420_888, 2);
+            frames = ImageReader.newInstance(fine ? FINE.getWidth() : LONG, fine ? FINE.getHeight() : SHORT, ImageFormat.YUV_420_888, 2);
             frames.setOnImageAvailableListener(this::arrived, null);
             cameras.openCamera(back, new CameraDevice.StateCallback() {
                 @Override
@@ -242,15 +247,16 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
             int stride = plane.getRowStride();
             byte[] grey = new byte[plane.getBuffer().remaining()];
             plane.getBuffer().get(grey);
-            reading.post(() -> read(grey, stride));
+            int width = image.getWidth(), height = image.getHeight();
+            reading.post(() -> read(grey, stride, width, height));
         }
     }
 
-    private void read(byte[] grey, int stride) {
+    private void read(byte[] grey, int stride, int width, int height) {
         boolean taken = false;
         try {
             BinaryBitmap frame = new BinaryBitmap(new HybridBinarizer(
-                    new PlanarYUVLuminanceSource(grey, stride, SHORT, 0, 0, LONG, SHORT, false)));
+                    new PlanarYUVLuminanceSource(grey, stride, height, 0, 0, width, height, false)));
             String code = new QRCodeReader().decode(frame, Collections.singletonMap(DecodeHintType.TRY_HARDER, true)).getText();
             taken = isOpen() && scanned(code);
         } catch (ReaderException e) {
@@ -258,7 +264,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         }
         if (!taken && isOpen() && getIntent().getBooleanExtra("print", false)) {
             int turned = getWindowManager().getDefaultDisplay().getRotation(); // the other way
-            byte[] lines = print(grey, stride, LONG, SHORT, (tilt - turned + 4) % 4);
+            byte[] lines = print(grey, stride, width, height, (tilt - turned + 4) % 4);
             taken = lines != null && isOpen() && printed(lines);
         }
         if (taken) {
