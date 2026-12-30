@@ -13,7 +13,7 @@ section() { # a name and its text; no text starts a line with "=== " itself
 section Greedster "$(cat LICENSE)"
 section Nunito "$(cat internal/ui/fonts/OFL.txt)"
 section 'Phosphor Icons' "$(cat internal/ui/icons/LICENSE)"
-# What comes from the images of packaging/Taskfile.yml and packaging/android/Dockerfile: the reader of QR codes on Android, and the runtimes that zig cc puts into the desktop builds.
+# What comes from the images of packaging/Taskfile.yml and packaging/android/Dockerfile: what reads QR codes and print on Android, and the runtimes that zig cc puts into the desktop builds.
 for file in packaging/licenses/*; do section "${file##*/}" "$(cat "$file")"; done
 
 modules=$(
