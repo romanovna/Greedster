@@ -8,32 +8,7 @@ import (
 	"slices"
 )
 
-// Upright is a camera's frame of w by h, each line stride bytes long, turned clockwise by so many quarters.
-func Upright(frame []byte, stride, w, h, quarters int) *image.Gray {
-	first, right, down := 0, 1, stride // where the picture's first pixel is in the frame, and how far the next ones are
-	switch quarters {
-	case 1:
-		first, right, down = (h-1)*stride, -stride, 1
-	case 2:
-		first, right, down = (h-1)*stride+w-1, -1, -stride
-	case 3:
-		first, right, down = w-1, stride, -1
-	}
-	if quarters%2 == 1 {
-		w, h = h, w
-	}
-	p := image.NewGray(image.Rect(0, 0, w, h))
-	for y := range h {
-		at := first + y*down
-		for i := y * w; i < (y+1)*w; i++ {
-			p.Pix[i] = frame[at]
-			at += right
-		}
-	}
-	return p
-}
-
-// direction is a unit vector along a line of text.
+// direction is a vector along a line of text, 1 long.
 type direction struct{ x, y float64 }
 
 // box is a rectangle around some words, turned along them.
@@ -43,6 +18,11 @@ type box struct {
 	length, height float64
 	core           float64 // the height the network marked, without the edges of the letters
 	text           string
+}
+
+// at is the point u along the box from its centre and v down across it.
+func (b box) at(u, v float64) (x, y float64) {
+	return b.x + u*b.along.x - v*b.along.y, b.y + u*b.along.y + v*b.along.x
 }
 
 // right and down are where the box is for someone who reads in the direction.
@@ -55,7 +35,8 @@ const headLength = 6
 // head is the beginning of a long box.
 func (b box) head() box {
 	if most := headLength * b.height; b.length > most {
-		b.x, b.y, b.length = b.x-(b.length-most)/2*b.along.x, b.y-(b.length-most)/2*b.along.y, most
+		b.x, b.y = b.at((most-b.length)/2, 0)
+		b.length = most
 	}
 	return b
 }
@@ -64,7 +45,8 @@ func (b box) head() box {
 func (r *Reader) boxes(p *image.Gray, scale float64) (found []box, tilt direction, err error) {
 	size := p.Rect.Size()
 	h, w := (int(float64(size.Y)*scale)+31)/32*32, (int(float64(size.X)*scale)+31)/32*32 // the network wants blocks of 32
-	all := box{x: float64(w) / scale / 2, y: float64(h) / scale / 2, along: direction{1, 0}, length: float64(w) / scale, height: float64(h) / scale}
+	length, height := float64(w)/scale, float64(h)/scale
+	all := box{x: length / 2, y: height / 2, along: direction{1, 0}, length: length, height: height}
 	marks, err := r.Find(all.cut(p, h, w, .449, .226), h, w)
 	if err != nil {
 		return nil, tilt, err
@@ -92,8 +74,8 @@ func (r *Reader) boxes(p *image.Gray, scale float64) (found []box, tilt directio
 			continue
 		}
 		grow := 1.6 * b.length * b.height / (b.length + b.height) // the network marks only the middle of the letters
-		found = append(found, box{x: b.x / scale, y: b.y / scale, along: b.along, length: (b.length + grow) / scale, height: (b.height + grow) / scale, core: b.height / scale})
-		heights = append(heights, (b.height+grow)/scale)
+		b.x, b.y, b.length, b.height, b.core = b.x/scale, b.y/scale, (b.length+grow)/scale, (b.height+grow)/scale, b.height/scale
+		found, heights = append(found, b), append(heights, b.height)
 	}
 	slices.Sort(heights)
 	var lines []box
@@ -166,8 +148,9 @@ func (g region) box(d direction) box {
 		u, v := at.right(d), at.down(d)
 		left, right, top, bottom = min(left, u), max(right, u), min(top, v), max(bottom, v)
 	}
-	u, v := (left+right)/2, (top+bottom)/2
-	return box{x: u*d.x - v*d.y, y: u*d.y + v*d.x, along: d, length: right - left + 1, height: bottom - top + 1}
+	b := box{along: d, length: right - left + 1, height: bottom - top + 1}
+	b.x, b.y = b.at((left+right)/2, (top+bottom)/2)
+	return b
 }
 
 // apart gives the lines in b, a box tall for the usual one: the network takes two that nearly touch for one, and then reads
@@ -194,7 +177,8 @@ func (b box) apart(p *image.Gray, usual float64) []box {
 		}
 		v, tall := float64(top+bottom-h)/2, float64(bottom-top)
 		if tall > usual/4 && math.Abs(v) < b.core/2 { // the rest are edges of the lines above and below
-			lines = append(lines, box{x: b.x - v*b.along.y, y: b.y + v*b.along.x, along: b.along, length: b.length, height: 1.6 * tall})
+			x, y := b.at(0, v)
+			lines = append(lines, box{x: x, y: y, along: b.along, length: b.length, height: 1.6 * tall})
 		}
 		top = bottom
 	}
@@ -216,7 +200,8 @@ func (b box) cut(p *image.Gray, h, w int, mean, spread float64) []float32 {
 		v := ((float64(i)+.5)/float64(h) - .5) * b.height
 		for j := range w {
 			u := ((float64(j)+.5)/float64(w) - .5) * b.length
-			x, y := b.x+u*b.along.x-v*b.along.y-.5, b.y+u*b.along.y+v*b.along.x-.5
+			x, y := b.at(u, v)
+			x, y = x-.5, y-.5 // from where the middle of the first pixel is
 			x0, y0 := math.Floor(x), math.Floor(y)
 			fx, fy, xi, yi := x-x0, y-y0, int(x0), int(y0)
 			top := at(xi, yi)*(1-fx) + at(xi+1, yi)*fx
@@ -264,15 +249,15 @@ func joined(line []*box) []*box {
 	all := line[:1:1]
 	for _, b := range line[1:] {
 		a := all[len(all)-1]
-		left := direction{a.x - a.length/2*a.along.x, a.y - a.length/2*a.along.y}
-		right := direction{b.x + b.length/2*b.along.x, b.y + b.length/2*b.along.y}
-		length := math.Hypot(right.x-left.x, right.y-left.y)
+		left, top := a.at(-a.length/2, 0)
+		right, bottom := b.at(b.length/2, 0)
+		length := math.Hypot(right-left, bottom-top)
 		if length >= a.length+b.length {
 			all = append(all, b)
 			continue
 		}
-		all[len(all)-1] = &box{x: (left.x + right.x) / 2, y: (left.y + right.y) / 2, length: length, height: max(a.height, b.height),
-			along: direction{(right.x - left.x) / length, (right.y - left.y) / length}}
+		all[len(all)-1] = &box{x: (left + right) / 2, y: (top + bottom) / 2, along: direction{(right - left) / length, (bottom - top) / length},
+			length: length, height: max(a.height, b.height)}
 	}
 	return all
 }

@@ -1,4 +1,6 @@
-// Package receipt reads a receipt the phone's camera sees: the QR code on it or, without one, its printed text.
+// Package receipt reads a receipt the phone's camera sees: the QR code on it (qr.go) or, without one, its printed text. For
+// that boxes.go finds where the text is, letters.go reads it, scan.go says what to read of a picture and when two of them
+// agree, and text.go finds the total, the date and the currency in the lines.
 package receipt
 
 import (

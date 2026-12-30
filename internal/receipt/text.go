@@ -119,11 +119,10 @@ var (
 	units  = lazy(`(?:` + anyOf("РУБ", "₽", "RUB", "บาท", "THB", "฿", "RP") + `)\.?`)
 	number = lazy(`\d[\d.,]*`)
 
-	// The end of the left one of two columns, with a sum of its own: ОКРУГЛЕНИЕ: 0.35 ИТОГ: 412.00
-	leftSum        = lazy(`\d[.,]\d\d *$`)
-	leftSumUnclear = lazy(`(?:[.,] ?[\d?]{1,2}|: ?\d \d\d) *$`)   // ?.35, 0 .35, .??, 0 35
-	subtotal       = lazy(`[A-ZА-Я?]$|(?:^|\PL)[S5?].{0,2}\PL*$`) // what stands before its "total", cut off or misread too
-	anyLetter      = lazy(`[\pL?]`)                               // a "?" may be one
+	// The end of the left one of two columns, with a sum of its own, clear or not: ОКРУГЛЕНИЕ: 0.35 ИТОГ: 412.00, ?.35, 0 .35, 0 35
+	leftSum   = lazy(`(?:[.,] ?[\d?]{1,2}|: ?\d \d\d) *$`)
+	subtotal  = lazy(`[A-ZА-Я?]$|(?:^|\PL)[S5?].{0,2}\PL*$`) // what stands before its "total", cut off or misread too
+	anyLetter = lazy(`[\pL?]`)                               // a "?" may be one
 )
 
 // totalOf finds the total: its line, sum, and the currency its words give away. The sum is 0 without a total and for one that
@@ -138,7 +137,7 @@ func totalOf(lines []string) (at int, sum int64, currency string) {
 			continue
 		}
 		head, rest := line[:words[0]], units().ReplaceAllString(line[words[1]:], " ")
-		if leftSum().MatchString(head) || n.currency == "RUB" && leftSumUnclear().MatchString(head) {
+		if n.currency == "RUB" && leftSum().MatchString(head) {
 			head, line = "", line[words[0]:]
 		}
 		if others().MatchString(line) || subtotal().MatchString(head) || n.strength == 1 && anyLetter().MatchString(head+rest) {
@@ -209,12 +208,13 @@ func amountIn(text, receipt, currency string, counted bool) (sum int64, clear bo
 		}
 		whole := strings.NewReplacer(".", "", ",", "").Replace(parts[1])
 		grouped, round := whole != parts[1], parts[2] == ""
-		if round && (currency == "RUB" || !grouped && (currency == "THB" || cents().MatchString(receipt))) || // 4500 for 45.00
-			currency == "" && len(whole) < 4 && thousands().MatchString(receipt) { // 15.50 for 15.500
-			return 0, false
-		}
+		pointLost := round && (currency == "RUB" || !grouped && (currency == "THB" || cents().MatchString(receipt))) // 4500 for 45.00
+		zeroLost := currency == "" && len(whole) < 4 && thousands().MatchString(receipt)                             // 15.50 for 15.500
 		value, err := ledger.EN.Parse(whole + "." + parts[2])
-		if err != nil && strings.Trim(whole+parts[2], "0") != "" || sum != 0 && value != sum {
+		if err != nil && strings.Trim(whole+parts[2], "0") == "" {
+			err = nil // Parse takes no 0.00
+		}
+		if pointLost || zeroLost || err != nil || sum != 0 && value != sum {
 			return 0, false
 		}
 		sum = value

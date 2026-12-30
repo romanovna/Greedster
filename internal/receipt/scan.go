@@ -2,27 +2,12 @@ package receipt
 
 import (
 	"cmp"
-	"errors"
-	"fmt"
 	"image"
-	"regexp"
 	"slices"
 	"strings"
-	"sync"
-	"unicode/utf8"
 
 	"greedster/internal/ledger"
 )
-
-// Network runs a neural network on a picture of 3 colour planes, each h by w.
-type Network func(input []float32, h, w int) (output []float32, err error)
-
-// Script reads lines printed in one alphabet, and in Latin letters and digits.
-type Script struct {
-	Read    Network
-	Letters []string       // what each class of the output after the first, blank one stands for
-	Own     *regexp.Regexp // words no other script has
-}
 
 // Reader reads the text in pictures, one at a time. The script of a receipt is not known before it is read, so each picture
 // is read in the next one of Scripts, until one of them finds words of its own: the next picture is of the same receipt. Two
@@ -71,21 +56,17 @@ func (s *Scan) agree(lines []string, today string) bool {
 
 // lines gives the text of the next picture line by line, as much of it as fromLines needs: after a picture with a total only
 // the part around it, to see whether that says the same.
-func (s *Scan) lines(r *Reader, picture *image.Gray) ([]string, error) {
+func (s *Scan) lines(r *Reader, picture *image.Gray) (found []string, err error) {
 	size := picture.Rect.Size()
 	scale := 1600 / float64(max(size.X, size.Y))
 	if at := int(s.total * float64(size.Y)); at > 0 {
 		s.total = 0
-		var found []string
 		for _, part := range []int{24, 12} { // the hand has moved a little, or more
 			around := image.Rect(0, at-size.Y/part, size.X, at+size.Y/part).Add(picture.Rect.Min)
 			lines, err := r.read(picture.SubImage(around).(*image.Gray), scale, false)
-			if err != nil {
-				return nil, err
-			}
 			found = texts(lines)
-			if _, sum, _ := totalOf(found); sum != 0 {
-				break
+			if _, sum, _ := totalOf(found); err != nil || sum != 0 {
+				return found, err
 			}
 		}
 		return found, nil
@@ -95,7 +76,7 @@ func (s *Scan) lines(r *Reader, picture *image.Gray) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := texts(lines)
+	found = texts(lines)
 	if at, sum, _ := totalOf(found); sum != 0 {
 		s.total = lines[at][0].y / float64(size.Y)
 	}
@@ -108,9 +89,9 @@ func (s *Scan) lines(r *Reader, picture *image.Gray) ([]string, error) {
 func (r *Reader) script() Script { return r.Scripts[r.turn%len(r.Scripts)] }
 
 // read reads the lines of the picture, top to bottom. All of a long receipt takes a phone over 2 s, so a picture where no
-// word names the total is dropped after the words. Else the lines of the total are read to their end and, if whole, of the
-// rest what may tell the date, the currency or that goods were returned.
-func (r *Reader) read(picture *image.Gray, scale float64, whole bool) ([][]*box, error) {
+// word names the total is dropped after the words. Else the lines of the total are read to their end and, with rest, of the
+// others what may tell the date, the currency or that goods were returned.
+func (r *Reader) read(picture *image.Gray, scale float64, rest bool) ([][]*box, error) {
 	boxes, tilt, err := r.boxes(picture, scale)
 	if err != nil {
 		return nil, err
@@ -128,7 +109,7 @@ func (r *Reader) read(picture *image.Gray, scale float64, whole bool) ([][]*box,
 			worth = append(worth, lines[i]...)
 			continue
 		}
-		if strength == 0 || !whole {
+		if strength == 0 || !rest {
 			continue
 		}
 		nearEnd := i < 8 || i > total // where Russian receipts have the date
@@ -153,7 +134,6 @@ var (
 	returned    = lazy(anyOf("ВОЗВРАТ"))
 	dateBegins  = lazy(`\d[./-]\d`)
 	numberFirst = lazy(`^[^\pL\d]*\d`)
-	digit       = lazy(`[\d?]`)
 )
 
 // ofGoods is for a line with a number first, hardly ever the total's.
@@ -219,113 +199,27 @@ func texts(lines [][]*box) (all []string) {
 	return all
 }
 
-// readAll reads the boxes, all of each or only its head, five at once: each on one core, they take a phone half the time that
-// one by one on four cores do.
-func (s Script) readAll(picture *image.Gray, boxes []*box, whole bool) error {
-	var working sync.WaitGroup
-	errs, free := make([]error, len(boxes)), make(chan struct{}, 5)
-	for i, b := range boxes {
-		free <- struct{}{}
-		working.Go(func() {
-			b.text, errs[i] = s.words(picture, *b, whole)
-			<-free
-		})
+// Upright is a camera's frame of w by h, each line stride bytes long, turned clockwise by so many quarters.
+func Upright(frame []byte, stride, w, h, quarters int) *image.Gray {
+	first, right, down := 0, 1, stride // where the picture's first pixel is in the frame, and how far the next ones are
+	switch quarters {
+	case 1:
+		first, right, down = (h-1)*stride, -stride, 1
+	case 2:
+		first, right, down = (h-1)*stride+w-1, -1, -stride
+	case 3:
+		first, right, down = w-1, stride, -1
 	}
-	working.Wait()
-	return errors.Join(errs...)
-}
-
-// words gives the text in the box: only of its head or, if whole, all of it with a closer look at a number. A "?" stands for
-// a digit that is not clear and for what the edge of the picture cuts off: an amount without it would look as good as the
-// right one.
-func (s Script) words(p *image.Gray, b box, whole bool) (string, error) {
-	if !whole {
-		b = b.head()
+	if quarters%2 == 1 {
+		w, h = h, w
 	}
-	if b.height > 1.5*b.length {
-		return "", nil
-	}
-	w := 48 * b.length / b.height
-	text, err := s.letters(p, b, w)
-	if err != nil || text == "" {
-		return "", err
-	}
-	// The network drops one of two equal digits in narrow print and sees gaps in wide print, so a number is read again with
-	// letters as wide as it likes them. Two numbers far apart in one box do not bear it: then fewer digits come out.
-	n, digits := utf8.RuneCountInString(strings.ReplaceAll(text, " ", "")), len(digit().FindAllString(text, -1))
-	if usual := 25 * float64(n); whole && digits > 2 && digits > n/4 && (usual < .85*w || usual > w/.85) {
-		again, err := s.letters(p, b, min(max(usual, w/2), 2*w))
-		if err != nil {
-			return "", err
-		}
-		if len(digit().FindAllString(again, -1)) >= digits {
-			text = again
+	p := image.NewGray(image.Rect(0, 0, w, h))
+	for y := range h {
+		at := first + y*down
+		for i := y * w; i < (y+1)*w; i++ {
+			p.Pix[i] = frame[at]
+			at += right
 		}
 	}
-	beyond := func(end float64) string {
-		x, y := b.x+end*b.along.x, b.y+end*b.along.y
-		if x < 0 || y < 0 || x > float64(p.Rect.Dx()) || y > float64(p.Rect.Dy()) {
-			return "?"
-		}
-		return ""
-	}
-	return beyond(-b.length/2) + text + beyond(b.length/2), nil
-}
-
-// letters reads the box as a strip w wide.
-func (s Script) letters(p *image.Gray, b box, w float64) (string, error) {
-	const h = 48 // what the networks are trained on
-	wide := max(h, int(w))
-	out, err := s.Read(b.cut(p, h, wide, .5, .5), h, wide)
-	if err != nil {
-		return "", err
-	}
-	classes := len(s.Letters) + 2 // the blank, the letters and the space
-	if len(out)%classes != 0 {
-		return "", fmt.Errorf("%d numbers do not fit %d letters", len(out), len(s.Letters))
-	}
-
-	type run struct { // steps one after another that saw the same
-		class, first int
-		sure         float32
-	}
-	var runs []run
-	for step := 0; len(out) > 0; step++ {
-		best := 0
-		for i, p := range out[:classes] {
-			if p > out[best] {
-				best = i
-			}
-		}
-		if len(runs) == 0 || runs[len(runs)-1].class != best {
-			runs = append(runs, run{class: best, first: step})
-		}
-		last := &runs[len(runs)-1]
-		last.sure = max(last.sure, out[best])
-		out = out[classes:]
-	}
-
-	var text strings.Builder
-	lastDigit := -1 // where it began, if the last letter is one
-	for _, r := range runs {
-		if r.class == 0 {
-			continue
-		}
-		if lastDigit >= 0 && r.first-lastDigit > 4 { // room for one more: a digit that is not printed or not seen
-			text.WriteByte(' ')
-		}
-		lastDigit = -1
-		letter := " "
-		if r.class < classes-1 {
-			letter = s.Letters[r.class-1]
-		}
-		if strings.Contains("0123456789", letter) {
-			lastDigit = r.first
-			if r.sure < .7 {
-				letter = "?"
-			}
-		}
-		text.WriteString(letter)
-	}
-	return strings.TrimSpace(text.String()), nil
+	return p
 }

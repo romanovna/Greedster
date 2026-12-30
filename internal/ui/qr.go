@@ -19,9 +19,9 @@ import (
 )
 
 // Scan shows what the phone's camera sees, under hint, and hands code the text of each QR code in view until code takes one.
-// With entry it also
-// reads the print of a receipt, on pictures without such a code, and hands entry what two readings agree on. failed hears that the camera cannot be used. All three may run off the UI goroutine. nil on a device without a scanner;
-// cmd/greedster sets it on Android.
+// With entry it also reads the print of a receipt, on pictures without such a code, and hands entry what two readings agree
+// on. failed hears that the camera cannot be used. All three may run off the UI goroutine. nil on a device without a
+// scanner; cmd/greedster sets it on Android.
 var Scan func(hint string, code func(text string) bool, entry func(e ledger.Entry), failed func())
 
 // Share opens the phone's own sheet of apps to send text by. nil on a computer; cmd/greedster sets it on Android.
