@@ -1,4 +1,4 @@
-# Layers from AGENTS.md: ledger is pure Go + SQLite, importer is pure Go, ui renders headless (no fyne app driver), main only wires, its platform included.
+# Layers from AGENTS.md: ledger is pure Go + SQLite, importer and receipt are pure Go, ui renders headless (no fyne app driver), main only wires, its platform included.
 version: 3
 allow:
   depOnAnyVendor: false
@@ -29,21 +29,24 @@ components:
   main: { in: cmd/greedster }
   ledger: { in: internal/ledger }
   importer: { in: internal/importer }
+  receipt: { in: internal/receipt }
   ui: { in: internal/ui }
   samples: { in: internal/samples } # made-up statements for tests and task samples; the app never imports it
   samples-cmd: { in: cmd/samples }
 
 deps:
   main:
-    mayDependOn: [ledger, ui]
+    mayDependOn: [ledger, ui, receipt]
     canUse: [fyne, fyne-app, fyne-driver, cgo]
   ledger:
     canUse: [sqlite]
   importer:
     mayDependOn: [ledger, samples] # samples from tests only
     canUse: [pdf]
+  receipt:
+    mayDependOn: [ledger]
   ui:
-    mayDependOn: [ledger, importer, samples] # samples from tests only: task arch checks cmd/greedster never links it
+    mayDependOn: [ledger, importer, receipt, samples] # samples from tests only: task arch checks cmd/greedster never links it
     canUse: [fyne]
   samples-cmd:
     mayDependOn: [samples]
