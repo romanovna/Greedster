@@ -78,6 +78,10 @@ _Avoid_: recurring payment, template, subscription, repeat rule
 An entry the app adds on its own for one month of a series.
 _Avoid_: copy, recurring entry
 
+**Receipt**:
+What a shop prints or shows for a purchase. The phone's camera reads its sum and date into a new entry, exactly from its QR code or, without one, from its print; a person checks and saves it.
+_Avoid_: check, slip
+
 **Statement**:
 An account statement in PDF issued by a bank, imported as entries.
 _Avoid_: extract, bank PDF
