@@ -3,10 +3,11 @@
 # It never sees the family's signing key: `fyne release` insists on one, so it gets a throwaway that ends with the container.
 set -eu
 version=$1 build=$2 app_id=$3; shift 3 # the rest goes to `fyne release`
-jar=$ANDROID_HOME/platforms/android-36/android.jar zxing=$ANDROID_HOME/zxing.jar
+jar=$ANDROID_HOME/platforms/android-36/android.jar zxing=$ANDROID_HOME/zxing.jar receipt=$ANDROID_HOME/receipt
 mkdir -p /tmp/app /tmp/java/classes
 cd /src
 cp -r go.mod go.sum cmd internal /tmp/app/
+cp "$receipt"/*.onnx /tmp/app/cmd/greedster/models/
 
 # Fyne reads these from the main package's folder. With icon layers there it compiles the manifest with aapt2, which knows attributes newer than Fyne's own table.
 cp packaging/android/Icon-*.png /tmp/app/cmd/greedster/
@@ -29,12 +30,13 @@ d8 --release --min-api 29 --lib "$jar" --output /work "$zxing" $(find classes -n
 
 keytool -genkeypair -keystore /tmp/throwaway -storepass throwaway -alias throwaway -keyalg RSA -dname CN=throwaway
 cd /tmp/app/cmd/greedster
-fyne release --os android/arm64 "$@" --app-id "$app_id" --name Greedster --icon /src/packaging/Icon.png --app-version "$version" --app-build "$build" \
+CGO_CFLAGS="-I$receipt" fyne release --os android/arm64 "$@" --app-id "$app_id" --name Greedster --icon /src/packaging/Icon.png --app-version "$version" --app-build "$build" \
   --keystore /tmp/throwaway --keystore-pass throwaway --key-pass throwaway --key-name throwaway
 
 # `fyne release` makes only a bundle for the store; bundletool turns it into an APK. HOME holds no debug key, so it stays unsigned.
-mkdir -p /tmp/bundle/base/dex
+mkdir -p /tmp/bundle/base/dex /tmp/bundle/base/lib/arm64-v8a
 cp /work/classes.dex /tmp/bundle/base/dex/
-(cd /tmp/bundle && zip -q /tmp/app/cmd/greedster/Greedster.aab base/dex/classes.dex)
+cp "$receipt/libonnxruntime.so" /tmp/bundle/base/lib/arm64-v8a/
+(cd /tmp/bundle && zip -qrD /tmp/app/cmd/greedster/Greedster.aab base) # -D: bundletool wants no entries for folders
 bundletool build-apks --mode=universal --bundle=Greedster.aab --output=/tmp/greedster.apks >/tmp/log 2>&1 || { cat /tmp/log >&2; exit 1; } # otherwise it only warns that the APK is unsigned
 unzip -p /tmp/greedster.apks universal.apk >/work/unsigned.apk

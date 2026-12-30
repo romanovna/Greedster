@@ -26,16 +26,22 @@ grep -q ':hasFragileUserData(.*=true$' /tmp/manifest || fail "uninstalling it wo
 
 unzip -p "$apk" classes.dex | cmp - /work/classes.dex || fail "Fyne's Java code without back.patch: Back breaks and typed amounts get lost"
 
-# Phones with 16 KB memory pages: the archive, then the library's segments and the end of its RELRO, which zipalign does not see.
+# Phones with 16 KB memory pages: the archive, then the segments of each library and the end of RELRO in ours, which zipalign does not see.
+# RELRO of ONNX Runtime ends off a page, but fills a segment of its own: nothing the library writes to later shares that page.
 zipalign -c -P 16 4 "$apk" || fail "the archive is not aligned to 16 KB"
-unzip -p "$apk" lib/arm64-v8a/libGreedster.so >/tmp/lib.so
-readelf -lW /tmp/lib.so >/tmp/segments
-grep -q LOAD /tmp/segments || fail "the library has no segments to check"
-! grep LOAD /tmp/segments | grep -qv '0x4000$' || fail "a segment of the library is not aligned to 16 KB"
+unzip -qj "$apk" 'lib/*' -d /tmp/lib
+for lib in libGreedster.so libonnxruntime.so; do [ -s /tmp/lib/$lib ] || fail "$lib is missing"; done
+for lib in /tmp/lib/*; do
+  readelf -lW "$lib" >/tmp/segments
+  grep -q LOAD /tmp/segments || fail "${lib##*/} has no segments to check"
+  ! grep LOAD /tmp/segments | grep -qv '0x4000$' || fail "a segment of ${lib##*/} is not aligned to 16 KB"
+done
 read -r _ _ address _ _ size _ <<END
-$(grep GNU_RELRO /tmp/segments)
+$(readelf -lW /tmp/lib/libGreedster.so | grep GNU_RELRO)
 END
-[ $(((address + size) % 16384)) = 0 ] || fail "RELRO of the library does not end on a 16 KB page"
+[ $(((address + size) % 16384)) = 0 ] || fail "RELRO of libGreedster.so does not end on a 16 KB page"
+
+! grep -q telemetry_1ds /tmp/lib/libonnxruntime.so || fail "this ONNX Runtime reports to Microsoft, and nothing of a family's leaves its devices"
 
 cp "$apk" "$out.partial"
 mv "$out.partial" "$out" # an interrupted copy never looks finished
