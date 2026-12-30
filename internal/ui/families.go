@@ -222,8 +222,10 @@ func (u *ui) leftRows(hide, refresh func()) []fyne.CanvasObject {
 		text := widget.NewRichText(line(familyName(l.Store), "", "", true), caption(when))
 		text.Truncation = fyne.TextTruncateEllipsis // the buttons keep their place on a phone
 		back := widget.NewButton(tr("Вернуть"), func() {
-			hide()
-			u.comeBack(l.Store)
+			u.asOwner(tr("Вернуться в семью"), func() { // whoever knows its code gets what is entered there
+				hide()
+				u.comeBack(l.Store)
+			})
 		})
 		forget := widget.NewButtonWithIcon("", theme.NewColoredResource(theme.DeleteIcon(), theme.ColorNameError), func() { u.confirmForget(l, refresh) })
 		forget.Importance = widget.LowImportance
@@ -447,9 +449,15 @@ const (
 
 // familyWay is the choice of the way into a family, on way. None is chosen for the person: a new family made by someone
 // who meant to join would never sync with the one meant. has: the ledger has entries already, which a new family keeps.
-func familyWay(way int, has bool, pick func(way int)) *widget.FormItem {
+// Only the phone's owner joins by a code: a stranger could carry the entries by CSV into a family of their own, and go on
+// getting those entered there. The code of a new family no stranger gets to see.
+func (u *ui) familyWay(way int, has bool, pick func(way int)) *widget.FormItem {
 	row, names := newPills([]string{tr("Новая семья"), tr("Войти по коду")}, func(w int) {
-		if w != way {
+		switch w {
+		case way:
+		case wayCode:
+			u.asOwner(tr("Войти по коду"), func() { pick(w) })
+		default:
 			pick(w)
 		}
 	})
@@ -525,7 +533,7 @@ func (u *ui) newFamily() {
 	var ask func()
 	ask = func() {
 		var d dialog.Dialog
-		items := []*widget.FormItem{familyWay(way, false, func(w int) {
+		items := []*widget.FormItem{u.familyWay(way, false, func(w int) {
 			way = w
 			d.Hide()
 			ask() // anew: a form cannot hide a field

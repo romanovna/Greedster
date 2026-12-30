@@ -88,7 +88,7 @@
          ignoreKey = false;
      }
  
-@@ -418,6 +434,17 @@
+@@ -418,6 +434,18 @@
  				GoNativeActivity.this.updateLayout();
  			}
  		});
@@ -103,10 +103,23 @@
 +				return v.onApplyWindowInsets(insets);
 +			}
 +		});
++		Owner.hideInRecents(this, Owner.hidden);
      }
  
      private void setupEntry() {
-@@ -493,25 +520,50 @@
+@@ -444,6 +472,11 @@
+ 
+ 	@Override
+     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
++        if (requestCode == Owner.REQUEST) {
++            Owner.answered(resultCode == Activity.RESULT_OK);
++            return;
++        }
++
+         // unhandled request
+         if (requestCode != FILE_OPEN_CODE && requestCode != FILE_SAVE_CODE) {
+             return;
+@@ -493,25 +526,59 @@
          updateSystemBarsAppearance(dark);
      }
  
@@ -131,6 +144,15 @@
 +    // Opens ScanActivity; Go cannot, as on its thread the VM finds only the system's classes.
 +    static void scan(String hint) {
 +        goNativeActivity.startActivity(new Intent(goNativeActivity, ScanActivity.class).putExtra("hint", hint));
++    }
++
++    // These two lead to Owner for the same reason.
++    static void askOwner(int question, String title) {
++        Owner.ask(goNativeActivity, question, title);
++    }
++
++    static void hideInRecents(boolean hide) {
++        Owner.hideInRecents(goNativeActivity, hide);
 +    }
 +
      private void updateSystemBarsAppearance(boolean dark) {

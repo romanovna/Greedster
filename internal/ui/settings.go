@@ -16,8 +16,9 @@ import (
 	"greedster/internal/ledger"
 )
 
-// settingsMenu fills the settings page with their list, sorted by what they are about: the family and the app itself, the
-// entries and files, how the app looks on this device. What takes one tap to do or to choose is done right from here.
+// settingsMenu fills the settings page with their list, sorted by what they are about: the family and the app itself, who
+// may open it, the entries and files, how the app looks on this device. What takes one tap to do or to choose is done
+// right from here.
 func (u *ui) settingsMenu() {
 	who, _ := u.store.Get("name") // on error the row goes without it
 	family := newMenuRow(newPicture(hamsterIcon(familyMood(u.store)), 32, 32), fmt.Sprintf(tr("Семья «%s»"), familyName(u.store)), func() { u.settings(false) }, tr("Пользователь, название и код"))
@@ -65,10 +66,13 @@ func (u *ui) settingsMenu() {
 	about := newMenuRow(hued(categoryColors[4], theme.InfoIcon()), tr("О программе"), u.aboutPage, news...)
 	about.setValue(appVersion())
 
+	security := container.NewVBox(groupTitle(tr("Безопасность")), menu(u.lockRow()))
+	security.Hidden = AskOwner == nil
 	u.setView(container.NewVBox(
 		pageTitle(tr("Настройки")),
 		menu(family, newMenuRow(hued(categoryColors[5], theme.HomeIcon()), tr("Все семьи"), u.familyList, u.aboutFamilies()...), sync,
 			newMenuRow(hued(categoryColors[0], theme.QuestionIcon()), tr("Как пользоваться"), u.guidePage), about),
+		security,
 		groupTitle(tr("Записи и файлы")),
 		// Arrows say where the data goes from the app: out of it up, into it down.
 		menu(

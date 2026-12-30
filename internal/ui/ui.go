@@ -51,7 +51,7 @@ var (
 )
 
 type ui struct {
-	w         fyne.Window
+	w         *lockWindow
 	home      *ledger.Home
 	running   map[*ledger.Store]*runningLedger // every ledger the device is in, at work
 	dismiss   map[fyne.CanvasObject]func()     // how to close each open dialog, by its overlay; nil for one that stays
@@ -63,6 +63,8 @@ type ui struct {
 	cancel    context.CancelFunc
 	overdue   ledger.Nudge   // starts the hourly part of that work, see wake
 	woke      time.Time      // when overdue was last nudged, by the wall clock
+	left      time.Time      // when the app last went off the screen, see lockAfter
+	unseen    []func()       // each hides a family code in sight, see inSight
 	day       time.Time      // the day last noticed, see newDay
 	bg        sync.WaitGroup // that work: the ledgers close only once it is over
 	parsing   sync.WaitGroup // files and backups read or built off the UI goroutine; stop and tests wait on it
@@ -220,8 +222,28 @@ func show(w fyne.Window, home *ledger.Home) *ui {
 		u.setUp()
 	}
 	fyne.CurrentApp().Lifecycle().SetOnEnteredForeground(u.wake)
+	fyne.CurrentApp().Lifecycle().SetOnExitedForeground(u.offScreen)
 	u.readLost() // last: it draws on what is built by now
+	u.lock()     // but for this, which hides it all
 	return u
+}
+
+// offScreen runs each time the app leaves the screen.
+func (u *ui) offScreen() {
+	u.left = now()
+	for _, hide := range u.unseen {
+		hide()
+	}
+	u.unseen = nil
+}
+
+// inSight has a family code just shown on a phone gone by hide once the app leaves the screen: the next to look at it may
+// not be the owner. Until then the list of recent apps does not picture it.
+func (u *ui) inSight(hide func()) {
+	if AskOwner != nil {
+		u.unseen = append(u.unseen, hide)
+		HideInRecents(true)
+	}
 }
 
 // stop ends the background work and waits for it, so the ledgers may close.
@@ -238,6 +260,11 @@ const wakeEvery = 10 * time.Minute
 // opens it for a minute: what fell due meanwhile must not wait for the next turn. Leaving the screen stops nothing:
 // the seconds before the freeze carry the entry just saved to the family, and a file being read or written stays whole.
 func (u *ui) wake() {
+	HideInRecents(u.locks() || len(u.unseen) > 0) // on Android 10 a code comes in sight before the app is back
+	// The phone's clock can be set back; the monotonic one cannot, but stands still while the phone sleeps.
+	if t := now(); t.Sub(u.left) >= lockAfter || t.Round(0).Sub(u.left.Round(0)).Abs() >= lockAfter {
+		u.lock()
+	}
 	ledger.RereadZone()
 	if u.store == nil {
 		return // no family opened
@@ -278,7 +305,7 @@ func monthOf(t time.Time) time.Time {
 
 func newUI(w fyne.Window, home *ledger.Home) *ui {
 	t := now().Round(0)
-	u := &ui{w: w, home: home, running: map[*ledger.Store]*runningLedger{}, dismiss: map[fyne.CanvasObject]func(){}, month: monthOf(t), woke: t, day: t, sync: syncState{heard: map[string]heard{}}}
+	u := &ui{w: &lockWindow{Window: w}, home: home, running: map[*ledger.Store]*runningLedger{}, dismiss: map[fyne.CanvasObject]func(){}, month: monthOf(t), woke: t, left: t, day: t, sync: syncState{heard: map[string]heard{}}}
 	u.ctx, u.cancel = context.WithCancel(context.Background())
 	u.lostBox = container.NewVBox()
 	w.Canvas().SetOnTypedKey(u.typedKey)
@@ -632,7 +659,7 @@ func (u *ui) withMonth(i int) bool { return i < 2 }
 // paintBars has a phone's clock white on the blue of edgeColor.
 func (u *ui) paintBars() {
 	bars := [2]string{themeChoice, themeChoice}
-	if above, _ := u.w.Canvas().InteractiveArea(); above.Y > 0 && u.withMonth(u.page) {
+	if above, _ := u.w.Canvas().InteractiveArea(); above.Y > 0 && u.withMonth(u.page) && !u.w.locked {
 		bars[0] = "dark"
 	}
 	if bars != u.bars {
@@ -1378,10 +1405,25 @@ func (u *ui) codeEntry(family string) *entry {
 	if family != "" { // before SetText: it builds the renderer, which takes the action item only once
 		code.Password = true // kept out of screenshots and screen sharing until asked for
 		show := widget.NewButtonWithIcon("", theme.VisibilityIcon(), nil)
-		show.OnTapped = func() {
-			code.Password = !code.Password
-			show.SetIcon(map[bool]fyne.Resource{true: theme.VisibilityIcon(), false: theme.VisibilityOffIcon()}[code.Password])
+		hide := func() {
+			code.Password = true
+			show.SetIcon(theme.VisibilityIcon())
 			code.Refresh()
+		}
+		reveal := func() {
+			code.Password = false
+			show.SetIcon(theme.VisibilityOffIcon())
+			code.Refresh()
+			u.inSight(hide)
+		}
+		// Whoever sees the code once has all the family's entries, later ones too, so an unlocked phone in hand is not enough.
+		guarded := func(do func()) func() { return func() { u.asOwner(tr("Код семьи"), do) } }
+		show.OnTapped = func() {
+			if code.Password {
+				guarded(reveal)()
+			} else {
+				hide()
+			}
 		}
 		inField := func() string { // a new code just read or pasted is given on, not the old one
 			if c, err := ledger.CleanFamilyCode(code.Text); err == nil {
@@ -1390,15 +1432,13 @@ func (u *ui) codeEntry(family string) *entry {
 			return family
 		}
 		buttons := container.NewGridWithColumns(2, show,
-			widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { copySecret(inField()) }),
-			widget.NewButtonWithIcon("", theme.NewThemedResource(drawing("qr-code")), func() { u.showQR(inField()) }))
+			widget.NewButtonWithIcon("", theme.ContentCopyIcon(), guarded(func() { copySecret(inField()) })),
+			widget.NewButtonWithIcon("", theme.NewThemedResource(drawing("qr-code")), guarded(func() { u.showQR(inField()) })))
 		if Scan != nil { // the family may have a new code
 			buttons.Add(widget.NewButtonWithIcon("", theme.MediaPhotoIcon(), func() {
 				u.scanCode(func(c string) {
 					code.SetText(c)
-					if code.Password { // the new code would look the same, as if nothing was read
-						show.OnTapped()
-					}
+					reveal() // hidden, the new code would look the same, as if nothing was read
 				})
 			}))
 		}
@@ -1438,6 +1478,10 @@ func (u *ui) formPage(title string, items []*widget.FormItem, onSubmit func() er
 	form.Validate() // as dialog.NewForm does: Save starts disabled while a field is invalid
 }
 
+// errAsking is no failure: the form stays as filled while the phone asks for its owner, who may close the question by
+// mistake. The answer goes on from there.
+var errAsking = errors.New("the phone asks for its owner")
+
 // pageForm is a form on the settings page; Save and Cancel go back to the list, but an error of onSubmit shows over the
 // form, which stays as filled.
 func (u *ui) pageForm(items []*widget.FormItem, onSubmit func() error) *widget.Form {
@@ -1445,7 +1489,10 @@ func (u *ui) pageForm(items []*widget.FormItem, onSubmit func() error) *widget.F
 	form.Orientation = widget.Vertical // labels above fields fit a phone
 	form.SubmitText, form.CancelText = tr("Сохранить"), tr("Отмена")
 	form.OnSubmit = func() {
-		if err := onSubmit(); err != nil {
+		switch err := onSubmit(); {
+		case errors.Is(err, errAsking):
+			return
+		case err != nil:
 			u.showError(err)
 			return
 		}
@@ -1580,19 +1627,33 @@ func (u *ui) settings(first bool) {
 			if has && left != nil && lerr == nil {
 				apart, lerr = u.store.Apart(left)
 			}
-			switch {
-			case own:
-				err = u.changeCode(c)
-			case lerr != nil:
-				err = lerr
-			case first && (alone && left == nil || !has):
-				err = u.addFamily(c, "", me) // back into a family left lately, or into this ledger
-			case left != nil && apart:
-				err = u.openBeside(c, left)
-			case lost || has && (family != "" || left != nil || first && c != fresh):
-				u.askFamily(c, left) // the same family's code or another's
-			default:
-				err = u.changeCode(c)
+			take := func() error {
+				switch {
+				case own:
+					return u.changeCode(c)
+				case lerr != nil:
+					return lerr
+				case first && (alone && left == nil || !has):
+					return u.addFamily(c, "", me) // back into a family left lately, or into this ledger
+				case left != nil && apart:
+					return u.openBeside(c, left)
+				case lost || has && (family != "" || left != nil || first && c != fresh):
+					u.askFamily(c, left) // the same family's code or another's
+					return nil
+				}
+				return u.changeCode(c)
+			}
+			if first || own || AskOwner == nil { // the first run asks sooner, in familyWay
+				err = take()
+			} else { // with a code of a stranger's own, what is entered on this phone would go to the stranger
+				u.asOwner(tr("Код семьи"), func() {
+					if err := take(); err != nil {
+						u.showError(err)
+						return
+					}
+					u.settingsMenu()
+				})
+				return errAsking
 			}
 		}
 		if first && err == nil {
@@ -1619,7 +1680,7 @@ func (u *ui) settings(first bool) {
 		if rows := u.leftRows(func() { d.Hide() }, func() { d.Hide(); u.settings(true) }); len(rows) > 0 {
 			items = append(items, widget.NewFormItem(tr("Вернуться в семью"), container.NewVBox(rows...)))
 		}
-		items = append(items, familyWay(way, has, func(w int) {
+		items = append(items, u.familyWay(way, has, func(w int) {
 			way = w
 			d.Hide()
 			greet() // anew: a form cannot hide a field

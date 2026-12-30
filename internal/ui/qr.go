@@ -45,7 +45,9 @@ func (u *ui) showQR(family string) {
 	qr.SetMinSize(fyne.NewSquareSize(280))
 	hint := widget.NewLabel(tr("На новом телефоне выберите «Войти по коду» и нажмите «QR». На уже настроенном нажмите значок камеры в поле «Код семьи»"))
 	hint.Wrapping = fyne.TextWrapWord
-	u.showFitted(dialog.NewCustom(fmt.Sprintf(tr("Семья «%s»"), familyName(u.store)), tr("Закрыть"), container.NewBorder(nil, hint, nil, nil, qr), u.w))
+	d := dialog.NewCustom(fmt.Sprintf(tr("Семья «%s»"), familyName(u.store)), tr("Закрыть"), container.NewBorder(nil, hint, nil, nil, qr), u.w)
+	u.showFitted(d)
+	u.inSight(d.Hide)
 }
 
 // A family code is always 56 letters, so one kind of QR code does: version 3 with error correction M, the smallest that

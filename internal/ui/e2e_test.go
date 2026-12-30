@@ -2566,6 +2566,9 @@ func TestE2ESettingsPage(t *testing.T) {
 	if d.drawn(d.u.title) {
 		t.Error("the blue header shows over the settings")
 	}
+	if strings.Contains(d.text(), "Безопасность") {
+		t.Error("a computer, which cannot ask for its owner, has settings of security")
+	}
 	d.familySettings()
 	d.form(field{tr("Название семьи"), "Петровы"})
 	if row := find(d.screen(), func(r *menuRow) bool { return r.title == fmt.Sprintf(tr("Семья «%s»"), "Петровы") }); row == nil {
