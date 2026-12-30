@@ -15,7 +15,7 @@ import (
 
 // The made-up networks see a line of text as a light bar with a dark square for each letter, its shade telling which one.
 const (
-	alphabet = "ИТОГЧЕКНДСВЗРАПХTOAL=.0123456789 "
+	alphabet = "ИТОГЧЕКНДСВЗРАПХTOALรวม=.0123456789 "
 	paper    = 255
 	bar      = 230
 )
@@ -136,7 +136,7 @@ func TestLinesInAHurry(t *testing.T) {
 	goods := []word{{60, 200, 0, "ЧЕК"}, {400, 200, 0, "=250.00"}}
 	whole := append([]word{{60, 700, 0, "ИТОГ"}, {400, 700, 0, "=1500.00"}, {60, 1100, 0, "НДС"}, {400, 1100, 0, "=250.00"}}, goods...)
 	middle := []word{{60, 200, 0, "12"}, {250, 200, 0, "ЧЕК"}, {500, 200, 0, "=250.00"}, {60, 700, 0, "ЧЕК"}, {230, 700, 0, "ИТОГ"}, {420, 700, 0, "=1500.00"}}
-	// Between the head of a Russian receipt and its total only goods returned are of interest.
+	// Between the head of a Russian or Thai receipt and its total only goods returned are of interest.
 	long := func(total string) (all []word, read []string) {
 		for i := range 8 {
 			all = append(all, word{60, 60 + 60*float64(i), 0, "ЧЕК"}, word{400, 60 + 60*float64(i), 0, "=250.00"})
@@ -147,6 +147,7 @@ func TestLinesInAHurry(t *testing.T) {
 		return all, read
 	}
 	russian, ends := long("ИТОГ")
+	thai, _ := long("รวม")
 	english, all := long("TOTAL")
 	s, r := new(Scan), newReader()
 	for i, c := range []struct {
@@ -165,14 +166,16 @@ func TestLinesInAHurry(t *testing.T) {
 		{middle, []string{"ЧЕК ИТОГ =1500.00"}},
 		{russian, append(ends, "ЧЕК 12.12.2012", "ЧЕК", "ВОЗВРАТ ПРИХОДА", "ИТОГ =1500.00", "ЧЕК 12.12.2012 КОД")},
 		{goods, nil},
+		{thai, append(ends, "ЧЕК 12.12.2012", "ЧЕК", "ВОЗВРАТ ПРИХОДА", "รวม =1500.00", "ЧЕК 12.12.2012 КОД")},
+		{goods, nil},
 		{english, append(all, "ЧЕК 12.12.2012 КОД", "ЧЕК =250.00", "ВОЗВРАТ ПРИХОДА", "TOTAL =1500.00", "ЧЕК 12.12.2012 КОД")},
 	} {
 		if got, err := s.lines(r, draw(c.words...)); err != nil || !slices.Equal(got, c.want) {
 			t.Errorf("picture %d: got %q, %v, want %q", i, got, err, c.want)
 		}
 	}
-	if s.Tries != 8 {
-		t.Errorf("%d pictures read whole, want 8", s.Tries)
+	if s.Tries != 9 {
+		t.Errorf("%d pictures read whole, want 9", s.Tries)
 	}
 	for range 2 { // the first is read around the total alone
 		if _, err := s.lines(r, draw()); err != nil {

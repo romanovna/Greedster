@@ -95,6 +95,8 @@ func TestFromLines(t *testing.T) {
 		{"a tip", "TIP AMT 5.00", 0, "", ""},
 		{"an English receipt", "Date 2026-12-19 / Sub Total 63,636 / PB1 (10%) 6,364 / Total 70,000 / Cash 100,000 / Change 30,000", 7000000, "", "2026-12-19"},
 		{"points between thousands", "SUBTOTAL 60.000 / TOTAL (Qty 2.00 60.000", 6000000, "", ""},
+		{"the currency close to the sum", "TOTAL $45.00 / AMOUNT DUE: 45.00EUR", 4500, "", ""},
+		{"a misread 8 of a Russian receipt", "ИТОГ =$45.00", 0, "", ""},
 		{"thousands and cents", "TOTAL 1,245.00", 124500, "", ""},
 		{"no signs in the number", "Total 156000", 15600000, "", ""},
 		{"no cents where others have them", "Coffee 45.00 / Total 4500", 0, "", ""},

@@ -105,7 +105,7 @@ func (r *Reader) read(picture *image.Gray, scale float64, rest bool) ([][]*box, 
 		return nil, err
 	}
 
-	total, strength, russian := named(lines)
+	total, strength, known := named(lines)
 	var worth []*box
 	for i, l := range lines {
 		if n, _ := namedIn(fold(text(l))); n.strength > 0 {
@@ -116,11 +116,11 @@ func (r *Reader) read(picture *image.Gray, scale float64, rest bool) ([][]*box, 
 		if strength == 0 || !rest {
 			continue
 		}
-		nearEnd := i < 8 || i > total // where Russian receipts have the date
+		nearEnd := i < 8 || i > total // where receipts have the date
 		for _, b := range l {
 			cut := b.length > headLength*b.height
 			switch {
-			case !russian,
+			case !known,
 				cut && returned().MatchString(fold(b.text)),
 				nearEnd && cut && dateBegins().MatchString(b.text),
 				nearEnd && b.text == "" && b.length > 3*b.height && !ofGoods(l): // unread, and as long as a date
@@ -173,16 +173,16 @@ func (s Script) skim(picture *image.Gray, lines [][]*box) error {
 }
 
 // named is the last of the lines whose words name the total the most strongly, how strongly, 0 for not at all, and whether
-// any line does it in Russian.
-func named(lines [][]*box) (at, strength int, russian bool) {
+// any line does it in Russian or Thai: else the currency and the sums of the others are needed to understand it.
+func named(lines [][]*box) (at, strength int, known bool) {
 	for i, l := range lines {
 		n, _ := namedIn(fold(text(l)))
 		if n.strength > 0 && n.strength >= strength {
 			at, strength = i, n.strength
 		}
-		russian = russian || n.currency == "RUB"
+		known = known || n.currency != ""
 	}
-	return at, strength, russian
+	return at, strength, known
 }
 
 // text is what has been read of a line.

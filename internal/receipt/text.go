@@ -115,9 +115,10 @@ var (
 	others = lazy(anyOf("НДС", "НАЛОГ", "СКИДК", "НАЛИЧН", "ПОЛУЧЕН", "СДАЧ", "БОНУС", "БАЛЛ", "БЕЗ", "%",
 		"TAX", "VAT", "GST", "DISC", "SAVING", "CASH", "CARD", "CHANGE", "TENDER", "POINT",
 		"ภาษี", "ส่วนลด", "ก่อน", "เงินสด", "เงินทอน", "คะแนน", "คงเหลือ"))
-	things = lazy(anyOf("ТОВАР", "ПОЗИЦ", "КОЛ", "ШТ", "ITEM", "QTY", "PCS", "ชิ้น", "รายการ")) // a number beside these counts them
-	units  = lazy(`(?:` + anyOf("РУБ", "₽", "RUB", "บาท", "THB", "฿", "RP") + `)\.?`)
-	number = lazy(`\d[\d.,]*`)
+	things  = lazy(anyOf("ТОВАР", "ПОЗИЦ", "КОЛ", "ШТ", "ITEM", "QTY", "PCS", "ชิ้น", "รายการ")) // a number beside these counts them
+	units   = lazy(`(?:` + anyOf("РУБ", "₽", "RUB", "บาท", "THB", "฿", "RP") + `)\.?`)
+	foreign = lazy(`[$€]|USD|EUR|CZK|PHP`) // only on a receipt that is neither Russian nor Thai: there a "$" is a misread 8
+	number  = lazy(`\d[\d.,]*`)
 
 	// The end of the left one of two columns, with a sum of its own, clear or not: ОКРУГЛЕНИЕ: 0.35 ИТОГ: 412.00, ?.35, 0 .35, 0 35
 	leftSum   = lazy(`(?:[.,] ?[\d?]{1,2}|: ?\d \d\d) *$`)
@@ -139,6 +140,9 @@ func totalOf(lines []string) (at int, sum int64, currency string) {
 		head, rest := line[:words[0]], units().ReplaceAllString(line[words[1]:], " ")
 		if n.currency == "RUB" && leftSum().MatchString(head) {
 			head, line = "", line[words[0]:]
+		}
+		if n.currency == "" {
+			rest = foreign().ReplaceAllString(rest, " ")
 		}
 		if others().MatchString(line) || subtotal().MatchString(head) || n.strength == 1 && anyLetter().MatchString(head+rest) {
 			continue
