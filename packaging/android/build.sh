@@ -7,7 +7,7 @@ jar=$ANDROID_HOME/platforms/android-36/android.jar zxing=$ANDROID_HOME/zxing.jar
 mkdir -p /tmp/app /tmp/java/classes
 cd /src
 cp -r go.mod go.sum cmd internal /tmp/app/
-cp "$receipt"/*.onnx /tmp/app/cmd/greedster/models/
+cp "$receipt"/*.onnx "$receipt"/*.txt /tmp/app/cmd/greedster/models/
 
 # Fyne reads these from the main package's folder. With icon layers there it compiles the manifest with aapt2, which knows attributes newer than Fyne's own table.
 cp packaging/android/Icon-*.png /tmp/app/cmd/greedster/

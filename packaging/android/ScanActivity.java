@@ -33,8 +33,8 @@ import com.google.zxing.qrcode.QRCodeReader;
 import java.util.Arrays;
 import java.util.Collections;
 
-// Shows what the back camera sees until the app takes the text of a QR code in it or, if it asks for print too, printed
-// lines. No frame leaves the phone's memory.
+// Shows what the back camera sees until the app takes the text of a QR code in it or, if it asks for print too, has read a
+// receipt. No frame leaves the phone's memory.
 // It closes as soon as it is off the screen, so Android never brings it back without the app under it.
 public class ScanActivity extends Activity implements SurfaceHolder.Callback {
     // The picture on the screen, along the phone's long side. Android has every camera offer this size.
@@ -44,8 +44,8 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
 
     // All are in cmd/greedster/scan_android.go.
     private static native boolean scanned(String text); // whether the app takes it
-    private static native byte[] print(byte[] grey, int stride, int width, int height, int quarters); // the lines printed there, null for none
-    private static native boolean printed(byte[] lines); // whether the app takes them
+    private static native boolean print(byte[] grey, int stride, int width, int height, int quarters); // whether the receipt is read
+    private static native void printed(); // hands it to the app, once it is sure that the scanner is still open
     private static native void failed(); // the camera cannot be used
 
     private volatile SurfaceHolder screen; // null while there is nothing to show the picture on
@@ -281,8 +281,10 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         }
         if (!taken && isOpen() && getIntent().getBooleanExtra("print", false)) {
             int turned = getWindowManager().getDefaultDisplay().getRotation(); // the other way
-            byte[] lines = print(grey, stride, width, height, (tilt - turned + 4) % 4);
-            taken = lines != null && isOpen() && printed(lines);
+            taken = print(grey, stride, width, height, (tilt - turned + 4) % 4) && isOpen();
+            if (taken) {
+                printed();
+            }
         }
         if (taken) {
             runOnUiThread(this::finish);

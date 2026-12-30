@@ -1,14 +1,12 @@
 package ui
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"slices"
 	"strings"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -20,11 +18,11 @@ import (
 	"greedster/internal/receipt"
 )
 
-// Scan shows what the phone's camera sees, under hint, and hands read the text of each QR code in view, and lines the
-// printed lines of each picture without a code that read takes, until one of the two takes what it gets. lines is nil if
-// nobody wants them. failed hears that the camera cannot be used. All three may run off the UI goroutine. nil on a device
-// without a scanner; cmd/greedster sets it on Android.
-var Scan func(hint string, read func(code string) bool, lines func(lines []string) bool, failed func())
+// Scan shows what the phone's camera sees, under hint, and hands code the text of each QR code in view until code takes one.
+// With entry it also
+// reads the print of a receipt, on pictures without such a code, and hands entry what two readings agree on. failed hears that the camera cannot be used. All three may run off the UI goroutine. nil on a device without a scanner;
+// cmd/greedster sets it on Android.
+var Scan func(hint string, code func(text string) bool, entry func(e ledger.Entry), failed func())
 
 // Share opens the phone's own sheet of apps to send text by. nil on a computer; cmd/greedster sets it on Android.
 var Share func(text string)
@@ -43,34 +41,14 @@ func (u *ui) scanCode(got func(code string)) {
 
 // scanReceipt hands got what a receipt in view of the camera tells of, with a hint to check it unless its QR code told.
 func (u *ui) scanReceipt(got func(e ledger.Entry, hint string)) {
-	var last ledger.Entry // of the latest print with a total: a misread one hardly comes out the same twice in a row
 	Scan(tr("Наведите камеру на QR-код чека или на строку с итогом"), func(code string) bool {
 		e, ok := receipt.FromQR(code)
 		if ok {
 			fyne.Do(func() { got(e, "") })
 		}
 		return ok
-	}, func(lines []string) bool {
-		e, ok := receipt.FromLines(lines, now().Format(time.DateOnly))
-		if !ok {
-			return false
-		}
-		before := last
-		if last = e; e.Amount != before.Amount {
-			return false
-		}
-		// One of the two may have missed the words that tell the currency or that the shop gave the money back.
-		e.Currency = cmp.Or(e.Currency, before.Currency)
-		if before.Kind == ledger.Income {
-			e.Kind = before.Kind
-		}
-		if e.Date == "" { // after a total the reader looks at that alone
-			e.Date = before.Date
-		} else if before.Date != "" && before.Date != e.Date {
-			e.Date = ""
-		}
-		fyne.Do(func() { got(e, tr("Прочитано с чека, проверьте сумму и дату")) })
-		return true
+	}, func(e ledger.Entry) {
+		fyne.Do(func() { got(e, tr("С чека. Проверьте сумму, валюту и дату")) })
 	}, u.noCamera(tr("Камера недоступна. Разрешите её для Greedster в настройках телефона или введите сумму вручную")))
 }
 

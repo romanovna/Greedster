@@ -71,7 +71,7 @@ func TestFromLines(t *testing.T) {
 		{"a sharp for the sign ≡", "ИТОГ #412.00", 41200, "RUB", ""},
 		{"a minus where no tills print =", "TOTAL -45.00", 0, "", ""},
 		{"goods returned", "ВОЗВРАТ ПРИХОДА / ИТОГ ≡550.00 / СНО: УСН доход-расход", -55000, "RUB", ""},
-		{"a card slip", "Сумма (Руб): 1480.00 / Комиссия за операцию 0 Руб.", 148000, "RUB", ""},
+		{"a card receipt", "Сумма (Руб): 1480.00 / Комиссия за операцию 0 Руб.", 148000, "RUB", ""},
 		{"only the tax is in sight", "СУММА НДС 20% =246.67 / НДС =246.67", 0, "", ""},
 		{"only the cash is in sight", "ВСЕГО ПОЛУЧЕНО НАЛИЧНЫМИ 5000.00 / СДАЧА 520.00", 0, "", ""},
 		{"the point is lost", "ИТОГ =148000", 0, "", ""},
@@ -87,8 +87,8 @@ func TestFromLines(t *testing.T) {
 		{"the head of a Thai table", "รายการ จำนวน ราคา รวม / 1 กาแฟ 57.00", 0, "", ""},
 		{"English words of a Thai shop", "ร้านตัวอย่าง / Coffee 57.00 / Total 57.00", 5700, "THB", ""},
 
-		{"a slip of a Thai bank", "TRACE:200345 / DATE/TIME:28, Dec,26 16:26:42 / REF#2: 4600-1800 / SAMT THB 45.00 / ***NO REFUND***", 4500, "THB", "2026-12-28"},
-		{"a slip in two pieces", "F AMT / THB 45. 00 / SN:V1E0600000", 4500, "THB", ""},
+		{"a card receipt of a Thai bank", "TRACE:200345 / DATE/TIME:28, Dec,26 16:26:42 / REF#2: 4600-1800 / SAMT THB 45.00 / ***NO REFUND***", 4500, "THB", "2026-12-28"},
+		{"its amount in two pieces", "F AMT / THB 45. 00 / SN:V1E0600000", 4500, "THB", ""},
 		{"the head of an English table", "QTY PRICE AMOUNT / 1 Coffee 45.00", 0, "", ""},
 		{"an amount of the tax", "VAT AMT 3.15", 0, "", ""},
 		{"a tip", "TIP AMT 5.00", 0, "", ""},
@@ -133,7 +133,7 @@ func TestFromLines(t *testing.T) {
 		if c.amount < 0 { // the shop gave it back
 			want.Kind, want.Amount = ledger.Income, -c.amount
 		}
-		if got, ok := FromLines(strings.Split(c.lines, " / "), today); got != want || ok != (c.amount != 0) {
+		if got, ok := fromLines(strings.Split(c.lines, " / "), today); got != want || ok != (c.amount != 0) {
 			t.Errorf("%s: got %+v, %v, want %+v", c.name, got, ok, want)
 		}
 	}

@@ -21,41 +21,37 @@ package main
 // static void release(JNIEnv *env, jstring s, const char *c) { (*env)->ReleaseStringUTFChars(env, s, c); }
 // static jsize length(JNIEnv *env, jbyteArray a) { return (*env)->GetArrayLength(env, a); }
 // static void copyOut(JNIEnv *env, jbyteArray a, jsize n, void *to) { (*env)->GetByteArrayRegion(env, a, 0, n, to); }
-// static jbyteArray copyIn(JNIEnv *env, const void *from, jsize n) {
-// 	jbyteArray a = (*env)->NewByteArray(env, n);
-// 	if (a) (*env)->SetByteArrayRegion(env, a, 0, n, from);
-// 	return a;
-// }
 import "C"
 
 import (
-	"image"
-	"strings"
 	"sync/atomic"
 	"unsafe"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver"
 
+	"greedster/internal/ledger"
+	"greedster/internal/receipt"
 	"greedster/internal/ui"
 )
 
 type scanning struct {
-	read   func(code string) bool
-	lines  func(lines []string) bool
-	failed func()
+	code    func(text string) bool
+	entry   func(e ledger.Entry)
+	failed  func()
+	receipt receipt.Scan
 }
 
 // scan is the last one asked for; Java's threads read it.
 var scan atomic.Pointer[scanning]
 
 func init() {
-	ui.Scan = func(hint string, read func(string) bool, lines func([]string) bool, failed func()) {
-		scan.Store(&scanning{read, lines, failed})
+	ui.Scan = func(hint string, code func(string) bool, entry func(ledger.Entry), failed func()) {
+		scan.Store(&scanning{code: code, entry: entry, failed: failed})
 		method := "scan"
-		if lines != nil {
+		if entry != nil {
 			method = "scanReceipt"
-			go readPrint(nil) // while the camera opens
+			go printReader() // while the camera opens
 		}
 		if err := tell(method, hint); err != nil {
 			failed()
@@ -81,61 +77,26 @@ func tell(method, text string) error {
 func Java_org_golang_app_ScanActivity_scanned(env *C.JNIEnv, _ C.jclass, text C.jstring) C.jboolean {
 	c := C.chars(env, text)
 	defer C.release(env, text, c)
-	if scan.Load().read(C.GoString(c)) {
+	if scan.Load().code(C.GoString(c)) {
 		return 1
 	}
 	return 0
 }
 
-// The print goes by way of Java, which alone knows whether the scanner is still open by the time it is read. As bytes: Java
-// writes some letters in a UTF-8 of its own.
-//
 //export Java_org_golang_app_ScanActivity_print
-func Java_org_golang_app_ScanActivity_print(env *C.JNIEnv, _ C.jclass, grey C.jbyteArray, stride, w, h, turn C.jint) C.jbyteArray {
-	print := strings.Join(readPrint(upright(goBytes(env, grey), int(stride), int(w), int(h), int(turn))), "\n")
-	if print == "" {
-		return 0
+func Java_org_golang_app_ScanActivity_print(env *C.JNIEnv, _ C.jclass, grey C.jbyteArray, stride, w, h, quarters C.jint) C.jboolean {
+	frame := make([]byte, C.length(env, grey))
+	C.copyOut(env, grey, C.jsize(len(frame)), unsafe.Pointer(unsafe.SliceData(frame)))
+	if readPrint(&scan.Load().receipt, receipt.Upright(frame, int(stride), int(w), int(h), int(quarters))) {
+		return 1
 	}
-	return C.copyIn(env, unsafe.Pointer(unsafe.StringData(print)), C.jsize(len(print)))
+	return 0
 }
 
 //export Java_org_golang_app_ScanActivity_printed
-func Java_org_golang_app_ScanActivity_printed(env *C.JNIEnv, _ C.jclass, print C.jbyteArray) C.jboolean {
-	if scan.Load().lines(strings.Split(string(goBytes(env, print)), "\n")) {
-		return 1
-	}
-	return 0
-}
-
-func goBytes(env *C.JNIEnv, a C.jbyteArray) []byte {
-	b := make([]byte, C.length(env, a))
-	C.copyOut(env, a, C.jsize(len(b)), unsafe.Pointer(unsafe.SliceData(b)))
-	return b
-}
-
-// upright is the camera's frame of w by h, each line stride bytes long, turned clockwise by so many quarters.
-func upright(frame []byte, stride, w, h, quarters int) *image.Gray {
-	first, right, down := 0, 1, stride // where the picture's first pixel is in the frame, and how far the next ones are
-	switch quarters {
-	case 1:
-		first, right, down = (h-1)*stride, -stride, 1
-	case 2:
-		first, right, down = (h-1)*stride+w-1, -1, -stride
-	case 3:
-		first, right, down = w-1, stride, -1
-	}
-	if quarters%2 == 1 {
-		w, h = h, w
-	}
-	p := image.NewGray(image.Rect(0, 0, w, h))
-	for y := range h {
-		at := first + y*down
-		for i := y * w; i < (y+1)*w; i++ {
-			p.Pix[i] = frame[at]
-			at += right
-		}
-	}
-	return p
+func Java_org_golang_app_ScanActivity_printed(*C.JNIEnv, C.jclass) {
+	s := scan.Load()
+	s.entry(s.receipt.Entry)
 }
 
 //export Java_org_golang_app_ScanActivity_failed

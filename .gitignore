@@ -11,8 +11,6 @@ fyne-cross/
 # Android signing keys are secrets: keep them out of git, back them up elsewhere
 *.keystore
 *.jks
-# networks that read receipts, put there by packaging/android/build.sh
-/cmd/greedster/models/*.onnx
 # task live screenshots: they show whatever was imported, real statements included
 test/live/out/
 # task package output (the installers) and task samples output

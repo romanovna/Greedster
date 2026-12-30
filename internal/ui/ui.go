@@ -1292,7 +1292,10 @@ func (u *ui) edit(e ledger.Entry) {
 		}
 		corner = widget.NewButtonWithIcon("", theme.MediaPhotoIcon(), func() {
 			u.scanReceipt(func(r ledger.Entry, check string) {
-				kind.SetSelected(kinds[map[string]int{ledger.Income: 1}[r.Kind]])
+				kind.SetSelected(kinds[0])
+				if r.Kind == ledger.Income {
+					kind.SetSelected(kinds[1])
+				}
 				amount.SetText(num().Amount(r.Amount))
 				hint(check)
 				if r.Date != "" {

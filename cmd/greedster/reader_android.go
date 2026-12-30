@@ -21,7 +21,7 @@ package main
 // 	return bad;
 // }
 // // One call for all of a run, as the tensor made of input points at Go's memory. The caller releases *output.
-// static OrtStatus *run(const OrtApi *ort, OrtSession *network, float *input, int64_t h, int64_t w, OrtValue **output, float **data, int64_t shape[4], size_t *sides) {
+// static OrtStatus *run(const OrtApi *ort, OrtSession *network, float *input, int64_t h, int64_t w, OrtValue **output, float **data, size_t *count) {
 // 	const char *in = "x", *out = "fetch_name_0"; // in every one of the networks
 // 	const int64_t planes[] = {1, 3, h, w};
 // 	OrtMemoryInfo *memory = NULL;
@@ -32,8 +32,7 @@ package main
 // 	if (!bad) bad = ort->Run(network, NULL, &in, (const OrtValue *const *)&picture, 1, &out, 1, output);
 // 	if (!bad) bad = ort->GetTensorMutableData(*output, (void **)data);
 // 	if (!bad) bad = ort->GetTensorTypeAndShape(*output, &info);
-// 	if (!bad) bad = ort->GetDimensionsCount(info, sides);
-// 	if (!bad) bad = ort->GetDimensions(info, shape, 4);
+// 	if (!bad) bad = ort->GetTensorShapeElementCount(info, count);
 // 	ort->ReleaseTensorTypeAndShapeInfo(info);
 // 	ort->ReleaseValue(picture);
 // 	ort->ReleaseMemoryInfo(memory);
@@ -52,6 +51,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"fyne.io/fyne/v2"
@@ -59,40 +59,34 @@ import (
 	"greedster/internal/receipt"
 )
 
-// The networks: find.onnx sees where the text is, the other two read it, each with the letters it knows. git has only the
-// letters: packaging/android/build.sh puts the networks beside them.
-//
 //go:embed models
 var models embed.FS
 
-// reader reads the print of receipts.
-var reader struct {
-	sync.Mutex // a scan just closed may be at its last frame when the next one starts
-	*receipt.Reader
-	failed bool // the scanner goes on with QR codes
-}
-
-// readPrint gives the printed lines of picture, none if this phone cannot read them. Without a picture it only gets ready,
-// which takes as long as a frame.
-func readPrint(picture *image.Gray) []string {
-	reader.Lock()
-	defer reader.Unlock()
-	if reader.failed {
-		return nil
-	}
-	var lines []string
-	var err error
-	if reader.Reader == nil {
-		reader.Reader, err = newReader()
-	}
-	if err == nil && picture != nil {
-		lines, err = reader.Lines(picture)
-	}
+// printReader loads the networks when first asked, which takes as long as a picture. nil if this phone cannot run them: the
+// scanner goes on with QR codes.
+var printReader = sync.OnceValue(func() *receipt.Reader {
+	r, err := newReader()
 	if err != nil {
-		reader.failed = true
+		fyne.LogError("Failed to load what reads receipts", err)
+	}
+	return r
+})
+
+var reading sync.Mutex // a scan just closed may be at its last picture when the next one starts
+
+// readPrint reads one more picture of the receipt; true once two agree on what it says.
+func readPrint(s *receipt.Scan, picture *image.Gray) bool {
+	r := printReader()
+	if r == nil {
+		return false
+	}
+	reading.Lock()
+	defer reading.Unlock()
+	agreed, err := s.Read(r, picture, time.Now().Format(time.DateOnly))
+	if err != nil {
 		fyne.LogError("Failed to read the print of a receipt", err)
 	}
-	return lines
+	return agreed
 }
 
 func newReader() (*receipt.Reader, error) {
@@ -135,21 +129,15 @@ func network(ort *C.OrtApi, name string, threads int) (receipt.Network, error) {
 	if err := failure(C.load(ort, unsafe.Pointer(&model[0]), C.size_t(len(model)), C.int(threads), &n)); err != nil {
 		return nil, err
 	}
-	return func(input []float32, h, w int) ([]float32, []int, error) {
+	return func(input []float32, h, w int) ([]float32, error) {
 		var output *C.OrtValue
 		var data *C.float
-		var sides [4]C.int64_t
 		var count C.size_t
-		bad := C.run(ort, n, (*C.float)(&input[0]), C.int64_t(h), C.int64_t(w), &output, &data, &sides[0], &count)
+		bad := C.run(ort, n, (*C.float)(&input[0]), C.int64_t(h), C.int64_t(w), &output, &data, &count)
 		defer C.releaseValue(ort, output)
 		if err := failure(bad); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		size, shape := 1, make([]int, count)
-		for i := range shape {
-			shape[i] = int(sides[i])
-			size *= shape[i]
-		}
-		return append([]float32(nil), unsafe.Slice((*float32)(data), size)...), shape, nil
+		return append([]float32(nil), unsafe.Slice((*float32)(data), count)...), nil
 	}, nil
 }

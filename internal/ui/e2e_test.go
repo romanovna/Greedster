@@ -1739,8 +1739,8 @@ func TestE2EFamilyByQR(t *testing.T) {
 	var read func(string) bool
 	var failed func()
 	defer func() { Scan = nil }()
-	Scan = func(_ string, r func(string) bool, lines func([]string) bool, f func()) {
-		if read, failed = r, f; lines != nil {
+	Scan = func(_ string, r func(string) bool, entry func(ledger.Entry), f func()) {
+		if read, failed = r, f; entry != nil {
 			t.Error("the scanner reads print in search of a family code")
 		}
 	}
@@ -1786,13 +1786,13 @@ func TestE2EFamilyByQR(t *testing.T) {
 	mama.wantRow("Транспорт", "Папа")
 }
 
-// TestE2EReceipt: the camera fills a new entry in from a receipt: by its QR code at once, by its print when two readings
-// in a row that found a total agree, with a hint to check it. What the receipt does not tell stays as it was.
+// TestE2EReceipt: the camera fills a new entry in from a receipt, by its QR code or, with a hint to check it, by its print.
+// What the receipt does not tell stays as it was.
 func TestE2EReceipt(t *testing.T) {
 	test.NewTempApp(t)
 	defer func(f func() time.Time) { now = f }(now)
 	now = func() time.Time { return time.Date(2026, 12, 20, 12, 0, 0, 0, time.Local) }
-	const hint = "Прочитано с чека, проверьте сумму и дату"
+	const hint = "С чека. Проверьте сумму, валюту и дату"
 	d := install(t, "Папа", family, "Русский")
 	d.tap("Добавить")
 	if b := find(d.screen(), func(b *widget.Button) bool { return b.Icon == theme.MediaPhotoIcon() }); b != nil {
@@ -1801,17 +1801,17 @@ func TestE2EReceipt(t *testing.T) {
 	d.tap("Отмена")
 
 	var read func(string) bool
-	var lines func([]string) bool
+	var printed func(ledger.Entry)
 	var failed func()
 	defer func() { Scan = nil }()
-	Scan = func(_ string, r func(string) bool, l func([]string) bool, f func()) { read, lines, failed = r, l, f }
-	filled := func(amount, currency, date string, printed bool) {
+	Scan = func(_ string, r func(string) bool, p func(ledger.Entry), f func()) { read, printed, failed = r, p, f }
+	filled := func(amount, currency, date string, check bool) {
 		t.Helper()
 		if a, c, day := d.value("Сумма"), d.value("Валюта"), d.item("Дата").(*dateField).date; a != amount || c != currency || day != date {
 			t.Errorf("the form has %s %s on %s, want %s %s on %s", a, c, day, amount, currency, date)
 		}
-		if shown := slices.Contains(d.screenTexts(), hint); shown != printed {
-			t.Errorf("the hint to check the sum shows: %t, want %t", shown, printed)
+		if shown := slices.Contains(d.screenTexts(), hint); shown != check {
+			t.Errorf("the hint to check the sum shows: %t, want %t", shown, check)
 		}
 	}
 
@@ -1829,47 +1829,20 @@ func TestE2EReceipt(t *testing.T) {
 	if read("https://example.com/menu") {
 		t.Error("took a QR code that is no receipt's")
 	}
-	right, wrong := []string{"COFFEE HOUSE", "TOTAL 84.30"}, []string{"COFFEE HOUSE", "TOTAL 34.30"}
-	for i, print := range [][]string{right, wrong, right, {"THANK YOU"}} {
-		if lines(print) {
-			t.Fatalf("took reading %d, %q, before a second one agreed", i, print)
-		}
-	}
 	filled("", "USD", "2026-12-19", false)
-	if !lines(right) {
-		t.Fatal("two readings agree, and the total is not taken")
-	}
+	printed(ledger.Entry{Kind: ledger.Expense, Amount: 8430})
 	filled("84,30", "USD", "2026-12-19", true)
 	d.set(d.item("Сумма"), "85")
 	filled("85", "USD", "2026-12-19", false)
 
-	// The same print again, then the QR code of goods returned: exact, so nothing is left to check.
 	d.tapIcon(theme.MediaPhotoIcon())
-	if lines(right) {
-		t.Error("a reading of the scan before counts in this one")
-	}
-	lines(right)
-	filled("84,30", "USD", "2026-12-19", true)
-
-	// Two pictures are read in two alphabets: one alone may know the currency, and a date they differ in is misread.
-	d.tapIcon(theme.MediaPhotoIcon())
-	lines([]string{"17.12.2026", "TOTAL 84.30"})
-	lines([]string{"11.12.2026", "ร้านกาแฟเชียงใหม่", "TOTAL 84.30"})
-	filled("84,30", "THB", "2026-12-19", true)
-	d.tapIcon(theme.MediaPhotoIcon())
-	lines([]string{"17.12.2026", "TOTAL 84.30"})
-	lines([]string{"TOTAL 84.30"}) // the second look is at the total alone
+	printed(ledger.Entry{Kind: ledger.Income, Date: "2026-12-17", Amount: 8430, Currency: "THB"})
 	filled("84,30", "THB", "2026-12-17", true)
-	d.set(d.item("Дата"), "2026-12-19")
-
-	d.tapIcon(theme.MediaPhotoIcon())
-	lines([]string{"ВОЗВРАТ ПРИХОДА", "ИТОГ 84.30"})
-	lines([]string{"ИТОГ 84.30"})
-	filled("84,30", "RUB", "2026-12-19", true)
 	if k := d.item("Тип").(*kindToggle).Selected; k != "Доход" {
 		t.Errorf("goods returned by print are %s", k)
 	}
 
+	// By a QR code all is exact, so nothing is left to check.
 	d.tapIcon(theme.MediaPhotoIcon())
 	const code = "t=20261218T1830&s=1234.50&fn=9960440300000000&i=12345&fp=1234567890&n="
 	if !read(code + "2") {
