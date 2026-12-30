@@ -119,7 +119,7 @@
          // unhandled request
          if (requestCode != FILE_OPEN_CODE && requestCode != FILE_SAVE_CODE) {
              return;
-@@ -493,25 +526,65 @@
+@@ -493,25 +526,69 @@
          updateSystemBarsAppearance(dark);
      }
  
@@ -144,6 +144,10 @@
 +    // Opens ScanActivity; Go cannot, as on its thread the VM finds only the system's classes.
 +    static void scan(String hint) {
 +        goNativeActivity.startActivity(new Intent(goNativeActivity, ScanActivity.class).putExtra("hint", hint));
++    }
++
++    static void scanReceipt(String hint) {
++        goNativeActivity.startActivity(new Intent(goNativeActivity, ScanActivity.class).putExtra("hint", hint).putExtra("print", true));
 +    }
 +
 +    // In the app's own task Android 10 shows the sheet, with the text on it, in the list of recent apps.

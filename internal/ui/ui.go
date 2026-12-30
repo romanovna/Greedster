@@ -1268,11 +1268,12 @@ func (u *ui) edit(e ledger.Entry) {
 	}
 
 	title := tr("Новая запись")
+	sum := widget.NewFormItem(tr("Сумма"), amount)
 	items := []*widget.FormItem{
 		widget.NewFormItem(tr("Тип"), kind),
 		widget.NewFormItem(tr("Дата"), date),
 		widget.NewFormItem(tr("Категория"), category),
-		widget.NewFormItem(tr("Сумма"), amount),
+		sum,
 		widget.NewFormItem(tr("Валюта"), currency),
 		widget.NewFormItem(tr("Заметка"), note),
 	}
@@ -1280,6 +1281,33 @@ func (u *ui) edit(e ledger.Entry) {
 	var corner fyne.CanvasObject
 	var d dialog.Dialog
 	shown := e
+	if e.ID == "" && Scan != nil {
+		hint := func(text string) {
+			sum.HintText = text
+			_ = amount.Validate() // redraws the hint
+		}
+		amount.OnChanged = func(string) {
+			if sum.HintText != "" { // typed over, the sum is not the receipt's any more
+				hint("")
+			}
+		}
+		corner = widget.NewButtonWithIcon("", theme.MediaPhotoIcon(), func() {
+			u.scanReceipt(func(r ledger.Entry, check string) {
+				kind.SetSelected(kinds[0])
+				if r.Kind == ledger.Income {
+					kind.SetSelected(kinds[1])
+				}
+				amount.SetText(num().Amount(r.Amount))
+				hint(check)
+				if r.Date != "" {
+					date.SetDate(r.Date)
+				}
+				if r.Currency != "" {
+					currency.SetSelected(r.Currency)
+				}
+			})
+		})
+	}
 	if e.ID != "" {
 		title = tr("Изменить запись")
 		if e.Confirmed() {

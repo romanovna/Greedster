@@ -52,6 +52,9 @@ func (u *ui) guide() (entries, totals, family []tip) {
 		{"", categoryColors[4], theme.HistoryIcon(), tr("Ежемесячные записи"), tr("Отметьте в записи «Повторять каждое…», и такая же будет появляться сама каждый месяц. Удобно для квартплаты, подписок и зарплаты."), "", u.addFromDock},
 		{"", "", hamsterIcon(moodPlus), tr("Хомяк"), tr("Показывает, чем закончится месяц: грустит, если расходы превысят доходы, и доволен, если останется хотя бы пятая часть дохода."), "", list},
 	}
+	if Scan != nil {
+		entries = slices.Insert(entries, 1, tip{"", categoryColors[5], theme.MediaPhotoIcon(), tr("Записать по чеку"), tr("Нажмите в новой записи значок камеры и наведите её на чек: сумма и дата впишутся сами."), "", u.addFromDock})
+	}
 	totals = []tip{
 		{"overview", categoryColors[0], chartIcon, tr("Обзор"), tr("Доходы и расходы в сравнении с прошлым месяцем и с этим же месяцем год назад. Ниже видно, сколько осталось до обычных расходов."), "", section(sectionOverview)},
 		{"categories", categoryColors[4], drawing("basket"), tr("Категории"), tr("Нажмите на категорию, чтобы увидеть, в каких магазинах и сколько потрачено за месяц, за 12 месяцев или за всё время."), "", section(sectionCategories)},

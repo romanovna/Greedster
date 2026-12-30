@@ -11,6 +11,7 @@ A family income and expense tracker. Every device keeps its own copy of the entr
 - "Totals": the month against last month and last year, a forecast for its end, categories, a calendar of spending, and trends over years.
 - A hamster that shows how the month goes: sad when spending outruns income, happy when at least a fifth of the income is saved.
 - Monthly entries: tick "Repeat monthly on the 16th" in an entry's form, and the app adds the same entry every month. Unticking it stops the repeat on every device; deleting one entry skips only that month.
+- On an Android phone, a new entry from a receipt: point the camera at it, and the sum and date fill in from its QR code or its print.
 - Categories of your own, with an icon the whole family sees.
 - Import of bank statements in PDF. Export to CSV for Excel, and import back.
 - Several families on one device, each synced only with its own devices: "Settings" → "All families".
@@ -93,4 +94,4 @@ Development rules and the data format are in [AGENTS.md](AGENTS.md). How the app
 
 ## License
 
-© 2026 romanovna. [GNU GPL v3.0 or later](LICENSE). The app also contains the work of others: Go modules, the Nunito font, the [Phosphor](https://phosphoricons.com) category icons and, on Android, the QR code reader [ZXing](https://github.com/zxing/zxing). All their licenses are in [internal/ui/licenses.txt](internal/ui/licenses.txt) and in the app, in "Settings" → "About" → "Licenses".
+© 2026 romanovna. [GNU GPL v3.0 or later](LICENSE). The app also contains the work of others: Go modules, the Nunito font, the [Phosphor](https://phosphoricons.com) category icons and, on Android, the QR code reader [ZXing](https://github.com/zxing/zxing), and [ONNX Runtime](https://github.com/microsoft/onnxruntime) with the networks of [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), which read the print of receipts. All their licenses are in [internal/ui/licenses.txt](internal/ui/licenses.txt) and in the app, in "Settings" → "About" → "Licenses".

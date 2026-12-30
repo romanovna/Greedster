@@ -15,30 +15,57 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"greedster/internal/ledger"
+	"greedster/internal/receipt"
 )
 
-// Scan shows what the phone's camera sees, under hint, and hands read the text of each QR code in view until read takes
-// one. failed hears that the camera cannot be used. Both may run off the UI goroutine. nil on a device without a scanner;
-// cmd/greedster sets it on Android.
-var Scan func(hint string, read func(text string) bool, failed func())
+// Scan shows what the phone's camera sees and hands code the text of each QR code in view until code takes one. With entry it
+// also reads the print of a receipt, beside the search for a code, and hands entry what two readings agree on. hint gives the
+// words over the picture after so many tries in a row that found text but no such agreement. failed hears that the camera
+// cannot be used. All four may run off the UI goroutine. nil on a device without a scanner; cmd/greedster sets it on Android.
+var Scan func(hint func(tries int) string, code func(text string) bool, entry func(e ledger.Entry), failed func())
 
 // Share opens the phone's own sheet of apps to send text by. nil on a computer; cmd/greedster sets it on Android.
 var Share func(text string)
 
 // scanCode hands got the family code the camera reads. Other QR codes in view are passed by.
 func (u *ui) scanCode(got func(code string)) {
-	Scan(tr("Наведите камеру на QR-код семьи на другом устройстве"), func(text string) bool {
-		family, err := ledger.CleanFamilyCode(text)
+	aim := tr("Наведите камеру на QR-код семьи на другом устройстве")
+	Scan(func(int) string { return aim }, func(code string) bool {
+		family, err := ledger.CleanFamilyCode(code)
 		if err != nil {
 			return false
 		}
 		fyne.Do(func() { got(family) })
 		return true
-	}, func() {
-		fyne.Do(func() {
-			u.showError(errors.New(tr("Камера недоступна. Разрешите её для Greedster в настройках телефона или введите код семьи вручную")))
-		})
-	})
+	}, nil, u.noCamera(tr("Камера недоступна. Разрешите её для Greedster в настройках телефона или введите код семьи вручную")))
+}
+
+// scanReceipt hands got what a receipt in view of the camera tells of, with a hint to check it unless its QR code told.
+func (u *ui) scanReceipt(got func(e ledger.Entry, hint string)) {
+	aim, wait := tr("Наведите камеру на QR-код чека или на строку с итогом"), tr("Вижу текст, ищу сумму. Не двигайте телефон")
+	closer := tr("Сумму пока не разобрать. Поднесите камеру ближе к строке с итогом")
+	Scan(func(tries int) string {
+		switch {
+		case tries == 0:
+			return aim
+		case tries < 6: // about 7 s
+			return wait
+		}
+		return closer
+	}, func(code string) bool {
+		e, ok := receipt.FromQR(code)
+		if ok {
+			fyne.Do(func() { got(e, "") })
+		}
+		return ok
+	}, func(e ledger.Entry) {
+		fyne.Do(func() { got(e, tr("С чека. Проверьте сумму, валюту и дату")) })
+	}, u.noCamera(tr("Камера недоступна. Разрешите её для Greedster в настройках телефона или введите сумму вручную")))
+}
+
+// noCamera shows text, what to do without a camera, when a scan finds it has none.
+func (u *ui) noCamera(text string) (failed func()) {
+	return func() { fyne.Do(func() { u.showError(errors.New(text)) }) }
 }
 
 // showQR shows the family code as a QR code for a phone to read.

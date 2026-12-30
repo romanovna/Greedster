@@ -8,7 +8,7 @@ How Greedster is built, one level above the code. The rules for changing it are 
 - No server and no account. Every device holds the whole ledger in its own SQLite file and syncs with the others over the home LAN.
 - Devices run different app versions, go offline for weeks and edit the same entries at the same time. The ledger must still converge on every device.
 - The worst bugs are lost data and devices that stop syncing. Every design choice below trades something else for these two.
-- The dependency budget is Fyne (UI), go-sqlite3 (storage) and gopdf (bank statements), and ZXing (reads QR codes) in the Android APK alone. Everything else is the Go standard library.
+- The dependency budget is Fyne (UI), go-sqlite3 (storage) and gopdf (bank statements), and in the Android APK alone ZXing (reads QR codes) and ONNX Runtime with networks of PaddleOCR (read the print of receipts). Everything else is the Go standard library.
 
 ## System context
 
@@ -58,6 +58,9 @@ flowchart TB
     subgraph importer["internal/importer (pure Go)"]
         parse["readers: CSV, PDF statements, family accounts and transfers"]
     end
+    subgraph receipt["internal/receipt (pure Go)"]
+        sum["a receipt's QR code or print: sum, date, currency"]
+    end
     subgraph ledger["internal/ledger (pure Go + SQLite)"]
         store["Store: cells, entries, monthly entries, totals, rates, meta"]
         lan["LAN: discovery, sync server, family file load, one for all families"]
@@ -74,7 +77,10 @@ flowchart TB
     main --> ledger
     ui --> ledger
     ui --> importer
+    ui --> receipt
+    main -->|"Android: runs its networks"| receipt
     importer --> ledger
+    receipt --> ledger
     home --> store
     home --> dev
     store --> db
@@ -86,9 +92,10 @@ flowchart TB
 
 | Package | Owns | Must not |
 |---|---|---|
-| `cmd/greedster` | Creating the Fyne app and window, opening the device's `Home`, asking a phone for its time zone | Hold any logic |
+| `cmd/greedster` | Creating the Fyne app and window, opening the device's `Home`, asking a phone for its time zone and camera, running the networks that read print | Hold any logic |
 | `internal/ui` | Screens, dialogs, import questions and progress, translations, theme | Import `fyne.io/fyne/v2/app`, so tests render it headless |
 | `internal/importer` | Bank statements in PDF, CSV parsing, family accounts and transfers within the family, the shops notes name and their categories | Import Fyne (parsing runs off the UI goroutine), or write to the store |
+| `internal/receipt` | What the QR code of a receipt says, the way from a camera's picture to its printed lines, the total and date in them | Import Fyne or C: the networks come to it as functions, so its tests need neither them nor a phone |
 | `internal/ledger` | Storage, sync, crypto, rates, backups, amounts | Import Fyne |
 | `internal/samples`, `cmd/samples` | Made-up bank statements and CSV files. The PDF import tests build their fixtures from them, and `task samples` writes them out for trying imports by hand | Be linked into `cmd/greedster`, or hold real statements' data |
 
@@ -396,6 +403,7 @@ What each screen shows is in the code. Here is what a change to them must not br
 - The search (`internal/ui/search.go`, `topics.go`) stores nothing: topics, periods and what was typed live in the code and in memory. It says how it understood the days and amounts, so a query misunderstood does not pass for "spent nothing".
 - The date field is a calendar of the app's own, not Fyne's `DateEntry`, which takes the week's first day from the system locale. A date stays a `"2006-01-02"` string with no time of day to slip into another zone.
 - The family code shows as a QR code (`qr.go`), drawn by the app: its 56 letters, so a phone reads the same code a person would type. `ui.Scan`, set by `cmd/greedster/scan_android.go`, opens the scanner; the code lands in the field and the person saves the form.
+- The same scanner fills in a new entry from a receipt, and never saves it: only the QR code is exact. Without a code the print is read (`receipt.Scan`), and a total counts once two pictures agree on it, as one caught in motion loses digits. The form then asks to check it. A phone reads a long receipt whole in over 2 s, so only what may tell the total, the date and the currency is read, and the second picture only around the total.
 - A locked window (`lockWindow`) holds nothing but the lock: the pages and dialogs wait outside it, a form as it was filled, and what background work opens meanwhile joins them. A lock drawn over them would let such a dialog out on top, and would go with one that closes under it. So every window and canvas of the app is reached through `lockWindow`, never the one Fyne made.
 - A form that cannot save, as on a full disk, stays open as filled under the error, and the next Save finishes what the first began: an entry saved without its monthly rule is then edited, not added again.
 - Escape, and Back on a phone, closes what is on top as its own Cancel does. Fyne gives a key only to the widget in focus, so the search and the fields of dialogs are types of our own that pass these keys on (`internal/ui/keys.go`), and every dialog opens through `openDialog`. What Fyne opens over its file dialogs by itself, `fileWindow` makes close the same way. With nothing to close, Back goes through the pages seen, then leaves the app (`goBack`).
@@ -408,7 +416,7 @@ What each screen shows is in the code. Here is what a change to them must not br
 
 | Level | Where | What it proves |
 |---|---|---|
-| Unit | `internal/ledger/*_test.go`, `internal/importer/*_test.go`, `internal/ui/*_test.go` | Merge rules, amounts, crypto, backups; CSV and PDF parsing; translations, categories and UI logic |
+| Unit | `internal/ledger/*_test.go`, `internal/importer/*_test.go`, `internal/receipt/*_test.go`, `internal/ui/*_test.go` | Merge rules, amounts, crypto, backups; CSV and PDF parsing; codes and print of receipts; translations, categories and UI logic |
 | Protocol | `internal/ledger/protocol_test.go`, `testdata/` | Constants, `Cell` JSON, key derivation, import IDs and real sync bodies and family files of earlier versions still read |
 | Convergence | `internal/ledger/converge_test.go` | Random edits, deletes, category renames, imports, restores, deleted entries brought back, monthly entries, CSV files saved and loaded back, syncs, family files, restarts and copied databases end in the same cells on every device, with no amount in a currency or category of a kind it was not written with. A statement loaded, also again after restores, has each payment in once unless a person deleted it, and neither that nor bringing entries back counts a payment once more |
 | Windows | `task package:windows:test`: the `internal/ledger` tests on the Windows that WSL runs in | Backups, restore and the rest of the storage on Windows files; the tests that listen on the network are skipped, since Windows Firewall would ask about them |
@@ -434,13 +442,15 @@ What each screen shows is in the code. Here is what a change to them must not br
   - `fyne.patch`: how Fyne follows a finger, a window opened anew over itself, and files opened off the thread Android draws on. Only the Android build has it. Its tests are inside it, and `task package:android:test` runs them. The part in `internal/cache`, `widget` and `EnsureMinSize` is Fyne's own and goes with the next Fyne release. The rest may go once a release has the same, but the glide may not: Fyne's develop runs it by a clock of its own, which makes the scroll jerk.
   - `AndroidManifest.xml` turns `enableOnBackInvokedCallback` off, as Fyne does not register for the new callback and would never hear of the press, and keeps the app in one window (`singleTop`).
   - `Owner.java` asks for the phone's owner by Android's own `BiometricPrompt`, on Android 10 by the screen of its lock, as `BiometricPrompt` there refuses a phone without a sensor. It also hides the app in the list of recent apps. On Android 10 to 12 hiding it blocks screenshots too.
-  - `ScanActivity.java` is the scanner of QR codes, since Fyne has no camera. ZXing, a jar pinned by checksum in the `Dockerfile`, reads the frames in memory; none is stored or sent.
+  - `ScanActivity.java` is the scanner of QR codes and receipts, since Fyne has no camera. ZXing, a jar pinned by checksum in the `Dockerfile`, reads the frames in memory; none is stored or sent. For a receipt a frame is 3840 by 2160 where the camera can give it, else 1920 by 1080: people hold all of a receipt in view, and 48 letters in half the width of a smaller frame blur. A QR code is sought at half that size and beside the reading of print: it is exact, and waiting for each picture to be read it got one frame in a second.
+- The print of a receipt is read on the phone too (`cmd/greedster/reader_android.go`), by ONNX Runtime and three networks of PaddleOCR: one finds the text, one reads Cyrillic and one Thai, both with Latin. On 48 photos of real receipts they saw the right total 45 times, Tesseract 28. The `Dockerfile` pins them by checksum, and `build.sh` puts them into the APK as its assets; git has none of them. They add 23 MB to the APK, and about 200 MB of memory from the first print read until the app closes, 400 more at most while it reads. A phone that cannot run them reads QR codes only.
+- ONNX Runtime stays at 1.22.0: 1.32.0 carries Microsoft's telemetry, and `sign.sh` refuses a library with it.
 - The licenses of everything in the app are part of its binary (`internal/ui/licenses.txt`), not files beside it: most of them must go with every copy, an APK and an MSI have no common place for files, and a copied binary would lose them. `packaging/licenses.sh` collects them from the modules that the three platforms link, plus `packaging/licenses/` for what the build images add. It takes license files only: a notice that is only in a comment of someone's source is not found, except for the Wayland code in GLFW.
 - `FyneApp.toml` at the repository root carries the app ID, version, build number and the path of the icon; Android's package name is `ANDROID_ID` in `packaging/Taskfile.yml`. Android installs only a build whose number is not lower than that of the installed app.
 
 ## Known limits
 
-Each, except how far and when sync reaches, Google's rule, two deletes at once and what filing by choices misses, is marked in code with a `shortcut:` comment that says when to upgrade.
+Each, except how far and when sync reaches, Google's rule, two deletes at once, what filing by choices misses and how receipts are read, is marked in code with a `shortcut:` comment that says when to upgrade.
 
 | Limit | Upgrade when |
 |---|---|
@@ -453,5 +463,6 @@ Each, except how far and when sync reaches, Google's rule, two deletes at once a
 | A friend who never sends money back, or does so to a bank that names nobody (Sber, Halva, Bangkok Bank), is filed like a mechanic: after two like choices | Families find such transfers in a wrong category |
 | A match with a typed entry is a guess. Two wrong ones of like amounts, with payments to one person or to one shop the family never filed, and in one category, file the like payments there | Families find such payments in a wrong category |
 | An entry a person filed since the backup goes back to `Прочее` with the restore's timestamp, or their choice would win, so it passes for a person's choice too and follows no other | Families restore to undo filing: stamp the category one above the choice and mark it as the app's |
+| The print of a receipt gives its total, date and currency alone, in Russian, English or Thai. Two readings can agree on a wrong total, so a person checks it | Families shop where receipts are in other letters, or save wrong totals |
 | Halva statements are read for own money only; one with a purchase on credit fails | Such a statement shows up: read the borrowed column |
 | A regular payment that slips over a month's end, two in one month and none in the next, counts as a new one, so its rise may go untold | Families miss rises: count days between payments |
