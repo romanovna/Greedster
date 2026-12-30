@@ -333,6 +333,7 @@ flowchart LR
 - A transfer to a person needs two like choices, and stays in `Прочее` if a statement shows money from that person: a friend is paid for anything.
 - What the app filed itself (`Store.AutoFiled`: from a statement, stamped below `chosenTS`) is no choice, or it would outvote the person who corrects one. Such entries follow later choices without a question (`saveEdit`, `fileImported`, `fileLeft` in `internal/ui/pdf.go`); an entry a person chose a category for never moves.
 - At start `fileLeft` takes nothing out of any category but `Прочее`: two app versions that disagree would move an entry to and fro at every start.
+- When a new preset takes over a chain, what the app filed before stays in the old one until the family moves one payment of that shop to the new one: then all go, of any amount. Any other choice moves none of them there. `cameFrom` in `topics.go` names the old preset; without it a search for `такси` would lose the rides under `Транспорт`.
 
 The exact rules, case by case, are the tables of `TestShop` and `TestWithCategories*` in `internal/importer/pdf_test.go`.
 

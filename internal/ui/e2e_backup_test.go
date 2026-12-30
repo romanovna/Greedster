@@ -309,7 +309,7 @@ func TestE2EBringBackDeleted(t *testing.T) {
 	test.NewTempApp(t)
 	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
 	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
-	papa.add(field{"Категория", "Такси"}, field{"Сумма", "400"})
+	papa.add(field{"Категория", "Танцы"}, field{"Сумма", "400"})
 	papa.add(field{"Категория", "Кот"}, field{"Сумма", "700"})
 	exchange(mama, papa)
 	for _, d := range []*device{papa, mama} { // what the app does once a day
@@ -318,7 +318,7 @@ func TestE2EBringBackDeleted(t *testing.T) {
 		}
 	}
 	mama.delete("Продукты")
-	mama.delete("Такси")
+	mama.delete("Танцы")
 	mama.open("Кот")
 	mama.form(field{"Сумма", "900"})
 	mama.add(field{"Категория", "Кафе"}, field{"Сумма", "300"})
@@ -342,7 +342,7 @@ func TestE2EBringBackDeleted(t *testing.T) {
 	papa.tickDeleted("Продукты")
 	papa.bringBack(1)
 	papa.wantRow("Продукты", "1 500,00 RUB")
-	papa.wantNoRow("Такси")
+	papa.wantNoRow("Танцы")
 	mama.openDeleted()
 	mama.tickDeleted("Продукты")
 	if day := find[*check](mama.screen(), nil); day.Checked || !day.Partial {
@@ -358,7 +358,7 @@ func TestE2EBringBackDeleted(t *testing.T) {
 	exchange(mama, papa)
 	for _, d := range []*device{papa, mama} {
 		d.wantRow("Продукты", "1 500,00 RUB")
-		d.wantRow("Такси", "400,00 RUB")
+		d.wantRow("Танцы", "400,00 RUB")
 		d.wantRow("Кот", "900,00 RUB")
 		d.wantRow("Кафе", "300,00 RUB")
 		if n := len(d.rows()); n != 4 {

@@ -361,9 +361,18 @@ func saveEdit(s *ledger.Store, was, e ledger.Entry) (moved int, err error) {
 			es, at = append(es, h), append(at, i)
 		}
 	}
+	home := func(h ledger.Entry) string { // what a chain left behind as it got a newer preset stays, unless the family picks that one
+		at := shopHome(h)
+		if was, moved := cameFrom[at]; moved && h.Category == was {
+			return was
+		}
+		return at
+	}
 	follow := slices.Clone(es)
 	for i, h := range es {
 		switch {
+		case shopHome(h) == e.Category && cameFrom[e.Category] == was.Category && h.Category == was.Category: // one ride filed as a taxi takes the old ones along, of any amount
+			follow[i].Category, have[at[i]].Category = e.Category, e.Category
 		case !own || backed || h.Category != was.Category || shopHome(h) != "":
 		case was.Category == other: // the shop is taken up anew
 			auto[h.ID] = ledger.AsImported
@@ -371,5 +380,5 @@ func saveEdit(s *ledger.Store, was, e ledger.Entry) (moved int, err error) {
 			follow[i].Category, have[at[i]].Category = e.Category, e.Category
 		}
 	}
-	return s.FileImported(changed(es, importer.WithCategories(follow, have, auto, shopHome)))
+	return s.FileImported(changed(es, importer.WithCategories(follow, have, auto, home)))
 }

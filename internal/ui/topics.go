@@ -27,13 +27,20 @@ var topics = []topic{
 		"пятерочка, pyaterochka, перекресток, perekrestok, магнит, magnit, дикси, dixy, ашан, auchan, лента, lenta, вкусвилл, vkusvill, makro, lotus?, lotuss, lotus s, cp axtra, ซีพี แอ็กซ์ตร้า, big c, 7 eleven, lidl, aldi, billa, tesco, puregold"},
 	{"Кафе и рестораны", "кафе ресторан рестораны общепит cafe restaurant kafe restoran",
 		"макдоналдс, mcdonald, mcdonalds, mcd, minor food, kfc, burger king, бургер кинг, вкусно и точка, додо пицца, dodo pizza, starbucks, cafe amazon, inthanin, subway?, шоколадница"},
+	{"Доставка еды", "доставка delivery",
+		"яндекс еда, yandex eda, delivery club, деливери клаб, foodpanda, grab food, grabfood, uber eats, line man?, lineman?"},
 	{"Жильё", "жилье квартира housing apartment", ""},
 	{"Коммуналка", "коммуналка коммунальные жкх жку квартплата utilities", "мосэнергосбыт, водоканал, фкр, fkr"},
 	{"Связь", "связь telecom", "мтс?, mts?, билайн, beeline, мегафон, megafon, теле2, tele2, yota, ростелеком, rostelecom, ais, dtac, truemove"},
 	{"Подписки", "подписка подписки subscription", "netflix, spotify, youtube, яндекс плюс, yandex plus, icloud, google one, кинопоиск, kinopoisk, okko?"},
-	{"Дом и быт", "быт хозтовары household", "икеа, ikea, леруа мерлен, leroy merlin, fix price, hoff, zara home"},
+	{"Дом и быт", "быт хозтовары household", "икеа, ikea, fix price, hoff, zara home"},
+	{"Уборка и стирка", "уборка стирка cleaning laundry", "qlean, otteri"},
+	{"Техника", "техника электроника electronics",
+		"днс, dns, м видео, m video, мвидео, mvideo, ситилинк, citilink, эльдорадо?, eldorado?, jib computer, banana it, power buy, powerbuy, istudio"},
+	{"Ремонт", "ремонт renovation",
+		"леруа мерлен, leroy merlin, лемана про, lemana pro, стд петрович, std petrovich, thai watsadu, dohome, homepro?, home pro?"},
 	{"Транспорт", "транспорт проезд transport", "метрополитен, мосгортранс, bts?, mrt?"},
-	{"Транспорт", "такси taxi", "яндекс go, yandex go, яндекс такси, yandex taxi, uber?, grab?, bolt?, ситимобил, citymobil, indrive"},
+	{"Такси", "такси taxi", "яндекс go, yandex go, яндекс такси, yandex taxi, uber?, grab?, bolt?, ситимобил, citymobil, indrive"},
 	{"Заправка", "заправка бензин топливо азс горючее дизель солярка fuel petrol gasoline diesel",
 		"лукойл, lukoil, газпромнефть, gazpromneft, роснефть, rosneft, татнефть, tatneft, башнефть, shell?, ptt, bangchak, caltex, esso, petron, orlen, omv"},
 	{"Автосервис", "автосервис autoservice", ""},
@@ -46,13 +53,16 @@ var topics = []topic{
 	{"Образование", "образование учеба education", ""},
 	{"Одежда", "одежда clothes clothing", "uniqlo, zara, lamoda, gloria jeans"},
 	{"Развлечения", "развлечения досуг entertainment leisure", ""},
+	{"Хобби", "хобби hobby hobbies", ""},
 	{"Спорт", "спорт sport", "спортмастер, sportmaster, декатлон, decathlon"},
 	{"Путешествия", "путешествия поездка поездки travel trip", "аэрофлот, aeroflot, airasia, booking com, agoda, airbnb, островок?, ostrovok?"},
 	{"Питомцы", "питомцы питомец животные pets", "четыре лапы, petshop"},
 	{"Подарки", "подарок подарки gift", ""},
+	{"Помощь близким", "близким родным support", ""},
 	{"Кредиты", "кредит долги loan debt", ""},
 	{"Страховка", "страховка страхование insurance", "росгосстрах, ингосстрах, альфастрахование, согаз"},
 	{"Налоги", "налог tax taxes", "фнс"},
+	{"Комиссии банка", "комиссия комиссии commission fee", ""},
 	{"Визы и документы", "визы документы documents", ""},
 	{"Благотворительность", "благотворительность пожертвование пожертвования донаты charity donation", ""},
 	{"Зарплата", "зарплата зп salary wage", ""},
@@ -63,11 +73,20 @@ var topics = []topic{
 	{"Сдача жилья", "сдача rental", ""},
 	{"Кэшбэк", "кэшбэк кешбэк кэшбек кешбек cashback", ""},
 	{"Возвраты", "возврат возвраты refund", ""},
+	{"Налоговый вычет", "вычет вычеты deduction", ""},
+	{"Пенсия и пособия", "пенсия пособие пособия pension benefits", ""},
 	{"Продажа вещей", "продажа sold", ""},
 }
 
+// cameFrom names, for a preset that took chains over from another, that other one: entries filed there stay until the
+// family moves one of the chain (saveEdit), and a search for "такси" still finds them.
+var cameFrom = map[string]string{"Такси": "Транспорт", "Ремонт": "Дом и быт"}
+
 // other is the preset for what fits none, where a statement puts what the family has not filed yet.
 const other = "Прочее"
+
+// delivery is the preset for a meal brought home, eatingOut for one from the same chains that is not.
+const delivery, eatingOut = "Доставка еды", "Кафе и рестораны"
 
 // topicSet holds topics by their place in topics, a bit each.
 type topicSet uint64
@@ -109,16 +128,23 @@ func shopHome(e ledger.Entry) (home string) {
 		return ""
 	}
 	name, _, _ := strings.Cut(importer.Shop(e.Note), ",") // a bank may print the address after it, with a mall's name in it
-	shop, said, known := bare(name), topicsNamed(name), false
+	shop, said, known, brought := bare(name), topicsNamed(name), false, false
 	for i, t := range topics {
 		sold := slices.ContainsFunc(soleShops[i], func(s string) bool { return strings.Contains(shop, s) })
 		if !sold && said&(1<<i) == 0 {
+			continue
+		}
+		if !sold && t.home == delivery { // groceries brought home are groceries still
+			brought = true
 			continue
 		}
 		if home != "" && home != t.home {
 			return ""
 		}
 		home, known = t.home, known || sold
+	}
+	if known && brought && home == eatingOut {
+		return delivery
 	}
 	if known {
 		return home
@@ -177,10 +203,12 @@ func topicsAbout(e ledger.Entry) topicSet {
 	set := topicsNamed(e.Category)
 	shop, noted := "", topicSet(0) // worked out only for an entry that some topic is at home with
 	for i, t := range topics {
-		if t.home != e.Category && isPreset(e.Category) {
+		was, moved := cameFrom[t.home]
+		filed := e.Category == t.home || moved && e.Category == was
+		if !filed && isPreset(e.Category) {
 			set &^= 1 << i // "Сдача жилья" is about no "Жильё"
 		}
-		if e.Category != t.home && e.Category != other {
+		if !filed && e.Category != other {
 			continue
 		}
 		if shop == "" {
