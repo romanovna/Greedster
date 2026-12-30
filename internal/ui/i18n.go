@@ -192,7 +192,7 @@ var en = map[string]string{
 	"Камера недоступна. Разрешите её для Greedster в настройках телефона или введите код семьи вручную":                      "The camera is not available. Allow it for Greedster in the phone's settings, or type the family code in",
 	"Наведите камеру на QR-код чека или на строку с итогом":                                                                  "Point the camera at the receipt's QR code or the line with the total",
 	"Камера недоступна. Разрешите её для Greedster в настройках телефона или введите сумму вручную":                          "The camera is not available. Allow it for Greedster in the phone's settings, or type the amount in",
-	"Прочитано с чека, проверьте сумму и дату":                                                                                      "Read from the receipt, check the amount and date",
+	"Прочитано с чека, проверьте сумму и дату":                                                                               "Read from the receipt, check the amount and date",
 	"Начать":        "Get started",
 	"Семья":         "Family",
 	"Войти по коду": "Join with a code",

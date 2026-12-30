@@ -90,6 +90,7 @@ var (
 	roubles = regexp.MustCompile(anyOf("РУБ", "₽").String() + `|\bRUB\b`)
 	baht    = regexp.MustCompile(`บาท|฿|\bTHB\b|\p{Thai}{5}`) // fewer Thai letters are misread Latin ones
 
+	column = regexp.MustCompile(`\d[.,]\d\d +$`)                        // the left one of two, with a sum of its own: ОКРУГЛЕНИЕ: 0.35 ИТОГ: 412.00
 	sub    = regexp.MustCompile(`[A-ZА-Я?]$|(?:^|\PL)[S5?].{0,2}\PL*$`) // of a subtotal, cut off or misread too
 	letter = regexp.MustCompile(`[\pL?]`)
 	number = regexp.MustCompile(`\d[\d.,]*`)
@@ -153,8 +154,11 @@ func FromLines(lines []string, today string) (ledger.Entry, bool) {
 			if at == nil || t.strength < best {
 				continue
 			}
-			rest := units.ReplaceAllString(line[at[1]:], " ")
-			if others.MatchString(line) || sub.MatchString(line[:at[0]]) || t.strength == 1 && letter.MatchString(line[:at[0]]+rest) {
+			head, rest := line[:at[0]], units.ReplaceAllString(line[at[1]:], " ")
+			if column.MatchString(head) {
+				head, line = "", line[at[0]:]
+			}
+			if others.MatchString(line) || sub.MatchString(head) || t.strength == 1 && letter.MatchString(head+rest) {
 				break
 			}
 			counted := counts.MatchString(line)

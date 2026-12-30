@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"image"
@@ -42,7 +43,7 @@ func (u *ui) scanCode(got func(code string)) {
 
 // scanReceipt hands got what a receipt in view of the camera tells of, with a hint to check it unless its QR code told.
 func (u *ui) scanReceipt(got func(e ledger.Entry, hint string)) {
-	var last ledger.Entry // of the latest print with a total: misread, it hardly comes out the same twice in a row
+	var last ledger.Entry // of the latest print with a total: a misread one hardly comes out the same twice in a row
 	Scan(tr("Наведите камеру на QR-код чека или на строку с итогом"), func(code string) bool {
 		e, ok := receipt.FromQR(code)
 		if ok {
@@ -54,9 +55,14 @@ func (u *ui) scanReceipt(got func(e ledger.Entry, hint string)) {
 		if !ok {
 			return false
 		}
-		if e != last {
-			last = e
+		before := last
+		if last = e; e.Amount != before.Amount {
 			return false
+		}
+		// Each picture is read in another alphabet, and only one of them may know the currency.
+		e.Currency = cmp.Or(e.Currency, before.Currency)
+		if e.Date != before.Date {
+			e.Date = ""
 		}
 		fyne.Do(func() { got(e, tr("Прочитано с чека, проверьте сумму и дату")) })
 		return true

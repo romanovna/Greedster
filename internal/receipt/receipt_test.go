@@ -59,6 +59,10 @@ func TestFromLines(t *testing.T) {
 			9000, "RUB", "2026-12-28"},
 		{"letters of two alphabets", "итoг ≡1 250.40 / БEЗHAЛИЧHЫMИ ≡1250.40", 125040, "RUB", ""}, // o, E, H and M are Latin
 		{"the discount before the sum to pay", "ИТОГО 5 000,00 / СКИДКА 500,00 / ИТОГО К ОПЛАТЕ: 4 500,00 руб.", 450000, "RUB", ""},
+		{"sums in two columns", "Цена Скидка Кол-во Итого НДС / СКИДКА: 0.00 ПОДЫТОГ: 412.35 / ОКРУГЛЕНИЕ: 0.35 ИТОГ: 412.00 / НАЛИЧНЫМИ: 412.00 ПРИНЯТО: 500.00 / ЭЛЕКТРОННЫМИ: 0.00 СДАЧА: 88.00 / В: Сумма НДС 10% 9.15 С: Сумма НДС 18% 47.30",
+			41200, "RUB", ""},
+		{"a discount in the left column", "СКИДКА: 12.35 ИТОГ: 400.00", 40000, "RUB", ""},
+		{"a subtotal in the right column", "СКИДКА: 0.00 ПОДЫТОГ: 412.35", 0, "", ""},
 		{"a card slip", "Сумма (Руб): 1480.00 / Комиссия за операцию 0 Руб.", 148000, "RUB", ""},
 		{"only the tax is in sight", "СУММА НДС 20% =246.67 / НДС =246.67", 0, "", ""},
 		{"only the cash is in sight", "ВСЕГО ПОЛУЧЕНО НАЛИЧНЫМИ 5000.00 / СДАЧА 520.00", 0, "", ""},
@@ -70,14 +74,14 @@ func TestFromLines(t *testing.T) {
 
 		{"a Thai receipt", "ร้านตัวอย่าง / 30/12/2569 12:08 / 1 ข้าวผัด 1,300.00 / รวม 1,300.00 / ส่วนลด 38.00 / ยอดสุทธิ 2 ชิ้น 1,262.00 / เงินสด 2,000.00 / เงินทอน 738.00",
 			126200, "THB", "2026-12-30"},
-		{"signs of Thai letters misread", "รวมจ่านวนเงินทังหมด 1,362.00 บาท", 136200, "THB", ""},
+		{"signs of Thai letters misread", "รวมจ่านวนเงินทังหมด 1,245.00 บาท", 124500, "THB", ""},
 		{"the least of the Thai words", "กาแฟ 57.00 / รวม 57.00", 5700, "THB", ""},
 		{"the head of a Thai table", "รายการ จำนวน ราคา รวม / 1 กาแฟ 57.00", 0, "", ""},
 		{"English words of a Thai shop", "ร้านตัวอย่าง / Coffee 57.00 / Total 57.00", 5700, "THB", ""},
 
 		{"an English receipt", "Date 2026-12-19 / Sub Total 63,636 / PB1 (10%) 6,364 / Total 70,000 / Cash 100,000 / Change 30,000", 7000000, "", "2026-12-19"},
 		{"points between thousands", "SUBTOTAL 60.000 / TOTAL (Qty 2.00 60.000", 6000000, "", ""},
-		{"thousands and cents", "TOTAL 1,362.00", 136200, "", ""},
+		{"thousands and cents", "TOTAL 1,245.00", 124500, "", ""},
 		{"no signs in the number", "Total 156000", 15600000, "", ""},
 		{"no cents where others have them", "Coffee 45.00 / Total 4500", 0, "", ""},
 		{"the grand total", "Total 45.00 / Service 5.00 / GRANDTOTAL: 50.00", 5000, "", ""},

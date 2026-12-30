@@ -1850,6 +1850,13 @@ func TestE2EReceipt(t *testing.T) {
 	}
 	lines(right)
 	filled("84,30", "USD", "2026-12-19", true)
+
+	// Two pictures are read in two alphabets: one alone may know the currency, and a date they differ in is misread.
+	d.tapIcon(theme.MediaPhotoIcon())
+	lines([]string{"17.12.2026", "TOTAL 84.30"})
+	lines([]string{"11.12.2026", "ร้านกาแฟเชียงใหม่", "TOTAL 84.30"})
+	filled("84,30", "THB", "2026-12-19", true)
+
 	d.tapIcon(theme.MediaPhotoIcon())
 	const code = "t=20261218T1830&s=1234.50&fn=9960440300000000&i=12345&fp=1234567890&n="
 	if !read(code + "2") {
