@@ -233,7 +233,8 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         Integer level = features.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL);
         boolean able = level != null && (level == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL
                 || level == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3); // to give any size along with the picture on the screen
-        if (getIntent().getBooleanExtra("print", false)) {
+        boolean poor = level != null && level == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY; // may refuse more than the screen's own size
+        if (getIntent().getBooleanExtra("print", false) && !poor) {
             Size[] offered = features.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP).getOutputSizes(ImageFormat.YUV_420_888);
             for (Size size : FINE) {
                 if ((able || size.getHeight() <= 1080) && Arrays.asList(offered).contains(size)) {
@@ -285,7 +286,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
     private void arrived(ImageReader from) {
         try (Image image = from.acquireLatestImage()) {
             boolean decode = !decoding, read = !reading && getIntent().getBooleanExtra("print", false);
-            if (image == null || taken || !decode && !read) {
+            if (image == null || taken || isFinishing() || !decode && !read) {
                 return;
             }
             Image.Plane plane = image.getPlanes()[0]; // its lines may be stored longer than they are
@@ -355,7 +356,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     private void tell(String next) {
-        if (next != null && !next.contentEquals(hint.getText())) { // the same words again would be read aloud again
+        if (!next.contentEquals(hint.getText())) { // the same words again would be read aloud again
             hint.setText(next);
         }
     }

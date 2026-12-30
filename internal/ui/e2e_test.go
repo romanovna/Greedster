@@ -1829,7 +1829,7 @@ func TestE2EReceipt(t *testing.T) {
 	d.tap(fynelang.L("OK"))
 
 	d.tapIcon(theme.MediaPhotoIcon())
-	for tries, want := range map[int]string{0: "Наведите камеру", 1: "Держите телефон ровно", 5: "Держите телефон ровно", 6: "Поднесите камеру ближе", 20: "Поднесите камеру ближе"} {
+	for tries, want := range map[int]string{0: "Наведите камеру", 1: "Не двигайте телефон", 5: "Не двигайте телефон", 6: "Поднесите камеру ближе", 20: "Поднесите камеру ближе"} {
 		if got := tell(tries); !strings.Contains(got, want) {
 			t.Errorf("after %d tries the scanner says %q, want %q", tries, got, want)
 		}

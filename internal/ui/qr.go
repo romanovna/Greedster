@@ -19,8 +19,8 @@ import (
 )
 
 // Scan shows what the phone's camera sees and hands code the text of each QR code in view until code takes one. With entry it
-// also reads the print of a receipt, on pictures without such a code, and hands entry what two readings agree on. hint gives
-// the words over the picture after so many tries in a row that found text but no such agreement. failed hears that the camera
+// also reads the print of a receipt, beside the search for a code, and hands entry what two readings agree on. hint gives the
+// words over the picture after so many tries in a row that found text but no such agreement. failed hears that the camera
 // cannot be used. All four may run off the UI goroutine. nil on a device without a scanner; cmd/greedster sets it on Android.
 var Scan func(hint func(tries int) string, code func(text string) bool, entry func(e ledger.Entry), failed func())
 
@@ -42,7 +42,7 @@ func (u *ui) scanCode(got func(code string)) {
 
 // scanReceipt hands got what a receipt in view of the camera tells of, with a hint to check it unless its QR code told.
 func (u *ui) scanReceipt(got func(e ledger.Entry, hint string)) {
-	aim, wait := tr("Наведите камеру на QR-код чека или на строку с итогом"), tr("Вижу текст, ищу сумму. Держите телефон ровно")
+	aim, wait := tr("Наведите камеру на QR-код чека или на строку с итогом"), tr("Вижу текст, ищу сумму. Не двигайте телефон")
 	closer := tr("Сумму пока не разобрать. Поднесите камеру ближе к строке с итогом")
 	Scan(func(tries int) string {
 		switch {
