@@ -64,7 +64,9 @@ func (u *ui) scanReceipt(got func(e ledger.Entry, hint string)) {
 		if before.Kind == ledger.Income {
 			e.Kind = before.Kind
 		}
-		if e.Date != before.Date {
+		if e.Date == "" { // after a total the reader looks at that alone
+			e.Date = before.Date
+		} else if before.Date != "" && before.Date != e.Date {
 			e.Date = ""
 		}
 		fyne.Do(func() { got(e, tr("Прочитано с чека, проверьте сумму и дату")) })

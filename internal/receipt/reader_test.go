@@ -104,7 +104,7 @@ func TestLines(t *testing.T) {
 			[]string{"ИТОГ =1500.00", "НДС =250.00"}},
 		{"not clear", []word{{60, 300, 0, "ИТОГ"}, {400, 300, 0, "=1800.00"}}, []string{"ИТОГ =1?00.00"}},
 		{"not printed", []word{{60, 300, 0, "ИТОГ"}, {400, 300, 0, "=15_0.00"}}, []string{"ИТОГ =15 0.00"}},
-		{"cut off", []word{{-70, 300, 0, "ИТОГ"}, {550, 300, 0, "=1500.00"}}, []string{"?ОГ =1500.?"}},
+		{"cut off", []word{{-70, 300, 0, "ЧЕК 0012"}, {60, 400, 0, "ИТОГ"}, {550, 400, 0, "=1500.00"}}, []string{"?К 0012", "ИТОГ =1500.?"}},
 		{"lines that touch", []word{{60, 100, 0, "ЧЕК 0012"}, {60, 160, 0, "НДС"}, {400, 160, 0, "=37.45"}, {60, 220, 0, "ЧЕК"}, {60, 300, 0, "НДС"}, {400, 300, 0, "=250.00"}, {60, 328, 0, "ИТОГ"}, {400, 328, 0, "=1500.00"}},
 			[]string{"ЧЕК 0012", "НДС =37.45", "ЧЕК", "НДС =250.00", "ИТОГ =1500.00"}},
 		{"an empty picture", nil, []string{}},
@@ -112,6 +112,29 @@ func TestLines(t *testing.T) {
 		r := Reader{Find: findBars, Scripts: []Script{{readShades, letters, none}}}
 		if got, err := r.Lines(draw(c.words...)); err != nil || !slices.Equal(got, c.want) {
 			t.Errorf("%s: got %q, %v, want %q", c.name, got, err, c.want)
+		}
+	}
+}
+
+// TestLinesInAHurry: amounts are read only once a word names the total, and of the picture after that only the part around it.
+func TestLinesInAHurry(t *testing.T) {
+	letters := strings.Split(strings.TrimSuffix(alphabet, " "), "")
+	goods := []word{{60, 200, 0, "ЧЕК"}, {400, 200, 0, "=250.00"}}
+	whole := append([]word{{60, 700, 0, "ИТОГ"}, {400, 700, 0, "=1500.00"}, {60, 1100, 0, "НДС"}, {400, 1100, 0, "=250.00"}}, goods...)
+	r := Reader{Find: findBars, Scripts: []Script{{readShades, letters, none}}}
+	for i, c := range []struct {
+		words []word
+		want  []string
+	}{
+		{goods, []string{"ЧЕК"}},
+		{whole, []string{"ЧЕК =250.00", "ИТОГ =1500.00", "НДС =250.00"}},
+		{whole, []string{"ИТОГ =1500.00"}},
+		{whole, []string{"ЧЕК =250.00", "ИТОГ =1500.00", "НДС =250.00"}},
+		{goods, []string{}},
+		{goods, []string{"ЧЕК"}},
+	} {
+		if got, err := r.Lines(draw(c.words...)); err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("picture %d: got %q, %v, want %q", i, got, err, c.want)
 		}
 	}
 }

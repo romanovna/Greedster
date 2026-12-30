@@ -30,39 +30,92 @@ type Reader struct {
 	Find    Network // where the text is
 	Scripts []Script
 	turn    int
+	total   float64 // how far down the last picture its total was, as a part of the height; 0 for none
 }
 
-// Lines gives the text of the picture line by line, top to bottom. A "?" stands for a digit that is not clear and for
-// what the edge of the picture cuts off: an amount without it would look as good as the right one.
+// Lines gives the text of a receipt line by line, top to bottom, as much of it as FromLines needs. A "?" stands for a digit
+// that is not clear and for what the edge of the picture cuts off: an amount without it would look as good as the right one.
+//
+// Reading takes most of the time, over 2 s for all of a long receipt on a phone, so words come first, and a picture where none
+// names the total is done. Then come the lines of the total, and of the rest what may tell the date. After a picture with
+// a total only the part around it is read of the next one, to see whether that says the same.
 func (r *Reader) Lines(picture *image.Gray) ([]string, error) {
-	boxes, tilt, err := r.find(picture)
+	size := picture.Rect.Size()
+	scale := 1600 / float64(max(size.X, size.Y))
+	again := r.total > 0
+	if again {
+		at, half := int(r.total*float64(size.Y)), size.Y/12
+		picture = picture.SubImage(image.Rect(0, at-half, size.X, at+half).Add(picture.Rect.Min)).(*image.Gray)
+		r.total = 0
+	}
+	boxes, tilt, err := r.find(picture, scale)
 	if err != nil {
 		return nil, err
 	}
-	// A receipt has over 100 boxes. Five at once, each on one core, take a phone 2.5 s, and one by one on four cores 4.5 s.
+	lines := inLines(boxes, tilt)
+
 	script := r.Scripts[r.turn%len(r.Scripts)]
-	var reading sync.WaitGroup
-	errs, free := make([]error, len(boxes)), make(chan struct{}, 5)
-	for i := range boxes {
-		free <- struct{}{}
-		reading.Go(func() {
-			boxes[i].text, errs[i] = script.read(picture, boxes[i])
-			<-free
-		})
+	var words []*box
+	for _, l := range lines {
+		words = append(words, l[:max(1, len(l)-1)]...) // the last one of several is an amount
 	}
-	reading.Wait()
-	if err := errors.Join(errs...); err != nil {
+	if err := each(words, func(b *box) (err error) {
+		b.text, err = script.read(picture, b.head(), false)
+		return err
+	}); err != nil {
 		return nil, err
 	}
-	slices.SortFunc(boxes, func(a, b box) int { return cmp.Compare(a.right(tilt), b.right(tilt)) })
-	var lines [][]box
-	for _, b := range boxes {
-		if b.text == "" {
-			continue
+
+	var more []*box
+	total, strongest, russian := 0, 0, false
+	for i, l := range lines {
+		if strength, currency := namesTotal(text(l)); strength > 0 {
+			more = append(more, l...)
+			russian = russian || currency == "RUB"
+			if strength >= strongest {
+				total, strongest = i, strength
+			}
 		}
+	}
+	if strongest > 0 && !again {
+		for i, l := range lines {
+			for _, b := range l {
+				if (!russian || b.mayTell(i < 8 || i > total)) && !slices.Contains(more, b) {
+					more = append(more, b)
+				}
+			}
+		}
+	}
+	if err := each(more, func(b *box) (err error) {
+		b.text, err = script.read(picture, *b, true)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+
+	var texts []string
+	for _, l := range lines {
+		if t := text(l); t != "" {
+			texts = append(texts, t)
+		}
+	}
+	if _, clear := FromLines(texts, ""); clear && !again {
+		r.total = lines[total][0].y / float64(size.Y)
+	}
+	if !slices.ContainsFunc(texts, script.Own.MatchString) {
+		r.turn++
+	}
+	return texts, nil
+}
+
+// inLines puts the boxes in lines, top to bottom, and those of a line left to right.
+func inLines(boxes []box, tilt direction) (lines [][]*box) {
+	slices.SortFunc(boxes, func(a, b box) int { return cmp.Compare(a.right(tilt), b.right(tilt)) })
+	for i := range boxes {
+		b := &boxes[i]
 		at, least := len(lines), math.Inf(1)
 		for i, l := range lines {
-			if off := l[len(l)-1].off(b); off < least {
+			if off := l[len(l)-1].off(*b); off < least {
 				at, least = i, off
 			}
 		}
@@ -71,19 +124,35 @@ func (r *Reader) Lines(picture *image.Gray) ([]string, error) {
 		}
 		lines[at] = append(lines[at], b)
 	}
-	slices.SortFunc(lines, func(a, b []box) int { return cmp.Compare(a[0].down(tilt), b[0].down(tilt)) })
-	texts := make([]string, len(lines))
-	for i, l := range lines {
-		words := make([]string, len(l))
-		for j, b := range l {
-			words[j] = b.text
+	slices.SortFunc(lines, func(a, b []*box) int { return cmp.Compare(a[0].down(tilt), b[0].down(tilt)) })
+	return lines
+}
+
+// text is what has been read of a line.
+func text(line []*box) string {
+	var words []string
+	for _, b := range line {
+		if b.text != "" {
+			words = append(words, b.text)
 		}
-		texts[i] = strings.Join(words, " ")
 	}
-	if !slices.ContainsFunc(texts, script.Own.MatchString) {
-		r.turn++
+	return strings.Join(words, " ")
+}
+
+// each does what is to be done with every box, five at once: each on one core, they take a phone half the time that one
+// by one on four cores do.
+func each(boxes []*box, do func(*box) error) error {
+	var working sync.WaitGroup
+	errs, free := make([]error, len(boxes)), make(chan struct{}, 5)
+	for i, b := range boxes {
+		free <- struct{}{}
+		working.Go(func() {
+			errs[i] = do(b)
+			<-free
+		})
 	}
-	return texts, nil
+	working.Wait()
+	return errors.Join(errs...)
 }
 
 // direction is a unit vector along a line of text.
@@ -111,6 +180,23 @@ func (b box) off(next box) float64 {
 		return math.Inf(1)
 	}
 	return off
+}
+
+// head is the beginning of a long box, enough for the words that name a total.
+func (b box) head() box {
+	if most := 6 * b.height; b.length > most {
+		b.x, b.y, b.length = b.x-(b.length-most)/2*b.along.x, b.y-(b.length-most)/2*b.along.y, most
+	}
+	return b
+}
+
+// tells is the beginning of a date, or of the words for goods returned.
+var tells = regexp.MustCompile(`\d[./-]\d|` + anyOf("ВОЗВРАТ").String())
+
+// mayTell is whether the rest of a box on a Russian receipt is worth reading: at the top or below the total, not among the
+// goods, a last box as long as a date, or one that begins like it.
+func (b box) mayTell(place bool) bool {
+	return place && (b.text == "" && b.length > 3*b.height || b.head() != b && tells.MatchString(fold(b.text)))
 }
 
 // apart gives the lines in b, a box tall for the usual one: the network takes two that nearly touch for one, and then reads
@@ -171,9 +257,8 @@ func (b box) cut(p *image.Gray, h, w int, mean, spread float64) []float32 {
 }
 
 // find gives the boxes of text in the picture and the direction most of it runs in.
-func (r *Reader) find(p *image.Gray) (boxes []box, tilt direction, err error) {
+func (r *Reader) find(p *image.Gray, scale float64) (boxes []box, tilt direction, err error) {
 	size := p.Rect.Size()
-	scale := 1600 / float64(max(size.X, size.Y))
 	h, w := (int(float64(size.Y)*scale)+31)/32*32, (int(float64(size.X)*scale)+31)/32*32 // the network wants blocks of 32
 	whole := box{x: float64(w) / scale / 2, y: float64(h) / scale / 2, along: direction{1, 0}, length: float64(w) / scale, height: float64(h) / scale}
 	seen, shape, err := r.Find(whole.cut(p, h, w, .449, .226), h, w)
@@ -266,8 +351,8 @@ func (r *Reader) find(p *image.Gray) (boxes []box, tilt direction, err error) {
 
 var digit = regexp.MustCompile(`[\d?]`)
 
-// read gives the text in the box.
-func (s Script) read(p *image.Gray, b box) (string, error) {
+// read gives the text in the box, with a closer look at a number if asked.
+func (s Script) read(p *image.Gray, b box, closer bool) (string, error) {
 	if b.height > 1.5*b.length {
 		return "", nil
 	}
@@ -279,7 +364,7 @@ func (s Script) read(p *image.Gray, b box) (string, error) {
 	// The network drops one of two equal digits in narrow print and sees gaps in wide print, so a number is read again with
 	// letters as wide as it likes them. Two numbers far apart in one box do not bear it: then fewer digits come out.
 	n, digits := utf8.RuneCountInString(strings.ReplaceAll(text, " ", "")), len(digit.FindAllString(text, -1))
-	if usual := 25 * float64(n); digits > 2 && digits > n/4 && (usual < .85*w || usual > w/.85) {
+	if usual := 25 * float64(n); closer && digits > 2 && digits > n/4 && (usual < .85*w || usual > w/.85) {
 		again, err := s.letters(p, b, min(max(usual, w/2), 2*w))
 		if err != nil {
 			return "", err

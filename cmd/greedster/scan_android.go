@@ -55,6 +55,7 @@ func init() {
 		method := "scan"
 		if lines != nil {
 			method = "scanReceipt"
+			go readPrint(nil) // while the camera opens
 		}
 		if err := tell(method, hint); err != nil {
 			failed()

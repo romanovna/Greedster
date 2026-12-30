@@ -65,14 +65,15 @@ import (
 //go:embed models
 var models embed.FS
 
-// reader reads the print of receipts. The first frame that needs it makes it.
+// reader reads the print of receipts.
 var reader struct {
 	sync.Mutex // a scan just closed may be at its last frame when the next one starts
 	*receipt.Reader
 	failed bool // the scanner goes on with QR codes
 }
 
-// readPrint gives the printed lines of picture, none if this phone cannot read them.
+// readPrint gives the printed lines of picture, none if this phone cannot read them. Without a picture it only gets ready,
+// which takes as long as a frame.
 func readPrint(picture *image.Gray) []string {
 	reader.Lock()
 	defer reader.Unlock()
@@ -84,7 +85,7 @@ func readPrint(picture *image.Gray) []string {
 	if reader.Reader == nil {
 		reader.Reader, err = newReader()
 	}
-	if err == nil {
+	if err == nil && picture != nil {
 		lines, err = reader.Lines(picture)
 	}
 	if err != nil {

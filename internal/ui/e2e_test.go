@@ -1856,6 +1856,11 @@ func TestE2EReceipt(t *testing.T) {
 	lines([]string{"17.12.2026", "TOTAL 84.30"})
 	lines([]string{"11.12.2026", "ร้านกาแฟเชียงใหม่", "TOTAL 84.30"})
 	filled("84,30", "THB", "2026-12-19", true)
+	d.tapIcon(theme.MediaPhotoIcon())
+	lines([]string{"17.12.2026", "TOTAL 84.30"})
+	lines([]string{"TOTAL 84.30"}) // the second look is at the total alone
+	filled("84,30", "THB", "2026-12-17", true)
+	d.set(d.item("Дата"), "2026-12-19")
 
 	d.tapIcon(theme.MediaPhotoIcon())
 	lines([]string{"ВОЗВРАТ ПРИХОДА", "ИТОГ 84.30"})

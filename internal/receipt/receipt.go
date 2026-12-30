@@ -139,6 +139,17 @@ func anyOf(words ...string) *regexp.Regexp {
 	return regexp.MustCompile(strings.Join(all, "|"))
 }
 
+// namesTotal is how strongly a line names the total, 0 for not at all, and the currency its words tell.
+func namesTotal(line string) (strength int, currency string) {
+	line = fold(line)
+	for _, t := range totals {
+		if t.word.MatchString(line) {
+			return t.strength, t.currency
+		}
+	}
+	return 0, ""
+}
+
 // FromLines is the entry the printed lines of a receipt tell of, top to bottom: the total, the date if it is one a
 // receipt taken today may have, and the currency if the words give it away. false without a total, and with one that
 // may be another sum: a wrong amount that nobody notices is worse than none.
