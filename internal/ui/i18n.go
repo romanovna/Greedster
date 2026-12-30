@@ -138,6 +138,7 @@ var en = map[string]string{
 	"Свернуть":                                  "Show less",
 	"Нет данных":                                "No data",
 	"Наверх":                                    "To the top",
+	"Безопасность":                              "Security",
 	"Записи и файлы":                            "Entries and files",
 	"Внешний вид":                               "Appearance",
 	"Нет данных за этот месяц":                  "No data this month",

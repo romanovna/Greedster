@@ -214,7 +214,7 @@ func TestE2ELockAndSync(t *testing.T) {
 	away(&clock, time.Hour)
 	phone.silent("the lock is off")
 	papa.tap("Настройки")
-	papa.want(papa.text(), title+" Выключен")
+	papa.want(papa.text(), "Безопасность "+title+" Выключен")
 	papa.tap(title)
 	phone.answer(title, NoLock)
 	papa.want(papa.text(), "Сначала включите блокировку экрана в настройках телефона")
