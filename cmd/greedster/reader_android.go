@@ -1,8 +1,19 @@
 package main
 
-// #cgo LDFLAGS: -ldl
+// #cgo LDFLAGS: -ldl -landroid
+// #include <android/asset_manager_jni.h>
 // #include <dlfcn.h>
 // #include <onnxruntime_c_api.h>
+// #include <stdlib.h>
+// static AAsset *openAsset(uintptr_t e, uintptr_t activity, const char *path) {
+// 	JNIEnv *env = (JNIEnv *)e;
+// 	jclass c = (*env)->GetObjectClass(env, (jobject)activity);
+// 	jobject assets = (*env)->CallObjectMethod(env, (jobject)activity, (*env)->GetMethodID(env, c, "getAssets", "()Landroid/content/res/AssetManager;"));
+// 	AAsset *file = AAssetManager_open(AAssetManager_fromJava(env, assets), path, AASSET_MODE_BUFFER);
+// 	(*env)->DeleteLocalRef(env, assets);
+// 	(*env)->DeleteLocalRef(env, c);
+// 	return file;
+// }
 // // Loaded only now: 18 MB for whoever scans a receipt.
 // static const OrtApi *engine(void) {
 // 	void *library = dlopen("libonnxruntime.so", RTLD_NOW);
@@ -44,8 +55,8 @@ package main
 import "C"
 
 import (
-	"embed"
 	"errors"
+	"fmt"
 	"image"
 	"regexp"
 	"runtime"
@@ -55,12 +66,10 @@ import (
 	"unsafe"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/driver"
 
 	"greedster/internal/receipt"
 )
-
-//go:embed models
-var models embed.FS
 
 // printReader loads the networks when first asked, which takes as long as a picture. nil if this phone cannot run them: the
 // scanner goes on with QR codes.
@@ -104,7 +113,7 @@ func newReader() (*receipt.Reader, error) {
 		if err != nil {
 			return nil, err
 		}
-		letters, err := models.ReadFile("models/" + own.name + ".txt")
+		letters, err := asset(own.name + ".txt")
 		if err != nil {
 			return nil, err
 		}
@@ -113,8 +122,32 @@ func newReader() (*receipt.Reader, error) {
 	return r, nil
 }
 
+// asset reads a file that packaging/android/build.sh puts into the APK: a network, or the letters whose numbers it answers with,
+// one in a line.
+func asset(name string) ([]byte, error) {
+	path := C.CString("receipt/" + name)
+	defer C.free(unsafe.Pointer(path))
+	var data []byte
+	if err := onActivity(func(a *driver.AndroidContext) C.jboolean {
+		file := C.openAsset(C.uintptr_t(a.Env), C.uintptr_t(a.Ctx), path)
+		if file == nil {
+			return 0
+		}
+		defer C.AAsset_close(file)
+		content := C.AAsset_getBuffer(file)
+		if content == nil {
+			return 0
+		}
+		data = C.GoBytes(content, C.int(C.AAsset_getLength(file)))
+		return 1
+	}); err != nil {
+		return nil, fmt.Errorf("%s in the APK: %w", name, err)
+	}
+	return data, nil
+}
+
 func network(ort *C.OrtApi, name string, threads int) (receipt.Network, error) {
-	model, err := models.ReadFile("models/" + name + ".onnx")
+	model, err := asset(name + ".onnx")
 	if err != nil {
 		return nil, err
 	}

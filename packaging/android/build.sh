@@ -7,7 +7,6 @@ jar=$ANDROID_HOME/platforms/android-36/android.jar zxing=$ANDROID_HOME/zxing.jar
 mkdir -p /tmp/app /tmp/java/classes
 cd /src
 cp -r go.mod go.sum cmd internal /tmp/app/
-cp "$receipt"/*.onnx "$receipt"/*.txt /tmp/app/cmd/greedster/models/
 
 # Fyne reads these from the main package's folder. With icon layers there it compiles the manifest with aapt2, which knows attributes newer than Fyne's own table.
 cp packaging/android/Icon-*.png /tmp/app/cmd/greedster/
@@ -34,9 +33,10 @@ CGO_CFLAGS="-I$receipt" fyne release --os android/arm64 "$@" --app-id "$app_id" 
   --keystore /tmp/throwaway --keystore-pass throwaway --key-pass throwaway --key-name throwaway
 
 # `fyne release` makes only a bundle for the store; bundletool turns it into an APK. HOME holds no debug key, so it stays unsigned.
-mkdir -p /tmp/bundle/base/dex /tmp/bundle/base/lib/arm64-v8a
+mkdir -p /tmp/bundle/base/dex /tmp/bundle/base/lib/arm64-v8a /tmp/bundle/base/assets/receipt
 cp /work/classes.dex /tmp/bundle/base/dex/
 cp "$receipt/libonnxruntime.so" /tmp/bundle/base/lib/arm64-v8a/
+cp "$receipt"/*.onnx "$receipt"/*.txt /tmp/bundle/base/assets/receipt/
 (cd /tmp/bundle && zip -qrD /tmp/app/cmd/greedster/Greedster.aab base) # -D: bundletool wants no entries for folders
 bundletool build-apks --mode=universal --bundle=Greedster.aab --output=/tmp/greedster.apks >/tmp/log 2>&1 || { cat /tmp/log >&2; exit 1; } # otherwise it only warns that the APK is unsigned
 unzip -p /tmp/greedster.apks universal.apk >/work/unsigned.apk

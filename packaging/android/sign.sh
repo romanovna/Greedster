@@ -41,6 +41,7 @@ $(readelf -lW /tmp/lib/libGreedster.so | grep GNU_RELRO)
 END
 [ $(((address + size) % 16384)) = 0 ] || fail "RELRO of libGreedster.so does not end on a 16 KB page"
 
+[ "$(unzip -Z1 "$apk" 'assets/receipt/*' | wc -l)" = 5 ] || fail "some of the networks that read receipts, or of their letters, are missing"
 ! grep -q telemetry_1ds /tmp/lib/libonnxruntime.so || fail "this ONNX Runtime reports to Microsoft, and nothing of a family's leaves its devices"
 
 cp "$apk" "$out.partial"

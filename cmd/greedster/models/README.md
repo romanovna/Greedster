@@ -1,1 +1,0 @@
-The networks that read receipts come here only in the build of the APK (`packaging/android/build.sh`): `find.onnx` sees where the text is, `cyrillic.onnx` and `thai.onnx` read it. These two answer with numbers of letters, and the `.txt` beside each tells which letter has which number, one in a line.
