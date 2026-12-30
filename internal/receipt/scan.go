@@ -22,6 +22,7 @@ type Reader struct {
 // misread one hardly comes out the same twice.
 type Scan struct {
 	Entry ledger.Entry // what the latest picture with a total tells, and once two agree, what they tell together
+	Tries int          // how many pictures in a row had some text, without those read only around the total
 	total float64      // how far down that picture the total was, as a part of its height; 0 to read all of the next one
 }
 
@@ -77,6 +78,9 @@ func (s *Scan) lines(r *Reader, picture *image.Gray) (found []string, err error)
 		return nil, err
 	}
 	found = texts(lines)
+	if s.Tries++; len(found) == 0 {
+		s.Tries = 0
+	}
 	if at, sum, _ := totalOf(found); sum != 0 {
 		s.total = lines[at][0].y / float64(size.Y)
 	}

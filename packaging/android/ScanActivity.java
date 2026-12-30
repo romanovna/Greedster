@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.ImageFormat;
+import android.graphics.drawable.GradientDrawable;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
@@ -22,6 +23,9 @@ import android.util.Size;
 import android.view.Gravity;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.View;
+import android.view.animation.Animation;
+import android.view.animation.TranslateAnimation;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import com.google.zxing.BinaryBitmap;
@@ -44,11 +48,13 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
 
     // All are in cmd/greedster/scan_android.go.
     private static native boolean scanned(String text); // whether the app takes it
-    private static native boolean print(byte[] grey, int stride, int width, int height, int quarters); // whether the receipt is read
+    private static native String print(byte[] grey, int stride, int width, int height, int quarters); // the hint to show next, null once the receipt is read
     private static native void printed(); // hands it to the app, once it is sure that the scanner is still open
     private static native void failed(); // the camera cannot be used
 
     private volatile SurfaceHolder screen; // null while there is nothing to show the picture on
+    private TextView hint;
+    private View sweep; // goes up and down the picture while frames are read, or nobody could tell that from a scanner that hangs
     private CameraDevice camera;
     private ImageReader frames;
     private int tilt; // of the camera in the phone, in quarters of a turn
@@ -75,10 +81,11 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         picture.getHolder().addCallback(this);
 
         float dp = getResources().getDisplayMetrics().density;
-        TextView hint = new TextView(this);
+        hint = new TextView(this);
         hint.setText(getIntent().getStringExtra("hint"));
         hint.setTextColor(Color.WHITE);
         hint.setTextSize(18);
+        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         hint.setGravity(Gravity.CENTER);
         hint.setBackgroundColor(0xB0000000);
         int pad = (int) (16 * dp);
@@ -87,6 +94,13 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         root.addView(picture, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        sweep = new View(this);
+        sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x005C7CFA, 0xFF5C7CFA, 0x005C7CFA}));
+        sweep.setVisibility(View.INVISIBLE);
+        FrameLayout over = new FrameLayout(this);
+        over.setWillNotDraw(false); // or Android takes the place over the camera's picture for empty and never shows what moves there
+        over.addView(sweep, new FrameLayout.LayoutParams(-1, (int) (12 * dp)));
+        root.addView(over);
         FrameLayout.LayoutParams low = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         low.bottomMargin = (int) (72 * dp); // above the system's buttons
         root.addView(hint, low);
@@ -236,6 +250,12 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
                         request.addTarget(frames.getSurface());
                         request.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
                         session.setRepeatingRequest(request.build(), null, null);
+                        Animation way = new TranslateAnimation(0, 0, 0, 0, Animation.ABSOLUTE, 0, Animation.RELATIVE_TO_PARENT, 1);
+                        way.setDuration(1800);
+                        way.setRepeatCount(Animation.INFINITE);
+                        way.setRepeatMode(Animation.REVERSE);
+                        sweep.setVisibility(View.VISIBLE);
+                        sweep.startAnimation(way);
                     } catch (CameraAccessException | RuntimeException e) {
                         fail();
                     }
@@ -281,9 +301,12 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         }
         if (!taken && isOpen() && getIntent().getBooleanExtra("print", false)) {
             int turned = getWindowManager().getDefaultDisplay().getRotation(); // the other way
-            taken = print(grey, stride, width, height, (tilt - turned + 4) % 4) && isOpen();
+            String next = print(grey, stride, width, height, (tilt - turned + 4) % 4);
+            taken = next == null && isOpen();
             if (taken) {
                 printed();
+            } else {
+                runOnUiThread(() -> tell(next));
             }
         }
         if (taken) {
@@ -301,6 +324,12 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
             }
         }
         return small;
+    }
+
+    private void tell(String next) {
+        if (next != null && !next.contentEquals(hint.getText())) { // the same words again would be read aloud again
+            hint.setText(next);
+        }
     }
 
     // Whoever goes Back while a frame is being read wants nothing from it.

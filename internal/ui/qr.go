@@ -18,18 +18,19 @@ import (
 	"greedster/internal/receipt"
 )
 
-// Scan shows what the phone's camera sees, under hint, and hands code the text of each QR code in view until code takes one.
-// With entry it also reads the print of a receipt, on pictures without such a code, and hands entry what two readings agree
-// on. failed hears that the camera cannot be used. All three may run off the UI goroutine. nil on a device without a
-// scanner; cmd/greedster sets it on Android.
-var Scan func(hint string, code func(text string) bool, entry func(e ledger.Entry), failed func())
+// Scan shows what the phone's camera sees and hands code the text of each QR code in view until code takes one. With entry it
+// also reads the print of a receipt, on pictures without such a code, and hands entry what two readings agree on. hint gives
+// the words over the picture after so many tries in a row that found text but no such agreement. failed hears that the camera
+// cannot be used. All four may run off the UI goroutine. nil on a device without a scanner; cmd/greedster sets it on Android.
+var Scan func(hint func(tries int) string, code func(text string) bool, entry func(e ledger.Entry), failed func())
 
 // Share opens the phone's own sheet of apps to send text by. nil on a computer; cmd/greedster sets it on Android.
 var Share func(text string)
 
 // scanCode hands got the family code the camera reads. Other QR codes in view are passed by.
 func (u *ui) scanCode(got func(code string)) {
-	Scan(tr("Наведите камеру на QR-код семьи на другом устройстве"), func(code string) bool {
+	aim := tr("Наведите камеру на QR-код семьи на другом устройстве")
+	Scan(func(int) string { return aim }, func(code string) bool {
 		family, err := ledger.CleanFamilyCode(code)
 		if err != nil {
 			return false
@@ -41,7 +42,17 @@ func (u *ui) scanCode(got func(code string)) {
 
 // scanReceipt hands got what a receipt in view of the camera tells of, with a hint to check it unless its QR code told.
 func (u *ui) scanReceipt(got func(e ledger.Entry, hint string)) {
-	Scan(tr("Наведите камеру на QR-код чека или на строку с итогом"), func(code string) bool {
+	aim, wait := tr("Наведите камеру на QR-код чека или на строку с итогом"), tr("Вижу текст, ищу сумму. Держите телефон ровно")
+	closer := tr("Сумму пока не разобрать. Поднесите камеру ближе к строке с итогом")
+	Scan(func(tries int) string {
+		switch {
+		case tries == 0:
+			return aim
+		case tries < 6: // about 7 s
+			return wait
+		}
+		return closer
+	}, func(code string) bool {
 		e, ok := receipt.FromQR(code)
 		if ok {
 			fyne.Do(func() { got(e, "") })

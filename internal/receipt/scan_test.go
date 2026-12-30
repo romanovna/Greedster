@@ -171,6 +171,17 @@ func TestLinesInAHurry(t *testing.T) {
 			t.Errorf("picture %d: got %q, %v, want %q", i, got, err, c.want)
 		}
 	}
+	if s.Tries != 8 {
+		t.Errorf("%d pictures read whole, want 8", s.Tries)
+	}
+	for range 2 { // the first is read around the total alone
+		if _, err := s.lines(r, draw()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s.Tries != 0 {
+		t.Errorf("%d tries on an empty picture", s.Tries)
+	}
 }
 
 // TestLinesInTurn: pictures are read in one script after another until one finds words of its own, by whichever scan.

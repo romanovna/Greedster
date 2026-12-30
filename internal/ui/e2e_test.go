@@ -1739,7 +1739,7 @@ func TestE2EFamilyByQR(t *testing.T) {
 	var read func(string) bool
 	var failed func()
 	defer func() { Scan = nil }()
-	Scan = func(_ string, r func(string) bool, entry func(ledger.Entry), f func()) {
+	Scan = func(_ func(int) string, r func(string) bool, entry func(ledger.Entry), f func()) {
 		if read, failed = r, f; entry != nil {
 			t.Error("the scanner reads print in search of a family code")
 		}
@@ -1800,11 +1800,14 @@ func TestE2EReceipt(t *testing.T) {
 	}
 	d.tap("Отмена")
 
+	var tell func(tries int) string
 	var read func(string) bool
 	var printed func(ledger.Entry)
 	var failed func()
 	defer func() { Scan = nil }()
-	Scan = func(_ string, r func(string) bool, p func(ledger.Entry), f func()) { read, printed, failed = r, p, f }
+	Scan = func(h func(int) string, r func(string) bool, p func(ledger.Entry), f func()) {
+		tell, read, printed, failed = h, r, p, f
+	}
 	filled := func(amount, currency, date string, check bool) {
 		t.Helper()
 		if a, c, day := d.value("Сумма"), d.value("Валюта"), d.item("Дата").(*dateField).date; a != amount || c != currency || day != date {
@@ -1826,6 +1829,11 @@ func TestE2EReceipt(t *testing.T) {
 	d.tap(fynelang.L("OK"))
 
 	d.tapIcon(theme.MediaPhotoIcon())
+	for tries, want := range map[int]string{0: "Наведите камеру", 1: "Держите телефон ровно", 5: "Держите телефон ровно", 6: "Поднесите камеру ближе", 20: "Поднесите камеру ближе"} {
+		if got := tell(tries); !strings.Contains(got, want) {
+			t.Errorf("after %d tries the scanner says %q, want %q", tries, got, want)
+		}
+	}
 	if read("https://example.com/menu") {
 		t.Error("took a QR code that is no receipt's")
 	}

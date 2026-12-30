@@ -349,7 +349,7 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 					name += "-full"
 				}
 				if Scan, AskOwner, Share = nil, nil, nil; size.Width < 400 { // a phone
-					Scan = func(_ string, _ func(string) bool, entry func(ledger.Entry), _ func()) {
+					Scan = func(_ func(int) string, _ func(string) bool, entry func(ledger.Entry), _ func()) {
 						entry(ledger.Entry{Kind: ledger.Expense, Amount: 123450, Currency: "RUB"})
 					}
 					AskOwner = func(string, func(Owner)) {}

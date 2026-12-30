@@ -19,6 +19,7 @@ package main
 // }
 // static const char *chars(JNIEnv *env, jstring s) { return (*env)->GetStringUTFChars(env, s, NULL); }
 // static void release(JNIEnv *env, jstring s, const char *c) { (*env)->ReleaseStringUTFChars(env, s, c); }
+// static jstring text(JNIEnv *env, const char *c) { return (*env)->NewStringUTF(env, c); }
 // static jsize length(JNIEnv *env, jbyteArray a) { return (*env)->GetArrayLength(env, a); }
 // static void copyOut(JNIEnv *env, jbyteArray a, jsize n, void *to) { (*env)->GetByteArrayRegion(env, a, 0, n, to); }
 import "C"
@@ -36,6 +37,7 @@ import (
 )
 
 type scanning struct {
+	hint    func(tries int) string
 	code    func(text string) bool
 	entry   func(e ledger.Entry)
 	failed  func()
@@ -46,14 +48,14 @@ type scanning struct {
 var scan atomic.Pointer[scanning]
 
 func init() {
-	ui.Scan = func(hint string, code func(string) bool, entry func(ledger.Entry), failed func()) {
-		scan.Store(&scanning{code: code, entry: entry, failed: failed})
+	ui.Scan = func(hint func(int) string, code func(string) bool, entry func(ledger.Entry), failed func()) {
+		scan.Store(&scanning{hint: hint, code: code, entry: entry, failed: failed})
 		method := "scan"
 		if entry != nil {
 			method = "scanReceipt"
 			go printReader() // while the camera opens
 		}
-		if err := tell(method, hint); err != nil {
+		if err := tell(method, hint(0)); err != nil {
 			failed()
 		}
 	}
@@ -84,13 +86,16 @@ func Java_org_golang_app_ScanActivity_scanned(env *C.JNIEnv, _ C.jclass, text C.
 }
 
 //export Java_org_golang_app_ScanActivity_print
-func Java_org_golang_app_ScanActivity_print(env *C.JNIEnv, _ C.jclass, grey C.jbyteArray, stride, w, h, quarters C.jint) C.jboolean {
+func Java_org_golang_app_ScanActivity_print(env *C.JNIEnv, _ C.jclass, grey C.jbyteArray, stride, w, h, quarters C.jint) C.jstring {
 	frame := make([]byte, C.length(env, grey))
 	C.copyOut(env, grey, C.jsize(len(frame)), unsafe.Pointer(unsafe.SliceData(frame)))
-	if readPrint(&scan.Load().receipt, receipt.Upright(frame, int(stride), int(w), int(h), int(quarters))) {
-		return 1
+	s := scan.Load()
+	if readPrint(&s.receipt, receipt.Upright(frame, int(stride), int(w), int(h), int(quarters))) {
+		return 0 // null
 	}
-	return 0
+	hint := C.CString(s.hint(s.receipt.Tries))
+	defer C.free(unsafe.Pointer(hint))
+	return C.text(env, hint)
 }
 
 //export Java_org_golang_app_ScanActivity_printed
