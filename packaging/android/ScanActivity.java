@@ -36,6 +36,7 @@ import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.function.BooleanSupplier;
 
 // Shows what the back camera sees until the app takes the text of a QR code in it or, if it asks for print too, has read a
 // receipt. No frame leaves the phone's memory.
@@ -58,15 +59,17 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
     private CameraDevice camera;
     private ImageReader frames;
     private int tilt; // of the camera in the phone, in quarters of a turn
-    private Handler reading; // off the main thread: a code takes tens of milliseconds, print up to a second
-    private volatile boolean busy; // with a frame, or done: the app has taken one
+    // Off the main thread, and apart: a code takes tens of milliseconds, print up to two seconds, and a receipt's code is exact.
+    private Handler codes, prints;
+    private volatile boolean decoding, reading; // a frame
+    private volatile boolean taken; // the app has what it asked for
+    private byte[] spare; // for the next frame that is only searched for a code: 8 MB of garbage 20 times a second would slow all the rest
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        HandlerThread thread = new HandlerThread("scan");
-        thread.start();
-        reading = new Handler(thread.getLooper());
+        codes = apart("codes");
+        prints = apart("prints");
 
         SurfaceView picture = new SurfaceView(this) {
             // Covers the screen and keeps the picture's shape, so one way it goes past the edges.
@@ -109,6 +112,12 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         if (state == null && !allowed()) { // turned while Android asks, it gets the first answer; a second question is refused at once
             requestPermissions(new String[] {Manifest.permission.CAMERA}, 0);
         }
+    }
+
+    private static Handler apart(String name) {
+        HandlerThread thread = new HandlerThread(name);
+        thread.start();
+        return new Handler(thread.getLooper());
     }
 
     private boolean allowed() {
@@ -157,7 +166,8 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        reading.getLooper().quitSafely();
+        codes.getLooper().quitSafely();
+        prints.getLooper().quitSafely();
     }
 
     private void fail() {
@@ -274,45 +284,63 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
     // Frames never wait for the one being read: with a few waiting, the camera stops and so does the picture on the screen.
     private void arrived(ImageReader from) {
         try (Image image = from.acquireLatestImage()) {
-            if (image == null || busy) {
+            boolean decode = !decoding, read = !reading && getIntent().getBooleanExtra("print", false);
+            if (image == null || taken || !decode && !read) {
                 return;
             }
-            busy = true;
             Image.Plane plane = image.getPlanes()[0]; // its lines may be stored longer than they are
             int stride = plane.getRowStride();
-            byte[] grey = new byte[plane.getBuffer().remaining()];
+            byte[] grey = read || spare == null ? new byte[plane.getBuffer().remaining()] : spare;
             plane.getBuffer().get(grey);
             int width = image.getWidth(), height = image.getHeight();
-            reading.post(() -> read(grey, stride, width, height));
+            if (!read) {
+                spare = grey;
+            }
+            if (decode) {
+                decoding = true;
+                codes.post(() -> decode(grey, stride, width, height));
+            }
+            if (read) {
+                reading = true;
+                prints.post(() -> read(grey, stride, width, height));
+            }
         }
     }
 
-    private void read(byte[] grey, int stride, int width, int height) {
-        boolean taken = false;
+    private void decode(byte[] grey, int stride, int width, int height) {
         try {
             boolean large = height > 1080; // a code needs no more, and takes four times as long there
             BinaryBitmap frame = new BinaryBitmap(new HybridBinarizer(large
                     ? new PlanarYUVLuminanceSource(half(grey, stride, width, height), width / 2, height / 2, 0, 0, width / 2, height / 2, false)
                     : new PlanarYUVLuminanceSource(grey, stride, height, 0, 0, width, height, false)));
             String code = new QRCodeReader().decode(frame, Collections.singletonMap(DecodeHintType.TRY_HARDER, true)).getText();
-            taken = isOpen() && scanned(code);
+            finishIf(() -> scanned(code));
         } catch (ReaderException e) {
             // no code in this frame
         }
-        if (!taken && isOpen() && getIntent().getBooleanExtra("print", false)) {
-            int turned = getWindowManager().getDefaultDisplay().getRotation(); // the other way
-            String next = print(grey, stride, width, height, (tilt - turned + 4) % 4);
-            taken = next == null && isOpen();
-            if (taken) {
+        decoding = false;
+    }
+
+    private void read(byte[] grey, int stride, int width, int height) {
+        int turned = getWindowManager().getDefaultDisplay().getRotation(); // the other way
+        String next = print(grey, stride, width, height, (tilt - turned + 4) % 4);
+        if (next == null) {
+            finishIf(() -> {
                 printed();
-            } else {
-                runOnUiThread(() -> tell(next));
-            }
-        }
-        if (taken) {
-            runOnUiThread(this::finish);
+                return true;
+            });
         } else {
-            busy = false;
+            runOnUiThread(() -> tell(next));
+        }
+        reading = false;
+    }
+
+    // One at a time, or a receipt whose code and print are read at once would reach the app twice. Whoever goes Back while a
+    // frame is being read wants nothing from it.
+    private synchronized void finishIf(BooleanSupplier takes) {
+        if (!taken && screen != null && !isFinishing() && takes.getAsBoolean()) {
+            taken = true;
+            runOnUiThread(this::finish);
         }
     }
 
@@ -330,10 +358,5 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         if (next != null && !next.contentEquals(hint.getText())) { // the same words again would be read aloud again
             hint.setText(next);
         }
-    }
-
-    // Whoever goes Back while a frame is being read wants nothing from it.
-    private boolean isOpen() {
-        return screen != null && !isFinishing();
     }
 }
