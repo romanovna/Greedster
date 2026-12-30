@@ -19,11 +19,11 @@ chmod -R u+w /tmp/fyne
 (cd /tmp/fyne && git apply /src/packaging/android/fyne.patch)
 (cd /tmp/app && go mod edit -replace fyne.io/fyne/v2=/tmp/fyne)
 
-# Fyne's Java activity with back.patch, and our scanner of QR codes; the fyne tool carries an older activity, already compiled.
+# Fyne's Java activity with back.patch, and our own classes; the fyne tool carries an older activity, already compiled.
 cp /tmp/fyne/internal/driver/mobile/app/*.java /tmp/java/
 cd /tmp/java
 git apply /src/packaging/android/back.patch
-cp /src/packaging/android/ScanActivity.java .
+cp /src/packaging/android/*.java .
 javac -nowarn --release 8 -cp "$jar:$zxing" -d classes ./*.java
 d8 --release --min-api 29 --lib "$jar" --output /work "$zxing" $(find classes -name '*.class')
 

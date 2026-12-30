@@ -89,6 +89,33 @@ func TestE2ETips(t *testing.T) {
 	d.wantTip(1, "")
 }
 
+// TestE2ETipOfLock: a phone's last tip is about the lock, unless it is on already.
+func TestE2ETipOfLock(t *testing.T) {
+	test.NewTempApp(t)
+	d := install(t, "Папа", family, "Русский")
+	phone := newPhoneOwner(t)
+	d.tips = true
+	d.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
+	closed := func(tips string) {
+		if err := d.u.home.Set("tips", tips); err != nil {
+			t.Fatal(err)
+		}
+	}
+	closed("devices statement edit")
+	d.u.reload()
+	d.wantTip(0, "Найти запись")
+	closed("devices statement edit find")
+	d.u.reload()
+	d.wantTip(0, "Вход по отпечатку или PIN")
+	test.Tap(find(d.u.tips[0], func(b *widget.Button) bool { return b.Text == "Настройки" }))
+	d.tap("Вход по отпечатку или PIN")
+	phone.answer("Вход по отпечатку или PIN", IsOwner)
+	closed("devices statement edit find") // the button closed this tip for good
+	d.restart()
+	phone.answer("Вход в Greedster", IsOwner)
+	d.wantTip(0, "")
+}
+
 // TestE2ETipLeavesNoGap: the search puts the tip away with the room it took, and it stays away until the search closes;
 // a category picked leaves it be, so its tile stays under the finger.
 func TestE2ETipLeavesNoGap(t *testing.T) {

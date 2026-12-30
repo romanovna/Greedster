@@ -22,6 +22,9 @@ import (
 // cmd/greedster sets it on Android.
 var Scan func(hint string, read func(text string) bool, failed func())
 
+// Share opens the phone's own sheet of apps to send text by. nil on a computer; cmd/greedster sets it on Android.
+var Share func(text string)
+
 // scanCode hands got the family code the camera reads. Other QR codes in view are passed by.
 func (u *ui) scanCode(got func(code string)) {
 	Scan(tr("Наведите камеру на QR-код семьи на другом устройстве"), func(text string) bool {
@@ -45,7 +48,9 @@ func (u *ui) showQR(family string) {
 	qr.SetMinSize(fyne.NewSquareSize(280))
 	hint := widget.NewLabel(tr("На новом телефоне выберите «Войти по коду» и нажмите «QR». На уже настроенном нажмите значок камеры в поле «Код семьи»"))
 	hint.Wrapping = fyne.TextWrapWord
-	u.showFitted(dialog.NewCustom(fmt.Sprintf(tr("Семья «%s»"), familyName(u.store)), tr("Закрыть"), container.NewBorder(nil, hint, nil, nil, qr), u.w))
+	d := dialog.NewCustom(fmt.Sprintf(tr("Семья «%s»"), familyName(u.store)), tr("Закрыть"), container.NewBorder(nil, hint, nil, nil, qr), u.w)
+	u.showFitted(d)
+	u.inSight(d.Hide)
 }
 
 // A family code is always 56 letters, so one kind of QR code does: version 3 with error correction M, the smallest that

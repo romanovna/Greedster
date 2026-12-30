@@ -31,7 +31,8 @@ func (u *ui) showError(err error) { u.openDialog(dialog.NewError(plain(err), u.w
 
 // typedKey takes the keys that no widget in focus does.
 func (u *ui) typedKey(e *fyne.KeyEvent) {
-	if !closing(e) || u.closeTop() || e.Name != mobile.KeyBack || u.goBack() {
+	open := !u.w.locked // else Back leaves the app, and closes nothing out of sight
+	if !closing(e) || open && u.closeTop() || e.Name != mobile.KeyBack || open && u.goBack() {
 		return
 	}
 	// Fyne leaves the app on Back only while nothing listens for keys.

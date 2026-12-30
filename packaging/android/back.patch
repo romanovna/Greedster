@@ -88,7 +88,7 @@
          ignoreKey = false;
      }
  
-@@ -418,6 +434,17 @@
+@@ -418,6 +434,18 @@
  				GoNativeActivity.this.updateLayout();
  			}
  		});
@@ -103,10 +103,23 @@
 +				return v.onApplyWindowInsets(insets);
 +			}
 +		});
++		Owner.hideInRecents(this, Owner.hidden);
      }
  
      private void setupEntry() {
-@@ -493,25 +520,50 @@
+@@ -444,6 +472,11 @@
+ 
+ 	@Override
+     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
++        if (requestCode == Owner.REQUEST) {
++            Owner.answered(resultCode == Activity.RESULT_OK);
++            return;
++        }
++
+         // unhandled request
+         if (requestCode != FILE_OPEN_CODE && requestCode != FILE_SAVE_CODE) {
+             return;
+@@ -493,25 +526,65 @@
          updateSystemBarsAppearance(dark);
      }
  
@@ -131,6 +144,21 @@
 +    // Opens ScanActivity; Go cannot, as on its thread the VM finds only the system's classes.
 +    static void scan(String hint) {
 +        goNativeActivity.startActivity(new Intent(goNativeActivity, ScanActivity.class).putExtra("hint", hint));
++    }
++
++    // In the app's own task Android 10 shows the sheet, with the text on it, in the list of recent apps.
++    static void share(String text) {
++        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
++        goNativeActivity.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
++    }
++
++    // These two lead to Owner for the same reason as scan.
++    static void askOwner(int question, String title) {
++        Owner.ask(goNativeActivity, question, title);
++    }
++
++    static void hideInRecents(boolean hide) {
++        Owner.hideInRecents(goNativeActivity, hide);
 +    }
 +
      private void updateSystemBarsAppearance(boolean dark) {

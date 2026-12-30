@@ -65,12 +65,15 @@ func (u *ui) guide() (entries, totals, family []tip) {
 				u.showError(err)
 				return
 			}
-			u.showQR(code)
+			u.asOwner(tr("Код семьи"), func() { u.showQR(code) })
 		}},
 		{"", categoryColors[2], theme.ViewRefreshIcon(), tr("Синхронизация"), tr("Устройства семьи сами обмениваются записями, когда Greedster открыт на них одновременно и они в одной сети Wi-Fi."), "", u.syncPage},
 		{"", categoryColors[4], theme.UploadIcon(), tr("Передать записи файлом"), tr("Если устройства не бывают в одной сети Wi-Fi, сохраните файл семьи, отправьте его и загрузите на другом устройстве."), "", u.settingsMenu},
 		{"", categoryColors[5], theme.HomeIcon(), tr("Несколько семей"), tr("Например, своя и бабушкина: их записи не смешиваются."), "", u.familyList},
 		{"", categoryColors[3], theme.DeleteIcon(), tr("Если запись пропала"), tr("Удалённую запись можно вернуть, если она успела попасть в копию: Greedster сохраняет копию всех записей раз в день."), "", u.deletedEntries},
+	}
+	if AskOwner != nil {
+		family = append(family, tip{"lock", categoryColors[1], drawing("key"), tr("Вход по отпечатку или PIN"), tr("Greedster будет спрашивать отпечаток или PIN телефона при запуске и после минуты вне экрана. Так записи не увидит тот, кому вы дали телефон."), tr("Настройки"), func() { u.showPage(2); u.settingsMenu() }})
 	}
 	return entries, totals, family
 }
@@ -100,6 +103,9 @@ func (u *ui) showTips() {
 	entries, totals, family := u.guide()
 	if joined, _ := u.store.Get("joined"); joined == "" && !othersSeen(u.store) { // the first thing a new family needs
 		entries = append(family[:1:1], entries...)
+	}
+	if AskOwner != nil && !u.locks() { // after what the app is for
+		entries = append(entries, family[len(family)-1])
 	}
 	news := u.newRelease()
 	if news.key != "" {
