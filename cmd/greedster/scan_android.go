@@ -19,9 +19,18 @@ package main
 // }
 // static const char *chars(JNIEnv *env, jstring s) { return (*env)->GetStringUTFChars(env, s, NULL); }
 // static void release(JNIEnv *env, jstring s, const char *c) { (*env)->ReleaseStringUTFChars(env, s, c); }
+// static jsize length(JNIEnv *env, jbyteArray a) { return (*env)->GetArrayLength(env, a); }
+// static void copyOut(JNIEnv *env, jbyteArray a, jsize n, void *to) { (*env)->GetByteArrayRegion(env, a, 0, n, to); }
+// static jbyteArray copyIn(JNIEnv *env, const void *from, jsize n) {
+// 	jbyteArray a = (*env)->NewByteArray(env, n);
+// 	if (a) (*env)->SetByteArrayRegion(env, a, 0, n, from);
+// 	return a;
+// }
 import "C"
 
 import (
+	"image"
+	"strings"
 	"sync/atomic"
 	"unsafe"
 
@@ -32,7 +41,8 @@ import (
 )
 
 type scanning struct {
-	read   func(text string) bool
+	read   func(code string) bool
+	lines  func(lines []string) bool
 	failed func()
 }
 
@@ -40,9 +50,13 @@ type scanning struct {
 var scan atomic.Pointer[scanning]
 
 func init() {
-	ui.Scan = func(hint string, read func(string) bool, _ func([]string) bool, failed func()) {
-		scan.Store(&scanning{read, failed})
-		if err := tell("scan", hint); err != nil {
+	ui.Scan = func(hint string, read func(string) bool, lines func([]string) bool, failed func()) {
+		scan.Store(&scanning{read, lines, failed})
+		method := "scan"
+		if lines != nil {
+			method = "scanReceipt"
+		}
+		if err := tell(method, hint); err != nil {
 			failed()
 		}
 	}
@@ -70,6 +84,53 @@ func Java_org_golang_app_ScanActivity_scanned(env *C.JNIEnv, _ C.jclass, text C.
 		return 1
 	}
 	return 0
+}
+
+// The print goes by way of Java, which alone knows whether the scanner is still open by the time it is read. As bytes: Java
+// writes some letters in a UTF-8 of its own.
+//
+//export Java_org_golang_app_ScanActivity_print
+func Java_org_golang_app_ScanActivity_print(env *C.JNIEnv, _ C.jclass, grey C.jbyteArray, stride, w, h, turn C.jint) C.jbyteArray {
+	print := strings.Join(readPrint(upright(goBytes(env, grey), int(stride), int(w), int(h), int(turn))), "\n")
+	if print == "" {
+		return 0
+	}
+	return C.copyIn(env, unsafe.Pointer(unsafe.StringData(print)), C.jsize(len(print)))
+}
+
+//export Java_org_golang_app_ScanActivity_printed
+func Java_org_golang_app_ScanActivity_printed(env *C.JNIEnv, _ C.jclass, print C.jbyteArray) C.jboolean {
+	if scan.Load().lines(strings.Split(string(goBytes(env, print)), "\n")) {
+		return 1
+	}
+	return 0
+}
+
+func goBytes(env *C.JNIEnv, a C.jbyteArray) []byte {
+	b := make([]byte, C.length(env, a))
+	C.copyOut(env, a, C.jsize(len(b)), unsafe.Pointer(unsafe.SliceData(b)))
+	return b
+}
+
+// upright is the camera's frame of w by h, each line stride bytes long, turned clockwise by so many quarters.
+func upright(frame []byte, stride, w, h, quarters int) *image.Gray {
+	first, right, down := 0, 1, stride // where the picture's first pixel is in the frame, and how far the next ones are
+	switch quarters {
+	case 1:
+		first, right, down = (h-1)*stride, -stride, 1
+	case 2:
+		first, right, down = (h-1)*stride+w-1, -1, -stride
+	case 3:
+		first, right, down = w-1, stride, -1
+	}
+	if quarters%2 == 1 {
+		w, h = h, w
+	}
+	p := image.NewGray(image.Rect(0, 0, w, h))
+	for i := range p.Pix {
+		p.Pix[i] = frame[first+i%w*right+i/w*down]
+	}
+	return p
 }
 
 //export Java_org_golang_app_ScanActivity_failed

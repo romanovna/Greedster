@@ -32,21 +32,25 @@ import com.google.zxing.qrcode.QRCodeReader;
 import java.util.Arrays;
 import java.util.Collections;
 
-// Shows what the back camera sees until the app takes the text of a QR code in it. No frame leaves the phone's memory.
+// Shows what the back camera sees until the app takes the text of a QR code in it or, if it asks for print too, printed
+// lines. No frame leaves the phone's memory.
 // It closes as soon as it is off the screen, so Android never brings it back without the app under it.
 public class ScanActivity extends Activity implements SurfaceHolder.Callback {
     // The camera's frame, along the phone's long side. Android has every camera offer this size.
     private static final int LONG = 1280, SHORT = 720;
 
-    // Both are in cmd/greedster/scan_android.go.
+    // All are in cmd/greedster/scan_android.go.
     private static native boolean scanned(String text); // whether the app takes it
+    private static native byte[] print(byte[] grey, int stride, int width, int height, int quarters); // the lines printed there, null for none
+    private static native boolean printed(byte[] lines); // whether the app takes them
     private static native void failed(); // the camera cannot be used
 
-    private SurfaceHolder screen; // null while there is nothing to show the picture on
+    private volatile SurfaceHolder screen; // null while there is nothing to show the picture on
     private CameraDevice camera;
     private ImageReader frames;
-    private Handler reading; // off the main thread: a frame takes tens of milliseconds
-    private boolean taken; // only for the reading thread
+    private int tilt; // of the camera in the phone, in quarters of a turn
+    private Handler reading; // off the main thread: a code takes tens of milliseconds, print up to a second
+    private volatile boolean busy; // with a frame, or done: the app has taken one
 
     @Override
     protected void onCreate(Bundle state) {
@@ -120,7 +124,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
             camera = null;
         }
         if (frames != null) {
-            reading.post(frames::close); // after the frame being read
+            frames.close();
             frames = null;
         }
     }
@@ -164,8 +168,10 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
                 fail();
                 return;
             }
+            Integer degrees = cameras.getCameraCharacteristics(back).get(CameraCharacteristics.SENSOR_ORIENTATION);
+            tilt = degrees == null ? 0 : degrees / 90;
             frames = ImageReader.newInstance(LONG, SHORT, ImageFormat.YUV_420_888, 2);
-            frames.setOnImageAvailableListener(this::read, reading);
+            frames.setOnImageAvailableListener(this::arrived, null);
             cameras.openCamera(back, new CameraDevice.StateCallback() {
                 @Override
                 public void onOpened(CameraDevice opened) {
@@ -225,22 +231,45 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         }
     }
 
-    private void read(ImageReader from) {
+    // Frames never wait for the one being read: with a few waiting, the camera stops and so does the picture on the screen.
+    private void arrived(ImageReader from) {
         try (Image image = from.acquireLatestImage()) {
-            if (image == null || taken) {
+            if (image == null || busy) {
                 return;
             }
-            Image.Plane grey = image.getPlanes()[0]; // its lines may be stored longer than they are
-            byte[] lines = new byte[grey.getBuffer().remaining()];
-            grey.getBuffer().get(lines);
+            busy = true;
+            Image.Plane plane = image.getPlanes()[0]; // its lines may be stored longer than they are
+            int stride = plane.getRowStride();
+            byte[] grey = new byte[plane.getBuffer().remaining()];
+            plane.getBuffer().get(grey);
+            reading.post(() -> read(grey, stride));
+        }
+    }
+
+    private void read(byte[] grey, int stride) {
+        boolean taken = false;
+        try {
             BinaryBitmap frame = new BinaryBitmap(new HybridBinarizer(
-                    new PlanarYUVLuminanceSource(lines, grey.getRowStride(), SHORT, 0, 0, LONG, SHORT, false)));
-            taken = scanned(new QRCodeReader().decode(frame, Collections.singletonMap(DecodeHintType.TRY_HARDER, true)).getText());
-            if (taken) {
-                runOnUiThread(this::finish);
-            }
+                    new PlanarYUVLuminanceSource(grey, stride, SHORT, 0, 0, LONG, SHORT, false)));
+            String code = new QRCodeReader().decode(frame, Collections.singletonMap(DecodeHintType.TRY_HARDER, true)).getText();
+            taken = isOpen() && scanned(code);
         } catch (ReaderException e) {
             // no code in this frame
         }
+        if (!taken && isOpen() && getIntent().getBooleanExtra("print", false)) {
+            int turned = getWindowManager().getDefaultDisplay().getRotation(); // the other way
+            byte[] lines = print(grey, stride, LONG, SHORT, (tilt - turned + 4) % 4);
+            taken = lines != null && isOpen() && printed(lines);
+        }
+        if (taken) {
+            runOnUiThread(this::finish);
+        } else {
+            busy = false;
+        }
+    }
+
+    // Whoever goes Back while a frame is being read wants nothing from it.
+    private boolean isOpen() {
+        return screen != null && !isFinishing();
     }
 }
