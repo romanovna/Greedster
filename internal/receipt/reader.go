@@ -36,51 +36,80 @@ type Reader struct {
 // Lines gives the text of a receipt line by line, top to bottom, as much of it as FromLines needs. A "?" stands for a digit
 // that is not clear and for what the edge of the picture cuts off: an amount without it would look as good as the right one.
 //
-// Reading takes most of the time, over 2 s for all of a long receipt on a phone, so words come first, and a picture where none
-// names the total is done. Then come the lines of the total, and of the rest what may tell the date. After a picture with
-// a total only the part around it is read of the next one, to see whether that says the same.
-func (r *Reader) Lines(picture *image.Gray) ([]string, error) {
+// Reading takes most of the time, over 2 s for all of a long receipt on a phone, so words come first, those likely to name
+// the total before the others, and a picture where none does is done. Then come the lines of the total, and of the rest what
+// may tell the date. After a picture with a total only the part around it is read of the next one, to see whether that says
+// the same.
+func (r *Reader) Lines(picture *image.Gray) (lines []string, err error) {
 	size := picture.Rect.Size()
 	scale := 1600 / float64(max(size.X, size.Y))
-	again := r.total > 0
-	if again {
-		at, half := int(r.total*float64(size.Y)), size.Y/12
-		picture = picture.SubImage(image.Rect(0, at-half, size.X, at+half).Add(picture.Rect.Min)).(*image.Gray)
+	if at := int(r.total * float64(size.Y)); at > 0 {
 		r.total = 0
+		for _, part := range []int{24, 12} { // the hand has moved a little, or more
+			around := image.Rect(0, at-size.Y/part, size.X, at+size.Y/part).Add(picture.Rect.Min)
+			lines, _, err = r.read(picture.SubImage(around).(*image.Gray), scale, false)
+			if _, clear := FromLines(lines, ""); clear || err != nil {
+				break
+			}
+		}
+		return lines, err
 	}
+
+	lines, at, err := r.read(picture, scale, true)
+	if _, clear := FromLines(lines, ""); clear {
+		r.total = at / float64(size.Y)
+	}
+	if !slices.ContainsFunc(lines, r.Scripts[r.turn%len(r.Scripts)].Own.MatchString) {
+		r.turn++
+	}
+	return lines, err
+}
+
+// read gives the lines of the picture and how far down the total is. Without dates it reads only the lines of a total to
+// their end.
+func (r *Reader) read(picture *image.Gray, scale float64, dates bool) (texts []string, at float64, err error) {
 	boxes, tilt, err := r.find(picture, scale)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	lines := inLines(boxes, tilt)
 
 	script := r.Scripts[r.turn%len(r.Scripts)]
-	var words []*box
-	for _, l := range lines {
-		words = append(words, l[:max(1, len(l)-1)]...) // the last one of several is an amount
-	}
-	if err := each(words, func(b *box) (err error) {
-		b.text, err = script.read(picture, b.head(), false)
-		return err
-	}); err != nil {
-		return nil, err
-	}
-
 	var more []*box
 	total, strongest, russian := 0, 0, false
-	for i, l := range lines {
-		if strength, currency := namesTotal(text(l)); strength > 0 {
-			more = append(more, l...)
-			russian = russian || currency == "RUB"
-			if strength >= strongest {
-				total, strongest = i, strength
+	for pass := range 3 {
+		var words []*box
+		for _, l := range lines {
+			if pass == 0 {
+				words = append(words, l[0])
+			} else if goods.MatchString(l[0].text) == (pass == 2) {
+				words = append(words, l[1:max(1, len(l)-1)]...) // the last one of several is an amount
 			}
 		}
+		if err := each(words, func(b *box) (err error) {
+			b.text, err = script.read(picture, b.head(), false)
+			return err
+		}); err != nil {
+			return nil, 0, err
+		}
+		more = nil
+		for i, l := range lines {
+			if strength, currency := namesTotal(text(l)); strength > 0 {
+				more = append(more, l...)
+				russian = russian || currency == "RUB"
+				if strength >= strongest {
+					total, strongest = i, strength
+				}
+			}
+		}
+		if strongest > 1 {
+			break
+		}
 	}
-	if strongest > 0 && !again {
+	if strongest > 0 && dates {
 		for i, l := range lines {
 			for _, b := range l {
-				if (!russian || b.mayTell(i < 8 || i > total)) && !slices.Contains(more, b) {
+				if (!russian || (i < 8 || i > total) && b.mayTell(goods.MatchString(l[0].text))) && !slices.Contains(more, b) {
 					more = append(more, b)
 				}
 			}
@@ -90,22 +119,18 @@ func (r *Reader) Lines(picture *image.Gray) ([]string, error) {
 		b.text, err = script.read(picture, *b, true)
 		return err
 	}); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	var texts []string
 	for _, l := range lines {
 		if t := text(l); t != "" {
 			texts = append(texts, t)
 		}
 	}
-	if _, clear := FromLines(texts, ""); clear && !again {
-		r.total = lines[total][0].y / float64(size.Y)
+	if strongest > 0 {
+		at = lines[total][0].y
 	}
-	if !slices.ContainsFunc(texts, script.Own.MatchString) {
-		r.turn++
-	}
-	return texts, nil
+	return texts, at, nil
 }
 
 // inLines puts the boxes in lines, top to bottom, and those of a line left to right.
@@ -190,13 +215,16 @@ func (b box) head() box {
 	return b
 }
 
+// goods is the beginning of a line with a number first, hardly ever the total's.
+var goods = regexp.MustCompile(`^[^\pL\d]*\d`)
+
 // tells is the beginning of a date, or of the words for goods returned.
 var tells = regexp.MustCompile(`\d[./-]\d|` + anyOf("ВОЗВРАТ").String())
 
-// mayTell is whether the rest of a box on a Russian receipt is worth reading: at the top or below the total, not among the
-// goods, a last box as long as a date, or one that begins like it.
-func (b box) mayTell(place bool) bool {
-	return place && (b.text == "" && b.length > 3*b.height || b.head() != b && tells.MatchString(fold(b.text)))
+// mayTell is whether the rest of a box on a Russian receipt is worth reading: one that begins like a date, or an unread one
+// as long as a date in a line of no goods.
+func (b box) mayTell(goods bool) bool {
+	return b.text == "" && b.length > 3*b.height && !goods || b.head() != b && tells.MatchString(fold(b.text))
 }
 
 // apart gives the lines in b, a box tall for the usual one: the network takes two that nearly touch for one, and then reads

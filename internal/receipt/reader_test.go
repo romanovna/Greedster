@@ -121,6 +121,7 @@ func TestLinesInAHurry(t *testing.T) {
 	letters := strings.Split(strings.TrimSuffix(alphabet, " "), "")
 	goods := []word{{60, 200, 0, "ЧЕК"}, {400, 200, 0, "=250.00"}}
 	whole := append([]word{{60, 700, 0, "ИТОГ"}, {400, 700, 0, "=1500.00"}, {60, 1100, 0, "НДС"}, {400, 1100, 0, "=250.00"}}, goods...)
+	middle := []word{{60, 200, 0, "12"}, {250, 200, 0, "ЧЕК"}, {500, 200, 0, "=250.00"}, {60, 700, 0, "ЧЕК"}, {230, 700, 0, "ИТОГ"}, {420, 700, 0, "=1500.00"}}
 	r := Reader{Find: findBars, Scripts: []Script{{readShades, letters, none}}}
 	for i, c := range []struct {
 		words []word
@@ -132,6 +133,9 @@ func TestLinesInAHurry(t *testing.T) {
 		{whole, []string{"ЧЕК =250.00", "ИТОГ =1500.00", "НДС =250.00"}},
 		{goods, []string{}},
 		{goods, []string{"ЧЕК"}},
+		{whole, []string{"ЧЕК =250.00", "ИТОГ =1500.00", "НДС =250.00"}},
+		{[]word{{60, 200, 0, "ЧЕК"}, {60, 770, 0, "ИТОГ"}, {400, 770, 0, "=1500.00"}}, []string{"ИТОГ =1500.00"}}, // the hand has moved
+		{middle, []string{"12", "ЧЕК ИТОГ =1500.00"}},
 	} {
 		if got, err := r.Lines(draw(c.words...)); err != nil || !slices.Equal(got, c.want) {
 			t.Errorf("picture %d: got %q, %v, want %q", i, got, err, c.want)
