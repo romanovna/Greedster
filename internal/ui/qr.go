@@ -58,7 +58,7 @@ func (u *ui) scanReceipt(got func(e ledger.Entry, hint string)) {
 			last = e
 			return false
 		}
-		fyne.Do(func() { got(e, tr("Прочитано с чека, проверьте сумму")) })
+		fyne.Do(func() { got(e, tr("Прочитано с чека, проверьте сумму и дату")) })
 		return true
 	}, u.noCamera(tr("Камера недоступна. Разрешите её для Greedster в настройках телефона или введите сумму вручную")))
 }

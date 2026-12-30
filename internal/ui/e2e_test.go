@@ -1792,7 +1792,7 @@ func TestE2EReceipt(t *testing.T) {
 	test.NewTempApp(t)
 	defer func(f func() time.Time) { now = f }(now)
 	now = func() time.Time { return time.Date(2026, 12, 20, 12, 0, 0, 0, time.Local) }
-	const hint = "Прочитано с чека, проверьте сумму"
+	const hint = "Прочитано с чека, проверьте сумму и дату"
 	d := install(t, "Папа", family, "Русский")
 	d.tap("Добавить")
 	if b := find(d.screen(), func(b *widget.Button) bool { return b.Icon == theme.MediaPhotoIcon() }); b != nil {
