@@ -97,6 +97,7 @@ var (
 	number = regexp.MustCompile(`\d[\d.,]*`)
 	amount = regexp.MustCompile(`^((?:[1-9]\d{0,2}(?:(?:,\d{3})+|(?:\.\d{3})+)|0|[1-9]\d*))(?:[.,]+(\d\d))?[.,]*$`)
 	spaced = regexp.MustCompile(`\b[1-9]\d{0,2}(?: \d{3})+[.,]+\d\d\b`)
+	equals = regexp.MustCompile(`[-–±#+~](\d)`)                             // tills print "=" or "≡" before a sum, and the network sees these
 	torn   = regexp.MustCompile(`(\d[.,]) (\d)`)                            // 46, 000
 	before = regexp.MustCompile(`(?:[^\s=≡*×·:_().,]|[\pL?][.,]|\d [.,])$`) // a misread digit or a minus
 	after  = regexp.MustCompile(`^[^\s=≡*×·:_()-]`)
@@ -196,6 +197,7 @@ func FromLines(lines []string, today string) (ledger.Entry, bool) {
 func amountIn(text, receipt, currency string, counted bool) (sum int64, clear bool) {
 	text = torn.ReplaceAllString(text, "$1$2")
 	if currency == "RUB" {
+		text = equals.ReplaceAllString(text, "=$1")
 		text = spaced.ReplaceAllStringFunc(text, func(s string) string { return strings.ReplaceAll(s, " ", "") })
 	} else if spaced.MatchString(text) { // 2 600.00 is two things for 600 as well
 		return 0, false
