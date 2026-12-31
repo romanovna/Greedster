@@ -22,8 +22,8 @@ var releasesURL = Repository + "/releases"
 // newsURL and a version lead to the repository as released. Var so tests can point it elsewhere.
 var newsURL = Repository + "/raw/v"
 
-// newsLimit is how many letters of news fit a card over the entries.
-const newsLimit = 200
+// newsLimit is how many letters one piece of news may have: two lines of a card over the entries on a phone.
+const newsLimit = 80
 
 // WatchReleases asks once a day which release of the app is the latest until ctx is done, and keeps it for NewRelease.
 // Without an answer it asks again an hour later or when nudged. changed runs when it is another one than before or
@@ -60,16 +60,36 @@ func (h *Home) askRelease(ctx context.Context, changed func()) {
 	_ = h.Set("asked", today) // on error it asks again in an hour
 }
 
-// News says in a language ("ru", "en") what the release WatchReleases heard of brings, or is empty if that is unknown.
-func (h *Home) News(language string) string {
+// ReleaseNews is what one release brought, the main thing first.
+type ReleaseNews struct {
+	Version string
+	News    []string
+}
+
+// News says in a language ("ru", "en") what the releases after version brought, the newest first, as far as the latest
+// one that WatchReleases heard of tells.
+func (h *Home) News(version, language string) (news []ReleaseNews) {
 	kept, _ := h.Get("news")
-	var news map[string]string
-	_ = json.Unmarshal([]byte(kept), &news) // the strings in it, whatever else a later version puts there
-	text := strings.Join(strings.Fields(news[language]), " ")
-	if utf8.RuneCountInString(text) > newsLimit {
-		return ""
+	var all map[string]map[string][]string
+	_ = json.Unmarshal([]byte(kept), &all) // what reads so, whatever else a later version puts there
+	mine, _ := parseVersion(version)
+	for v, said := range all {
+		r := ReleaseNews{Version: v}
+		for _, n := range said[language] {
+			if n = strings.Join(strings.Fields(n), " "); n != "" && utf8.RuneCountInString(n) <= newsLimit {
+				r.News = append(r.News, n)
+			}
+		}
+		if theirs, ok := parseVersion(v); ok && slices.Compare(theirs, mine) > 0 && len(r.News) > 0 {
+			news = append(news, r)
+		}
 	}
-	return text
+	slices.SortFunc(news, func(a, b ReleaseNews) int {
+		va, _ := parseVersion(a.Version)
+		vb, _ := parseVersion(b.Version)
+		return slices.Compare(vb, va)
+	})
+	return news
 }
 
 // NewRelease is the latest release WatchReleases heard of, like "0.4.0", if it is newer than version, the app's own;
@@ -125,7 +145,7 @@ func releaseNews(ctx context.Context, version string) string {
 		return ""
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<14))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 	if err != nil || resp.StatusCode != http.StatusOK || json.Unmarshal(body, &map[string]any{}) != nil {
 		return ""
 	}

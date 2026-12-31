@@ -1,5 +1,14 @@
 {
-  "version": "0.7.0",
-  "ru": "итоги считаются в валюте, которую выберет семья, а не только в рублях.",
-  "en": "totals are now in the currency your family picks, not always in roubles."
+  "0.7.0": {
+    "ru": [
+      "Итоги можно считать в валюте, которую выберет семья",
+      "Поиск понимает суммы со знаком валюты: «больше $20»",
+      "Суммы меньше 10 показаны с десятыми долями"
+    ],
+    "en": [
+      "Totals can count in the currency your family picks",
+      "The search understands amounts with a sign: “over $20”",
+      "Sums under 10 show their tenths"
+    ]
+  }
 }

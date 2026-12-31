@@ -223,7 +223,7 @@ var en = map[string]string{
 	"Можно и так: щёлкните правой кнопкой по «+» внизу.": "You can also right-click + at the bottom.",
 	"Загрузить":                      "Import",
 	"Вышла версия %s":                "Version %s is out",
-	"Что нового: %s":                 "What's new: %s",
+	"Что нового":                     "What's new",
 	"Версия %s":                      "Version %s",
 	"О программе":                    "About",
 	"Исходный код":                   "Source code",

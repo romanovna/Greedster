@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -256,41 +257,41 @@ func (g *gitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 		resp.StatusCode, resp.Header = http.StatusFound, http.Header{"Location": {strings.TrimSuffix(r.URL.Path, "latest") + "tag/v0.4.0"}}
 	}
 	if strings.HasSuffix(r.URL.Path, "/raw/v0.4.0/packaging/news.json") {
-		resp.Body = io.NopCloser(strings.NewReader(`{"ru": "лимиты.", "en": "limits."}`))
+		resp.Body = io.NopCloser(strings.NewReader(`{"0.4.0": {"ru": ["Лимиты по категориям", "Графики"]}, "0.3.1": {"ru": ["Копии"]}}`))
 	}
 	return resp, nil
 }
 
-// TestNewsFile: the news that go with this version are about it, and the card of a new version can show them in every
-// language. If it fails after a version bump, write what is new into the file.
+// TestNewsFile: the news that go with this version tell of it first, say as much in every language, and each fits the card
+// of a new version. If it fails after a version bump, write what is new into the file.
 func TestNewsFile(t *testing.T) {
 	d := install(t, "Папа", family, "Русский")
-	news := newsFile(t)
-	if err := d.u.home.Set("news", news); err != nil {
+	file, err := os.ReadFile("../../packaging/news.json")
+	if err != nil {
 		t.Fatal(err)
-	}
-	for _, l := range languages {
-		if d.u.home.News(l.code) == "" {
-			t.Errorf("packaging/news.json has no news in %s that fit the card", l.name)
-		}
 	}
 	app, err := os.ReadFile("../../FyneApp.toml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var of struct{ Version string }
-	if err := json.Unmarshal([]byte(news), &of); err != nil || !strings.Contains(string(app), "\nVersion = \""+of.Version+"\"\n") {
-		t.Errorf("packaging/news.json tells of version %q (%v), not of the one in FyneApp.toml", of.Version, err)
-	}
-}
-
-// newsFile is packaging/news.json.
-func newsFile(t *testing.T) string {
-	b, err := os.ReadFile("../../packaging/news.json")
-	if err != nil {
+	var all map[string]map[string][]string
+	if err := errors.Join(json.Unmarshal(file, &all), d.u.home.Set("news", string(file))); err != nil {
 		t.Fatal(err)
 	}
-	return string(b)
+	for _, l := range languages {
+		news := d.u.home.News("0.0.0", l.code)
+		if len(news) == 0 || !strings.Contains(string(app), "\nVersion = \""+news[0].Version+"\"\n") {
+			t.Errorf("packaging/news.json has no news in %s of the version in FyneApp.toml", l.name)
+		}
+		if len(news) != len(all) {
+			t.Errorf("packaging/news.json has news in %s of %d versions, want all %d", l.name, len(news), len(all))
+		}
+		for _, r := range news {
+			if len(r.News) != len(all[r.Version]["ru"]) || len(r.News) != len(all[r.Version][l.code]) {
+				t.Errorf("%s in %s: %d news fit the card of %d, and there are %d in Russian", r.Version, l.name, len(r.News), len(all[r.Version][l.code]), len(all[r.Version]["ru"]))
+			}
+		}
+	}
 }
 
 // TestE2ENewRelease: a new version of the app is told on the entries, a month without any too, and stays there with the
@@ -307,7 +308,21 @@ func TestE2ENewRelease(t *testing.T) {
 	close(github.out)
 	d.u.stop() // waits for the answer
 	d.wantTip(0, "Вышла версия 0.4.0")
-	d.want(texts(d.screen()), "Что нового: лимиты.", "Скачайте новую версию")
+	d.want(texts(d.screen()), "Лимиты по категориям", "Скачайте новую версию")
+	if s := texts(d.screen()); strings.Contains(s, "Графики") {
+		t.Errorf("the card of a new version says more than the main thing: %s", s)
+	}
+	news := func() {
+		t.Helper()
+		s := texts(d.screen())
+		d.want(s, "0.4.0", "Лимиты по категориям", "Графики")
+		if strings.Contains(s, "Копии") {
+			t.Errorf("the news tell of what this version has: %s", s)
+		}
+	}
+	d.tap("Что нового")
+	news()
+	d.key(mobile.KeyBack)
 	d.tips = true // a restart leaves alone what is closed by now
 	d.restart()
 	d.tap("Скачать")
@@ -328,7 +343,13 @@ func TestE2ENewRelease(t *testing.T) {
 		t.Errorf("the settings say version %q, want 0.3.1", got)
 	}
 	row("О программе").onTap()
-	d.want(texts(d.u.view), "Версия 0.3.1", "© 2026 romanovna", "Что нового: лимиты.")
+	d.want(texts(d.u.view), "Версия 0.3.1", "© 2026 romanovna", "Лимиты по категориям")
+	row("Что нового").onTap()
+	news()
+	d.tap("Скачать")
+	if want := []string{ledger.ReleaseFile("0.4.0", runtime.GOOS, runtime.GOARCH)}; !slices.Equal(app.opened[1:], want) {
+		t.Errorf("the news opened %q, want %q", app.opened[1:], want)
+	}
 	if got := row("Вышла версия 0.4.0").value.Text; got != "Скачать" {
 		t.Errorf("the row of the new version says %q of what a tap does, want Скачать", got)
 	}

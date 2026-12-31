@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -77,7 +78,7 @@ func TestNews(t *testing.T) {
 		case r.URL.Path == "/latest":
 			http.Redirect(w, r, "/tag/v"+tag, http.StatusFound)
 		case r.URL.Path == "/raw/v"+tag+"/packaging/news.json" && body != "":
-			if v, news := h.NewRelease("0.7.0"), h.News("ru"); v != tag || news != "" {
+			if v, news := h.NewRelease("0.7.0"), h.News("0.7.0", "ru"); v != tag || news != nil {
 				t.Errorf("while the news of %s are on their way the version is %q with the news %q", tag, v, news)
 			}
 			closes(r)
@@ -92,24 +93,25 @@ func TestNews(t *testing.T) {
 		name, tag, body, ru, en string
 		told                    int
 	}{
-		{"with news", "0.8.0", `{"version": "0.8.0", "ru": " цель\nнакоплений ", "en": "a savings goal"}`, "цель накоплений", "a savings goal", 2},
-		{"the next day, news kept", "0.8.0", "", "цель накоплений", "a savings goal", 2},
-		{"another release, no news", "0.9.0", "", "", "", 3},
-		{"broken news", "0.9.0", `{"ru": "лим`, "", "", 3},
-		{"news a day late, with what a later version may add", "0.9.0", `{"build": 22, "older": {"ru": "цель"}, "ru": "лимиты"}`, "лимиты", "", 4},
-		{"news too long for a card", "0.10.0", `{"ru": "` + strings.Repeat("я", newsLimit+1) + `", "en": "` + strings.Repeat("я", newsLimit) + `"}`, "", strings.Repeat("я", newsLimit), 6},
-		{"a page instead of news", "0.11.0", "<html>" + strings.Repeat(" ", 1<<20), "", "", 7},
+		{"with news", "0.8.0", `{"0.8.0": {"ru": [" цель\nнакоплений ", "", "карточка"], "en": ["a savings goal"]}}`, "[{0.8.0 [цель накоплений карточка]}]", "[{0.8.0 [a savings goal]}]", 2},
+		{"the next day, news kept", "0.8.0", "", "[{0.8.0 [цель накоплений карточка]}]", "[{0.8.0 [a savings goal]}]", 2},
+		{"another release, no news", "0.9.0", "", "[]", "[]", 3},
+		{"broken news", "0.9.0", `{"0.9.0": {"ru": ["лим`, "[]", "[]", 3},
+		{"news a day late, with what a later version may add", "0.9.0", `{"build": 22, "next": {"ru": ["а"]}, "0.9.0": {"must": true, "ru": ["лимиты"]}, "0.8.0": "цель"}`, "[{0.9.0 [лимиты]}]", "[]", 4},
+		{"those of releases skipped, not of older ones", "0.10.0", `{"0.7.0": {"ru": ["валюта"]}, "0.9.0": {"ru": ["лимиты"]}, "0.10.0": {"ru": ["графики"]}, "0.8.0": {"ru": ["цель"]}}`, "[{0.10.0 [графики]} {0.9.0 [лимиты]} {0.8.0 [цель]}]", "[]", 6},
+		{"news too long for a card", "0.11.0", `{"0.11.0": {"ru": ["` + strings.Repeat("я", newsLimit+1) + `"], "en": ["` + strings.Repeat("я", newsLimit) + `"]}}`, "[]", "[{0.11.0 [" + strings.Repeat("я", newsLimit) + "]}]", 8},
+		{"a page instead of news", "0.12.0", "<html>" + strings.Repeat(" ", 1<<20), "[]", "[]", 9},
 	} {
 		tag, body = c.tag, c.body
 		if err := h.Set("asked", ""); err != nil {
 			t.Fatal(err)
 		}
 		h.askRelease(t.Context(), func() { told++ })
-		if v, ru, en := h.NewRelease("0.7.0"), h.News("ru"), h.News("en"); v != c.tag || ru != c.ru || en != c.en || told != c.told {
+		if v, ru, en := h.NewRelease("0.7.0"), fmt.Sprint(h.News("0.7.0", "ru")), fmt.Sprint(h.News("0.7.0", "en")); v != c.tag || ru != c.ru || en != c.en || told != c.told {
 			t.Errorf("%s: version %q, news %q and %q, told %d times; want %q, %q, %q, %d", c.name, v, ru, en, told, c.tag, c.ru, c.en, c.told)
 		}
 	}
-	tag, body = "0.12.0", `{"ru": "лимиты"}`
+	tag, body = "0.13.0", `{"0.13.0": {"ru": ["лимиты"]}}`
 	ctx, quit := context.WithCancel(t.Context())
 	closes = func(r *http.Request) { quit(); <-r.Context().Done() }
 	if err := h.Set("asked", ""); err != nil {
@@ -118,7 +120,7 @@ func TestNews(t *testing.T) {
 	h.askRelease(ctx, func() {})
 	closes = func(*http.Request) {}
 	h.askRelease(t.Context(), func() {})
-	if v, ru := h.NewRelease("0.7.0"), h.News("ru"); v != tag || ru != "лимиты" {
+	if v, ru := h.NewRelease("0.7.0"), fmt.Sprint(h.News("0.7.0", "ru")); v != tag || ru != "[{0.13.0 [лимиты]}]" {
 		t.Errorf("after the app was closed on the news of %s its next start has version %q, news %q", tag, v, ru)
 	}
 }

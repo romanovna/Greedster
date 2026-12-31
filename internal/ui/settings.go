@@ -126,7 +126,11 @@ func (u *ui) aboutPage() {
 	if t := u.newRelease(); t.key != "" { // the way back to it once its card is closed
 		row := newMenuRow(t.chip(), t.title, t.open, t.paragraphs()...)
 		row.setValue(t.do)
-		page.Add(menu(row))
+		rows := []*menuRow{row}
+		if u.moreNews() {
+			rows = append(rows, newMenuRow(hued(categoryColors[4], theme.ListIcon()), tr("Что нового"), u.showNews))
+		}
+		page.Add(menu(rows...))
 	}
 	page.Add(menu(
 		newMenuRow(hued(categoryColors[5], theme.ComputerIcon()), tr("Исходный код"), func() { u.browse(ledger.Repository) }, strings.TrimPrefix(ledger.Repository, "https://")),
