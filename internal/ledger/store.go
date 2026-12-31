@@ -1012,14 +1012,16 @@ func (s *Store) Goal(month string) (int, error) {
 	picked, err := cellsOf(s.db, goals)
 	goal, since := 20, ""
 	for m, v := range picked {
-		if g, bad := strconv.Atoi(v); bad == nil && g >= 1 && g <= 100 && since < m && m <= month { // else a broken peer's
+		_, noMonth := time.Parse("2006-01", m) // from a broken peer or a newer version, like the percents left out
+		g, noNumber := strconv.Atoi(v)
+		if noMonth == nil && noNumber == nil && g >= 1 && g <= 100 && since < m && m <= month {
 			goal, since = g, m
 		}
 	}
 	return goal, err
 }
 
-// SetGoal picks the share to save from month on, on every device of the family.
+// SetGoal picks the share to save from month until that of a later pick, on every device of the family.
 func (s *Store) SetGoal(month string, percent int) error {
 	return s.write(goals, map[string]string{month: strconv.Itoa(percent)}, true)
 }

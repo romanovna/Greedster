@@ -50,7 +50,7 @@ func (u *ui) settingsMenu() {
 		u.edited()
 		u.settingsMenu() // the family's hamster, by the new goal
 		return nil
-	}, tr("Доля дохода, при которой хомяк доволен"), tr("Одна на всю семью, новая — с этого месяца"))
+	}, tr("Доля дохода, при которой хомяк доволен"), tr("Одна на семью, прошлые месяцы не меняет"))
 	sync := newMenuRow(hued(categoryColors[2], theme.ViewRefreshIcon()), tr("Синхронизация"), u.syncPage)
 	if ds, _ := u.store.Devices(); len(ds) > 0 { // on error, as with no devices, the page has the details
 		last := slices.MinFunc(ds, func(a, b ledger.Device) int { return strings.Compare(b.Seen, a.Seen) })
