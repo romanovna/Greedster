@@ -22,9 +22,14 @@ type tip struct {
 	key         string              // names it among those closed, see showTips: a new key shows it to everyone again
 	hue         fyne.ThemeColorName // of icon, none for a picture
 	icon        fyne.Resource
-	title, text string
+	title, text string // text is of paragraphs, a line each
 	do          string // the button of its card on a page, empty for none
 	open        func() // goes to what it is about
+}
+
+// paragraphs are those of t's text, none if it is empty.
+func (t tip) paragraphs() []string {
+	return strings.FieldsFunc(t.text, func(r rune) bool { return r == '\n' })
 }
 
 // chip is t's icon as drawn.
@@ -150,13 +155,43 @@ func (u *ui) newRelease() tip {
 	if version == "" {
 		return tip{}
 	}
-	how := tr("Установите её поверх старой, и записи останутся. Старую версию не удаляйте: записи в ней.")
-	if !fyne.CurrentDevice().IsMobile() {
-		how = tr("Скачайте её, закройте Greedster и установите поверх старой: записи останутся.")
+	text := ""
+	if news := u.home.News(appVersion(), language); len(news) > 0 && news[0].Version == version {
+		text = news[0].News[0] + "\n" // the rest is a tap away, see showNews
 	}
-	return tip{version, categoryColors[0], theme.DownloadIcon(), fmt.Sprintf(tr("Вышла версия %s"), version), how, tr("Скачать"), func() {
+	if !fyne.CurrentDevice().IsMobile() { // a phone offers to update by itself, and a word of the old one only misleads
+		text += tr("Скачайте новую версию, закройте Greedster и установите её поверх старой: записи останутся.")
+	}
+	return tip{version, categoryColors[0], theme.DownloadIcon(), fmt.Sprintf(tr("Вышла версия %s"), version), text, tr("Скачать"), func() {
 		u.browse(ledger.ReleaseFile(version, runtime.GOOS, runtime.GOARCH))
 	}}
+}
+
+// moreNews is what the releases since this one brought, none if the card of the latest says it all.
+func (u *ui) moreNews() []ledger.ReleaseNews {
+	news := u.home.News(appVersion(), language)
+	if len(news) == 1 && len(news[0].News) == 1 && news[0].Version == u.home.NewRelease(appVersion()) {
+		return nil
+	}
+	return news
+}
+
+// showNews lists news, for whoever decides whether to update, and offers release. Both are as the page under it has them:
+// the release may be withdrawn since, or another one heard of whose news are still on their way.
+func (u *ui) showNews(release tip, news []ledger.ReleaseNews) {
+	rows := container.NewVBox()
+	for _, r := range news {
+		rows.Add(widget.NewRichText(line(r.Version, "", "", true)))
+		for _, n := range r.News {
+			text := widget.NewLabel(n)
+			text.Wrapping = fyne.TextWrapWord
+			rows.Add(container.NewBorder(nil, nil, container.NewVBox(widget.NewLabel("•")), nil, text))
+		}
+	}
+	u.showForm(tr("Что нового"), release.do, tr("Закрыть"), nil, nil, func() error {
+		release.open()
+		return nil
+	}, rows)
 }
 
 // browse opens link in the browser.
@@ -180,18 +215,28 @@ func (u *ui) tipCard(t tip, shut func() error, stays bool) fyne.CanvasObject {
 		u.tipped = u.tipped || u.page == 0
 		u.reload()
 	}
-	text := widget.NewRichText(line(t.title, "", "", true), caption(t.text))
+	text := widget.NewRichText(line(t.title, "", "", true))
+	for _, p := range t.paragraphs() {
+		text.Segments = append(text.Segments, caption(p))
+	}
 	text.Wrapping = fyne.TextWrapWord
 	cross := widget.NewButtonWithIcon("", theme.CancelIcon(), done)
 	cross.Importance = widget.LowImportance
 	card := container.NewVBox(container.NewBorder(nil, nil, t.chip(), container.NewVBox(cross), text))
 	if t.do != "" {
-		card.Add(container.NewHBox(layout.NewSpacer(), widget.NewButton(t.do, func() {
+		buttons := container.NewHBox(layout.NewSpacer())
+		if news := u.moreNews(); stays && len(news) > 0 {
+			more := widget.NewButton(tr("Что нового"), func() { u.showNews(t, news) })
+			more.Importance = widget.LowImportance
+			buttons.Add(more)
+		}
+		buttons.Add(widget.NewButton(t.do, func() {
 			if !stays {
 				done()
 			}
 			t.open()
-		})))
+		}))
+		card.Add(buttons)
 	}
 	return panel(card)
 }

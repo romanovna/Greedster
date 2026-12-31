@@ -73,7 +73,7 @@ Install Greedster on every device: [on a phone with Android 10 or later](docs/gu
 Then open Greedster on both devices on the same home network, and the entries appear by themselves. A computer joins with the same code, without a camera: [how to connect it](docs/guide.md#connect-another-device).
 
 > [!WARNING]
-> Install a new version over the old one. Do not uninstall the old one first: the entries are in it.
+> Install a new version over the old one. Do not uninstall the old one first, or you may lose your entries.
 >
 > There is no cloud backup. Add a second device to the family, or [keep a family file somewhere else](docs/guide.md#keeping-your-entries-safe). Write down the family code too: the file does not open without it.
 

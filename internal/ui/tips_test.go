@@ -1,8 +1,12 @@
 package ui
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -235,7 +239,7 @@ func (a *packagedApp) OpenURL(u *url.URL) error {
 	return nil
 }
 
-// gitHub answers that the latest release is 0.4.0, once it is out.
+// gitHub answers that the latest release is 0.4.0 and what is new in it, once it is out.
 type gitHub struct {
 	http.RoundTripper
 	out   chan struct{}
@@ -252,7 +256,42 @@ func (g *gitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 		g.asked++
 		resp.StatusCode, resp.Header = http.StatusFound, http.Header{"Location": {strings.TrimSuffix(r.URL.Path, "latest") + "tag/v0.4.0"}}
 	}
+	if strings.HasSuffix(r.URL.Path, "/raw/v0.4.0/packaging/news.json") {
+		resp.Body = io.NopCloser(strings.NewReader(`{"0.4.0": {"ru": ["Лимиты по категориям", "Графики"]}, "0.3.1": {"ru": ["Копии"]}}`))
+	}
 	return resp, nil
+}
+
+// TestNewsFile: the news that go with this version tell of it first, say as much in every language, and each fits the card
+// of a new version. If it fails after a version bump, write what is new into the file.
+func TestNewsFile(t *testing.T) {
+	d := install(t, "Папа", family, "Русский")
+	file, err := os.ReadFile("../../packaging/news.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := os.ReadFile("../../FyneApp.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all map[string]map[string][]string
+	if err := errors.Join(json.Unmarshal(file, &all), d.u.home.Set("news", string(file))); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range languages {
+		news := d.u.home.News("0.0.0", l.code)
+		if len(news) == 0 || !strings.Contains(string(app), "\nVersion = \""+news[0].Version+"\"\n") {
+			t.Errorf("packaging/news.json has no news in %s of the version in FyneApp.toml", l.name)
+		}
+		if len(news) != len(all) {
+			t.Errorf("packaging/news.json has news in %s of %d versions, want all %d", l.name, len(news), len(all))
+		}
+		for _, r := range news {
+			if len(r.News) != len(all[r.Version]["ru"]) || len(r.News) != len(all[r.Version][l.code]) {
+				t.Errorf("%s in %s: %d news fit the card of %d, and there are %d in Russian", r.Version, l.name, len(r.News), len(all[r.Version][l.code]), len(all[r.Version]["ru"]))
+			}
+		}
+	}
 }
 
 // TestE2ENewRelease: a new version of the app is told on the entries, a month without any too, and stays there with the
@@ -269,6 +308,21 @@ func TestE2ENewRelease(t *testing.T) {
 	close(github.out)
 	d.u.stop() // waits for the answer
 	d.wantTip(0, "Вышла версия 0.4.0")
+	d.want(texts(d.screen()), "Лимиты по категориям", "Скачайте новую версию")
+	if s := texts(d.screen()); strings.Contains(s, "Графики") {
+		t.Errorf("the card of a new version says more than the main thing: %s", s)
+	}
+	news := func() {
+		t.Helper()
+		s := texts(d.screen())
+		d.want(s, "0.4.0", "Лимиты по категориям", "Графики")
+		if strings.Contains(s, "Копии") {
+			t.Errorf("the news tell of what this version has: %s", s)
+		}
+	}
+	d.tap("Что нового")
+	news()
+	d.key(mobile.KeyBack)
 	d.tips = true // a restart leaves alone what is closed by now
 	d.restart()
 	d.tap("Скачать")
@@ -289,7 +343,18 @@ func TestE2ENewRelease(t *testing.T) {
 		t.Errorf("the settings say version %q, want 0.3.1", got)
 	}
 	row("О программе").onTap()
-	d.want(texts(d.u.view), "Версия 0.3.1", "© 2026 romanovna")
+	d.want(texts(d.u.view), "Версия 0.3.1", "© 2026 romanovna", "Лимиты по категориям")
+	for key, value := range map[string]string{"release": "0.3.1", "news": ""} { // withdrawn while the page is open
+		if err := d.u.home.Set(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	row("Что нового").onTap()
+	news()
+	d.tap("Скачать")
+	if want := []string{ledger.ReleaseFile("0.4.0", runtime.GOOS, runtime.GOARCH)}; !slices.Equal(app.opened[1:], want) {
+		t.Errorf("the news opened %q, want %q", app.opened[1:], want)
+	}
 	if got := row("Вышла версия 0.4.0").value.Text; got != "Скачать" {
 		t.Errorf("the row of the new version says %q of what a tap does, want Скачать", got)
 	}
@@ -318,8 +383,24 @@ func TestE2ENewRelease(t *testing.T) {
 	if err := d.u.home.Set("release", "0.5.0"); err != nil {
 		t.Fatal(err)
 	}
-	d.u.reload()
-	d.wantTip(0, "Вышла версия 0.5.0")
+	for _, c := range []struct {
+		news, says string
+		more       bool
+	}{
+		{`{}`, "", false},
+		{`{"0.5.0": {"ru": ["Графики"]}}`, "Графики", false},
+		{`{"0.4.0": {"ru": ["Лимиты"]}}`, "", true}, // of the release skipped, not of the one on the card
+	} {
+		if err := d.u.home.Set("news", c.news); err != nil {
+			t.Fatal(err)
+		}
+		d.u.reload()
+		d.wantTip(0, "Вышла версия 0.5.0")
+		s := texts(d.u.tips[0])
+		if strings.Contains(s, "Графики") != (c.says != "") || strings.Contains(s, "Лимиты") || strings.Contains(s, "Что нового") != c.more {
+			t.Errorf("with the news %s the card says %s; want %q in it, the button for more: %v", c.news, s, c.says, c.more)
+		}
+	}
 	app.version = "0.5.0"
 	d.restart()
 	d.wantTip(0, "")

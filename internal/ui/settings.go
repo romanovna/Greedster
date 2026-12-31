@@ -124,9 +124,13 @@ func (u *ui) aboutPage() {
 	name = append(name, caption("© 2026 romanovna"))
 	page := container.NewVBox(container.NewHBox(newPicture(hamsterIcon(moodPlus), 64, 64), container.NewCenter(widget.NewRichText(name...))))
 	if t := u.newRelease(); t.key != "" { // the way back to it once its card is closed
-		row := newMenuRow(t.chip(), t.title, t.open, t.text)
+		row := newMenuRow(t.chip(), t.title, t.open, t.paragraphs()...)
 		row.setValue(t.do)
-		page.Add(menu(row))
+		rows := []*menuRow{row}
+		if news := u.moreNews(); len(news) > 0 {
+			rows = append(rows, newMenuRow(hued(categoryColors[4], theme.ListIcon()), tr("Что нового"), func() { u.showNews(t, news) }))
+		}
+		page.Add(menu(rows...))
 	}
 	page.Add(menu(
 		newMenuRow(hued(categoryColors[5], theme.ComputerIcon()), tr("Исходный код"), func() { u.browse(ledger.Repository) }, strings.TrimPrefix(ledger.Repository, "https://")),
