@@ -16,7 +16,7 @@ To update, close Greedster and install the new version over the old one: your en
 
 ### Install
 
-You need Android 10 or later and a 64-bit phone. Download `Greedster-<version>-android-arm64.apk` to the phone from the [releases page](https://github.com/romanovna/Greedster/releases/latest) and tap the file. If Android refuses to install it, tap "Settings" and turn on "Allow from this source". If Android blocks the app because of its developer check, ask the author to add your phone to the list in Android Developer Console: it holds 50 phones at most.
+You need Android 10 or later and a 64-bit phone. Download `Greedster-<version>-android-arm64.apk` to the phone from the [releases page](https://github.com/romanovna/Greedster/releases/latest) and tap the file. If Android refuses to install it, tap "Settings" and turn on "Allow from this source". If Android blocks the app because of its developer check, ask the author in [Issues](https://github.com/romanovna/Greedster/issues) to add your phone to the list in Android Developer Console: it holds 50 phones at most. Everyone can read Issues, so never post your family code there.
 
 ### Update
 
@@ -33,6 +33,26 @@ To lock the app, turn on "Settings" → "Unlock with fingerprint or PIN". Greeds
 ### Before you uninstall the app or change phones
 
 When you uninstall the app, Android asks whether to keep its data, and the box is unticked by default. Unless you tick it, all entries and backups are deleted from the phone. Before you change phones, check that the entries are on another family device, or move a family file to the new phone. Either way, write down the family code. Google's cloud backup does not hold the entries.
+
+## Connect another device
+
+On a device of the family, open "Settings" → "Family “…”" and find the "Family code" field.
+
+- **A phone.** Tap the QR icon in that field. On the new phone, choose "Join with a code", tap "QR" and point the camera at the first device's screen.
+- **A computer.** Copy the code (if the first device is a phone, tap the share icon) and send it to yourself. On the computer, choose "Join with a code" and paste it. Once the computer is in, delete the message: the code opens all your entries.
+
+Then open Greedster on both devices on the same home network, and the entries appear by themselves.
+
+## Everyday use
+
+- **Receipts.** On an Android phone, tap the camera icon in a new entry and point the camera at the receipt. The amount and date fill in from its QR code or printed text. Check them before you save.
+- **Search.** It understands shops, amounts and dates: "fuel", "over 10,000", "October 2025".
+- **Monthly entries.** Tick "Repeat monthly on the 16th" in an entry's form, and the app adds the same entry every month. Untick it, and the repeat stops on every device. If you delete one of these entries, only its month is skipped.
+- **Currencies.** Totals are in ₽ and $ at the rate on each entry's date. A rate comes out a day or two later. Until then a line under the header says how many entries wait for one.
+- **Categories.** You can add your own, with an icon the whole family sees.
+- **Several families.** Add them in "Settings" → "All families". Each syncs only with its own devices.
+- **New versions.** Once a day the app checks GitHub for a new version and offers to download it.
+- **Tips.** They show on the app's pages until you close them. The full list is in "Settings" → "How to use Greedster".
 
 ## Sync
 

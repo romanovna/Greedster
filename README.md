@@ -1,37 +1,92 @@
-# Greedster
+<p align="center"><img src="packaging/Icon.png" width="112" alt="Greedster's icon: a hamster"></p>
 
-English | [Русский](README.ru.md)
+<h1 align="center">Greedster</h1>
 
-A family income and expense tracker. Every device keeps its own copy of the entries and syncs over the home network. No server, no cloud.
+<p align="center">A family income and expense tracker with no server and no cloud.<br>Every device keeps all the entries, and your devices sync over the home network.</p>
 
-Runs on Windows, Linux and phones with Android 10 or later. There is no version for iPhone or Mac.
+<p align="center"><a href="https://github.com/romanovna/Greedster/releases/latest"><b>Download for Android, Windows and Linux</b></a></p>
 
-## Features
+<p align="center">English | <a href="README.ru.md">Русский</a></p>
 
-- Income and expenses in RUB, USD, EUR, CZK, THB and PHP, with totals in ₽ and $ at the rate on each entry's date. A rate comes out a day or two later; until then a line under the header says how many entries wait for one.
-- "Entries": the entries day by day, with the month's categories to filter by and a search that understands shops, amounts and dates: "fuel", "over 10,000", "October 2025".
-- "Totals": the month against last month and the same month last year, a forecast for the month's end, categories, a calendar of spending, and trends over years.
-- A hamster that shows how the month goes: sad when spending outruns income, happy when at least a fifth of the income is saved.
-- Monthly entries: tick "Repeat monthly on the 16th" in an entry's form, and the app adds the same entry every month. Untick it, and the repeat stops on every device. If you delete one of these entries, only its month is skipped.
-- On an Android phone, a new entry from a receipt: point the camera at it, and the amount and date fill in from its QR code or printed text.
-- Categories of your own, with an icon the whole family sees.
-- Import of PDF statements from KBank, Bangkok Bank, Bank Saint Petersburg, Sber, VTB and Sovcombank's Halva card. Export to CSV for Excel, and import back.
-- Several families on one device, each synced only with its own devices: "Settings" → "All families".
-- The entries your devices send each other, and every family file, are encrypted with the family code.
-- On an Android phone, an optional lock: Greedster opens only with your fingerprint or the phone's PIN.
-- Daily backups on the device.
-- Once a day the app checks GitHub for a new version and offers to download it.
-- Tips on the app's pages, until you close them. The full list is in "Settings" → "How to use Greedster".
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/screens-en-dark.png">
+    <img src="docs/images/screens-en-light.png" alt="Three screens of Greedster: the month's entries, spending by category and a calendar of spending">
+  </picture>
+</p>
+
+## What it does
+
+<table>
+  <tr>
+    <td width="33%" align="center"><b>Reads receipts</b></td>
+    <td width="33%" align="center"><b>Imports bank statements</b></td>
+    <td width="33%" align="center"><b>Finds any purchase</b></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center"><img src="docs/images/receipt-en.png" width="250" alt="A new entry with the amount and date from a receipt"></td>
+    <td width="33%" align="center"><img src="docs/images/statement-en.png" width="250" alt="The question before an import: 45 transactions, 38 of them new"></td>
+    <td width="33%" align="center"><img src="docs/images/search-en.png" width="250" alt="A search for fuel over 12 months, with a chart"></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center">Point your phone's camera at a receipt, and the amount and date fill in.</td>
+    <td width="33%" align="center">PDF from KBank, Bangkok Bank, Bank Saint Petersburg, Sber, VTB and Sovcombank's Halva card. It recognizes payments you have typed already.</td>
+    <td width="33%" align="center">Search understands shops, amounts and dates: "fuel", "over 10,000", "October 2025".</td>
+  </tr>
+</table>
+
+### The hamster knows how the month goes
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/hamster-minus.svg" width="150" alt="A thin, sad hamster with one coin"></td>
+    <td width="25%" align="center"><img src="docs/images/hamster-calm.svg" width="150" alt="A calm hamster with one coin"></td>
+    <td width="25%" align="center"><img src="docs/images/hamster-norm.svg" width="150" alt="A winking hamster with a few coins"></td>
+    <td width="25%" align="center"><img src="docs/images/hamster-plus.svg" width="150" alt="A fat, laughing hamster on a heap of coins"></td>
+  </tr>
+  <tr>
+    <td width="25%" align="center">You spend more than you earn</td>
+    <td width="25%" align="center">Next to nothing is saved</td>
+    <td width="25%" align="center">Something is saved</td>
+    <td width="25%" align="center">A fifth of the income or more is saved</td>
+  </tr>
+</table>
+
+### And also
+
+- Entries in RUB, USD, EUR, CZK, THB and PHP, with totals in ₽ and $.
+- The month against last month and last year, a forecast for its end, and trends over years.
+- Monthly entries, such as rent, that add themselves.
+- Categories of your own, and several families on one device.
+- Encryption: only a device with your family code can read what your devices send each other.
+- Daily backups, and deleted entries you can bring back.
+- An optional lock by fingerprint or PIN on Android.
+- CSV for Excel, both ways.
 - Russian and English interface, light and dark theme.
 
 ## Getting started
 
-1. Download the app from the [releases page](https://github.com/romanovna/Greedster/releases/latest) and install it on every device: [on a computer](docs/guide.md#on-a-computer) or [on an Android phone](docs/guide.md#on-an-android-phone).
-2. On the first device, choose "New family": the app makes a new code.
-3. Connect the other devices. On the first one, open "Settings" → "Family “…”" and find the "Family code" field.
-   - **A phone.** Tap the QR icon in that field. On the new phone, choose "Join with a code", tap "QR" and point the camera at the first device's screen.
-   - **A computer.** Copy the code (if the first device is a phone, tap the share icon) and send it to yourself. On the computer, choose "Join with a code" and paste it. Once the computer is in, delete the message: the code opens all your entries.
-4. Open Greedster on both devices on the same home network, and the entries appear by themselves.
+Install Greedster on every device: [on an Android phone](docs/guide.md#on-an-android-phone) or [on a computer](docs/guide.md#on-a-computer). There is no version for iPhone or Mac.
+
+<table>
+  <tr>
+    <td width="33%" align="center"><b>1. Make a family</b></td>
+    <td width="33%" align="center"><b>2. Show its code</b></td>
+    <td width="33%" align="center"><b>3. Join it</b></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center"><img src="docs/images/start-en.png" width="250" alt="The first start with 'New family' chosen"></td>
+    <td width="33%" align="center"><img src="docs/images/code-en.png" width="250" alt="The family's QR code"></td>
+    <td width="33%" align="center"><img src="docs/images/join-en.png" width="250" alt="The first start with 'Join with a code' chosen"></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center">On the first device, choose "New family".</td>
+    <td width="33%" align="center">There, open "Settings" → "Family “…”" and tap the QR icon.</td>
+    <td width="33%" align="center">On the other phone, choose "Join with a code", tap "QR" and point the camera at the code.</td>
+  </tr>
+</table>
+
+Then open Greedster on both devices on the same home network, and the entries appear by themselves. A computer joins by the same code, without a camera: [how to connect it](docs/guide.md#connect-another-device).
 
 > [!WARNING]
 > Install a new version over the old one. Do not uninstall the old one first: the entries are in it.
@@ -42,9 +97,13 @@ Runs on Windows, Linux and phones with Android 10 or later. There is no version 
 
 - [On a computer](docs/guide.md#on-a-computer): install on Windows and Linux.
 - [On an Android phone](docs/guide.md#on-an-android-phone): install, update, lock the app, change phones.
+- [Connect another device](docs/guide.md#connect-another-device): a phone or a computer.
+- [Everyday use](docs/guide.md#everyday-use): receipts, search, monthly entries, currencies, several families.
 - [Sync](docs/guide.md#sync): what to do when devices don't see each other, and how to send entries by file.
 - [Keeping your entries safe](docs/guide.md#keeping-your-entries-safe): a lost device, mistakes in the entries, a damaged database, leaving a family.
 - [What you can import](docs/guide.md#what-you-can-import): bank statements, CSV and family files.
+
+Questions and bugs go to [Issues](https://github.com/romanovna/Greedster/issues). Everyone can read them, so never post a family code, a statement or your entries there.
 
 To build Greedster or change it, see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 
