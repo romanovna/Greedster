@@ -3621,6 +3621,94 @@ func TestE2EMissingRatesArriveBySync(t *testing.T) {
 	mama.want(mama.u.balance.String(), "-2 300,00 ₽", "-28,75 $") // 340 THB = 10 $ = 800 ₽
 }
 
+// TestE2EMainCurrencySync: the currency of the totals, picked in the settings of one device, reaches the family's others
+// and no other family. With USD there is no second line that says the same.
+func TestE2EMainCurrencySync(t *testing.T) {
+	test.NewTempApp(t)
+	defer func(c string) { mainCurrency = c }(mainCurrency)
+	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
+	header := func(d *device, want string) {
+		t.Helper()
+		if got := d.u.balance.String(); got != "Баланс"+want {
+			t.Errorf("the header says %q, want %q", got, want)
+		}
+	}
+	setting := func(d *device, want string) {
+		t.Helper()
+		d.tap("Настройки")
+		row := find(d.screen(), func(r *menuRow) bool { return r.title == "Основная валюта" })
+		if row == nil || row.value.Text != want {
+			t.Errorf("no main currency %s in the settings: %s", want, texts(d.screen()))
+		}
+		d.tap("Записи")
+	}
+	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "800"})
+	papa.add(field{"Категория", "Подарки"}, field{"Сумма", "340"}, field{"Валюта", "THB"})
+	header(papa, "-800,00 ₽0,00 $")
+	setting(papa, "RUB")
+	papa.choose("Основная валюта", "EUR")
+	setting(papa, "EUR")
+
+	exchange(papa, mama)
+	setting(mama, "EUR")
+	mama.tap("Добавить")
+	if got := mama.value("Валюта"); got != "EUR" {
+		t.Errorf("mama's first entry starts in %q, want the main currency", got)
+	}
+	mama.form(field{"Категория", "Кафе и рестораны"}, field{"Сумма", "8"})
+	exchange(papa, mama)
+	for _, d := range []*device{papa, mama} {
+		header(d, "-8,00 €0,00 $")
+		d.want(d.u.missing[0].String(), "В € без учёта 2 записей, в $ без учёта 3")
+	}
+
+	papa.fetchRates(time.Now().Format(time.DateOnly))
+	exchange(papa, mama)
+	for _, d := range []*device{papa, mama} { // each of the three is 8 € and 10 $
+		header(d, "-24,00 €-30,00 $")
+		d.want(d.stat("Расходы", "Расходы"), "24,00 €", "30,00 $")
+		d.want(texts(d.card("Темп расходов")), "24,00 €")
+		d.look("больше 7 евро", "", "Найдено 3 · больше 7,00 € · потрачено 24,00 €")
+		d.u.closeSearch()
+	}
+	two := mama.statRow("Баланс", "Баланс").MinSize().Height
+
+	mama.choose("Основная валюта", "USD")
+	exchange(papa, mama)
+	for _, d := range []*device{papa, mama} {
+		header(d, "-30,00 $")
+		if got := d.stat("Баланс", "Баланс"); got != "Баланс | -30,00 $" {
+			t.Errorf("Totals say %q, want the balance once", got)
+		}
+		if one := d.statRow("Баланс", "Баланс").MinSize().Height; one >= two {
+			t.Errorf("the balance is %v high, in euros with its dollars %v: a blank line is left", one, two)
+		}
+		if got := d.facts("Продукты"); !strings.HasPrefix(got, "10,00 $ | 33%от всех") {
+			t.Errorf("a tap on Groceries says %q, want their sum once", got)
+		}
+	}
+	papa.restart()
+	header(papa, "-30,00 $")
+
+	papa.allFamilies()
+	papa.tap("Добавить семью")
+	papa.way("")
+	papa.set(papa.item("Название семьи"), "Бабушка")
+	papa.tap("Добавить")
+	papa.add(field{"Категория", "Здоровье"}, field{"Сумма", "450"}, field{"Валюта", "RUB"})
+	header(papa, "-450,00 ₽0,00 $")
+	setting(papa, "RUB")
+	papa.fetchRates(time.Now().Format(time.DateOnly))
+	papa.choose("Основная валюта", "EUR")
+	papa.tap("Записи")
+	if got, day := papa.tiles(), papa.rows()[0].box.cost.String(); !slices.Contains(got, "Здоровье 4,5") || day != "−4,5 €" { // a few euros keep their tenths
+		t.Errorf("4,50 € shows as %q and %q", got, day)
+	}
+	papa.pickFamily("Без названия 3A3W")
+	header(papa, "-30,00 $")
+	setting(papa, "USD")
+}
+
 // TestE2EPaceSaysTheSameSum: a month of hundreds of thousands spent in baht reads the same to the kopeck under
 // "Spending pace" as in the month's totals, and so does a usual month.
 func TestE2EPaceSaysTheSameSum(t *testing.T) {

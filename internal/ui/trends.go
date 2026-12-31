@@ -130,10 +130,10 @@ func (u *ui) changes(months map[string]ledger.Totals) fyne.CanvasObject {
 		cur.Add(x)
 		was.Add(y)
 	}
-	if whole(was).Expense.RUB <= 0 || cur.Expense.RUB <= 0 {
+	if whole(was).Expense.Main <= 0 || cur.Expense.Main <= 0 {
 		return nil
 	}
-	moved := func(c string) float64 { return kopecks(cur.Expenses[c].RUB - was.Expenses[c].RUB) }
+	moved := func(c string) float64 { return kopecks(cur.Expenses[c].Main - was.Expenses[c].Main) }
 	all := maps.Clone(cur.Expenses)
 	maps.Copy(all, was.Expenses)
 	cats := slices.DeleteFunc(slices.Collect(maps.Keys(all)), func(c string) bool { return moved(c) == 0 })
@@ -142,14 +142,14 @@ func (u *ui) changes(months map[string]ledger.Totals) fyne.CanvasObject {
 	})
 	cats = cats[:min(len(cats), 5)]
 	row := func(name string, a, b float64, bar fyne.CanvasObject) fyne.CanvasObject {
-		sum, color := "+"+rub(a-b), colorNameExpense
+		sum, color := "+"+money(a-b), colorNameExpense
 		switch d := kopecks(a - b); {
 		case d < 0:
-			sum, color = "−"+rub(-d), colorNameIncome
+			sum, color = "−"+money(-d), colorNameIncome
 		case d == 0:
-			sum, color = rub(0), theme.ColorNameForeground
+			sum, color = money(0), theme.ColorNameForeground
 		}
-		return statRow(widget.NewRichText(line(name, "", "", false)), sum, "", color, facts([]widget.RichTextSegment{caption(fmt.Sprintf(tr("было %s, стало %s"), rub(b), rub(a)))}), bar)
+		return statRow(widget.NewRichText(line(name, "", "", false)), sum, "", color, facts([]widget.RichTextSegment{caption(fmt.Sprintf(tr("было %s, стало %s"), money(b), money(a)))}), bar)
 	}
 	against := []rune(fmt.Sprintf(tr("%s против %s"), spanName(start, n, false), spanName(before, n, false)))
 	against[0] = unicode.ToUpper(against[0])
@@ -162,13 +162,13 @@ func (u *ui) changes(months map[string]ledger.Totals) fyne.CanvasObject {
 	}
 	head := widget.NewRichText(caption(said))
 	head.Wrapping = fyne.TextWrapWord
-	rows := container.NewVBox(chartTitle(tr("Что изменилось")), head, row(tr("Расходы"), cur.Expense.RUB, was.Expense.RUB, nil))
+	rows := container.NewVBox(chartTitle(tr("Что изменилось")), head, row(tr("Расходы"), cur.Expense.Main, was.Expense.Main, nil))
 	for _, c := range cats {
 		hue := colorNameExpenseMark
 		if moved(c) < 0 {
 			hue = colorNameIncomeMark
 		}
-		rows.Add(newTapArea(row(categoryName(c), cur.Expenses[c].RUB, was.Expenses[c].RUB, bullet(math.Abs(moved(c)), 0, math.Abs(moved(cats[0])), hue)),
+		rows.Add(newTapArea(row(categoryName(c), cur.Expenses[c].Main, was.Expenses[c].Main, bullet(math.Abs(moved(c)), 0, math.Abs(moved(cats[0])), hue)),
 			func() { u.byNoteOver(ledger.Expense, c, scales[u.scale].over) }))
 	}
 	return rows
@@ -182,22 +182,22 @@ func (u *ui) savingsChart(spans []span) fyne.CanvasObject {
 	var sum float64
 	empty := true
 	for _, s := range spans {
-		saved, names = append(saved, float32(s.Income.RUB-s.Expense.RUB)), append(names, s.name)
-		sum += s.Income.RUB - s.Expense.RUB
-		empty = empty && s.Income.RUB+s.Expense.RUB == 0
+		saved, names = append(saved, float32(s.Income.Main-s.Expense.Main)), append(names, s.name)
+		sum += s.Income.Main - s.Expense.Main
+		empty = empty && s.Income.Main+s.Expense.Main == 0
 	}
 	if empty {
 		return nil
 	}
-	total := fmt.Sprintf(tr("За 12 месяцев отложено %s"), rub(sum))
+	total := fmt.Sprintf(tr("За 12 месяцев отложено %s"), money(sum))
 	if sum < 0 {
-		total = fmt.Sprintf(tr("За 12 месяцев расходы больше доходов на %s"), rub(-sum))
+		total = fmt.Sprintf(tr("За 12 месяцев расходы больше доходов на %s"), money(-sum))
 	}
 	if n := scales[u.scale].months; n > 1 {
 		since := spanName(spans[0].start, n, false)
-		total = fmt.Sprintf(tr("Отложено %s, считая с %s"), rub(sum), since)
+		total = fmt.Sprintf(tr("Отложено %s, считая с %s"), money(sum), since)
 		if sum < 0 {
-			total = fmt.Sprintf(tr("Расходы больше доходов на %s, считая с %s"), rub(-sum), since)
+			total = fmt.Sprintf(tr("Расходы больше доходов на %s, считая с %s"), money(-sum), since)
 		}
 	}
 	said := widget.NewRichText(caption(total))
@@ -214,11 +214,11 @@ func (u *ui) heatTable(spans []span) fyne.CanvasObject {
 	sums := map[string]float64{}
 	spent := 0
 	for _, s := range spans {
-		if s.Expense.RUB > 0 {
+		if s.Expense.Main > 0 {
 			spent++
 		}
 		for c, m := range s.Expenses {
-			sums[c] += m.RUB
+			sums[c] += m.Main
 		}
 	}
 	if spent < 2 {
@@ -252,11 +252,11 @@ func (u *ui) heatTable(spans []span) fyne.CanvasObject {
 			l.Alignment = fyne.TextAlignCenter
 			return l
 		}),
-		row(tr("Доходы"), goldCell, func(s span) float64 { return s.Income.RUB }),
-		row(tr("Расходы"), heatCell, func(s span) float64 { return s.Expense.RUB }))
+		row(tr("Доходы"), goldCell, func(s span) float64 { return s.Income.Main }),
+		row(tr("Расходы"), heatCell, func(s span) float64 { return s.Expense.Main }))
 	n := u.fold(len(cats))
 	for _, c := range cats[:n] {
-		rows.Add(row(categoryName(c), heatCell, func(s span) float64 { return s.Expenses[c].RUB }))
+		rows.Add(row(categoryName(c), heatCell, func(s span) float64 { return s.Expenses[c].Main }))
 	}
 	if len(cats) > manyCategories+1 {
 		rows.Add(u.moreRow(len(cats)-n, ""))

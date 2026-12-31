@@ -3,7 +3,6 @@ package ui
 import (
 	"cmp"
 	"image/color"
-	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -243,14 +242,15 @@ func (r *entryRow) MouseIn(*desktop.MouseEvent)    { r.hovered = true; r.paint()
 func (r *entryRow) MouseMoved(*desktop.MouseEvent) {}
 func (r *entryRow) MouseOut()                      { r.hovered = false; r.paint() }
 
-// spent is what the expenses among es come to in RUB, or as entered while one of them has no rate yet; empty for none.
+// spent is what the expenses among es come to in the main currency, or as entered while one of them has no rate yet; empty
+// for none.
 func (u *ui) spent(es []ledger.Entry) string {
 	es = slices.DeleteFunc(slices.Clone(es), func(e ledger.Entry) bool { return e.Kind != ledger.Expense })
 	if len(es) == 0 {
 		return ""
 	}
 	if t, err := u.store.Totals(es); err == nil && t.Missing == 0 {
-		return "−" + scaleLabel(math.Round(t.Expense.RUB))
+		return "−" + scaleLabel(rounded(t.Expense.Main))
 	}
 	return "−" + strings.ReplaceAll(inOwn(es), " + ", " − ")
 }
@@ -299,7 +299,7 @@ func (u *ui) fillShelf() {
 	search := newTile(shelfTile, theme.ColorNamePlaceHolder, theme.SearchIcon(), tr("Поиск"), "", true, false)
 	u.shelf.Objects = []fyne.CanvasObject{newTapArea(search, u.openSearch)}
 	for _, c := range names {
-		sum := tenths(math.Round(by[c].RUB))
+		sum := tenths(rounded(by[c].Main))
 		if es := unrated[c]; es != nil {
 			sum = inOwn(es)
 		}
@@ -365,7 +365,7 @@ func (u *ui) categories(kind string, by map[string]ledger.Money) (names []string
 	for c := range unrated {
 		names = append(names, c)
 	}
-	slices.SortFunc(names, func(a, b string) int { return cmp.Or(cmp.Compare(by[b].RUB, by[a].RUB), cmp.Compare(a, b)) })
+	slices.SortFunc(names, func(a, b string) int { return cmp.Or(cmp.Compare(by[b].Main, by[a].Main), cmp.Compare(a, b)) })
 	return names, unrated
 }
 

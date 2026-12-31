@@ -777,7 +777,7 @@ func (u *ui) addEntry(category string) {
 		date = u.month.Format(time.DateOnly)
 	}
 	currency, _ := u.store.Get("currency")
-	u.edit(ledger.Entry{Kind: ledger.Expense, Date: date, Category: category, Currency: cmp.Or(currency, "RUB")})
+	u.edit(ledger.Entry{Kind: ledger.Expense, Date: date, Category: category, Currency: cmp.Or(currency, mainCurrency)})
 }
 
 // addFromDock opens a new entry from the dock's coin; from settings it goes to the entries first, where it will show.
@@ -951,6 +951,12 @@ func (u *ui) reload() {
 	u.showChip()                         // a sync may bring the family's name
 	u.sync.quiet = quietDevices(u.store) // a sync that brought news of a device reloads too
 	u.showStatus()
+	c, err := u.store.MainCurrency() // each family has its own, and a sync may change it
+	if err != nil {
+		u.showError(err)
+		return
+	}
+	mainCurrency = c
 	es, err := u.store.Month(u.month.Format("2006-01"))
 	if err != nil {
 		u.showError(err)
@@ -1116,10 +1122,10 @@ func (u *ui) find(text string) {
 	lines := []widget.RichTextSegment{caption(said)}
 	var sums []string
 	if spent > 0 {
-		sums = append(sums, fmt.Sprintf(tr("потрачено %s"), rub(spent)))
+		sums = append(sums, fmt.Sprintf(tr("потрачено %s"), money(spent)))
 	}
 	if received > 0 {
-		sums = append(sums, fmt.Sprintf(tr("получено %s"), rub(received)))
+		sums = append(sums, fmt.Sprintf(tr("получено %s"), money(received)))
 	}
 	if len(sums) > 0 {
 		// The sums are the answer, and after the rest of the text a phone would tear one between its thousands.
@@ -1128,7 +1134,7 @@ func (u *ui) find(text string) {
 	if len(guessed) > 0 {
 		out, _ := sumOf(guessed, ledger.Expense)
 		in, _ := sumOf(guessed, ledger.Income)
-		lines = append(lines, caption(fmt.Sprintf(tr("из них в «Прочем» %d на %s"), len(guessed), rub(out+in))))
+		lines = append(lines, caption(fmt.Sprintf(tr("из них в «Прочем» %d на %s"), len(guessed), money(out+in))))
 	}
 	if missing += unpaid; missing > 0 {
 		lines = append(lines, caption(missingText(missing, missing)))
@@ -1231,11 +1237,7 @@ func (u *ui) edit(e ledger.Entry) {
 		}
 		return nil
 	}
-	currencies := ledger.Currencies
-	if !slices.Contains(currencies, e.Currency) { // a newer version's: left out, a save would put its amount in another
-		currencies = append(slices.Clone(currencies), e.Currency)
-	}
-	currency := newPicker(currencies)
+	currency := newPicker(currenciesWith(e.Currency))
 	currency.SetSelected(e.Currency)
 	// The category's notes so far: "Makro" picked, not typed again as "makro", keeps the totals by note whole.
 	note := newSelectEntry(nil)
@@ -2089,9 +2091,6 @@ func setLines(t *widget.RichText, lines ...widget.RichTextSegment) {
 	t.Segments = lines
 	t.Refresh()
 }
-
-func rub(x float64) string { return num().Money(x) + " ₽" }
-func usd(x float64) string { return num().Money(x) + " $" }
 
 // details is the small line under an entry's category: its parts that are not empty.
 func details(parts ...string) string {

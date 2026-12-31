@@ -149,7 +149,7 @@ var en = map[string]string{
 	"В $ без учёта %s":                          "%s left out in $",
 	"%s без учёта %s":                           "%s without %s",
 	"курс ещё не загружен":                      "rate not loaded yet",
-	"В ₽ без учёта %s, в $ без учёта %d":        "%s left out in ₽, %d in $",
+	"В %s без учёта %s, в $ без учёта %d":       "%[2]s left out in %[1]s, %[3]d in $",
 	"укажите категорию":                         "choose a category",
 	"1234,50":                                   "1234.50",
 	"нужна сумма больше нуля, до 2 знаков после запятой": "a positive amount, up to 2 decimals",
@@ -213,7 +213,7 @@ var en = map[string]string{
 	"Как пользоваться":   "How to use Greedster",
 	"Семья и устройства": "Family and devices",
 	"Добавить запись":    "Add an entry",
-	"Нажмите «+» внизу, чтобы записать расход или доход. Валюта у каждой записи своя, а итоги считаются в ₽ и $ по курсу на дату записи.": "Tap + at the bottom to add an expense or income. Each entry keeps its own currency; totals are in ₽ and $, at the rate on the entry's date.",
+	"Нажмите «+» внизу, чтобы записать расход или доход. Валюта у каждой записи своя, а итоги считаются в основной валюте по курсу на дату записи. Её можно сменить в настройках.": "Tap + at the bottom to add an expense or income. Each entry keeps its own currency; totals are in the main currency at the rate on the entry's date. You can change the main currency in the settings.",
 	"Записать по чеку": "Add from a receipt",
 	"Нажмите в новой записи значок камеры и наведите её на чек: сумма и дата впишутся сами.": "In a new entry, tap the camera icon and point it at a receipt: the amount and date fill in by themselves.",
 	"Загрузить выписку банка": "Import a bank statement",
@@ -347,6 +347,8 @@ var en = map[string]string{
 	"Светлая":                   "Light",
 	"Тёмная":                    "Dark",
 	"Неделя начинается":         "Week starts",
+	"Основная валюта":           "Main currency",
+	"Одна на всю семью":         "One for the whole family",
 	"с понедельника":            "on Monday",
 	"с воскресенья":             "on Sunday",
 	"Вход по отпечатку или PIN": "Unlock with fingerprint or PIN",
@@ -585,18 +587,19 @@ func records(n int) string {
 	return fmt.Sprintf("%d записей", n)
 }
 
-// missingText says how many entries the sums in ₽ and those in $ leave out; beside a sum in ₽ alone both are its count.
-func missingText(inRUB, inUSD int) string {
-	return leftOut(inRUB, inUSD) + ": " + tr("курс ещё не загружен")
+// missingText says how many entries the sums in the main currency and those in $ leave out; beside a sum in the main one
+// alone both are its count.
+func missingText(inMain, inUSD int) string {
+	return leftOut(inMain, inUSD) + ": " + tr("курс ещё не загружен")
 }
 
 // leftOut is missingText without the reason, for a narrow place.
-func leftOut(inRUB, inUSD int) string {
-	switch inRUB {
+func leftOut(inMain, inUSD int) string {
+	switch inMain {
 	case 0:
 		return fmt.Sprintf(tr("В $ без учёта %s"), records(inUSD))
 	case inUSD:
-		return fmt.Sprintf(tr("Без учёта %s"), records(inRUB))
+		return fmt.Sprintf(tr("Без учёта %s"), records(inMain))
 	}
-	return fmt.Sprintf(tr("В ₽ без учёта %s, в $ без учёта %d"), records(inRUB), inUSD)
+	return fmt.Sprintf(tr("В %s без учёта %s, в $ без учёта %d"), mainSign(), records(inMain), inUSD)
 }

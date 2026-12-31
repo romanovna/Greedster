@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"testing"
@@ -26,11 +27,12 @@ var presets = slices.DeleteFunc(slices.Concat(expenseCategories, incomeCategorie
 
 func TestParseQuery(t *testing.T) {
 	clock(t, "2026-12-24")
-	defer func(l string) { language = l }(language)
+	defer func(l, c string) { language, mainCurrency = l, c }(language, mainCurrency)
 	for _, c := range []struct {
 		in, words string
 		min, max  int64
 		from, to  string
+		main      string // RUB if empty
 	}{
 		{in: "Мама кафе", words: "мама кафе"},
 		{in: "", words: ""},
@@ -63,6 +65,19 @@ func TestParseQuery(t *testing.T) {
 		{in: "taxi over 1,000 in October", words: "taxi", min: 100001, from: "2026-10-01", to: "2026-10-31"},
 		{in: "more than 500 October", min: 50001, from: "2026-10-01", to: "2026-10-31"},
 		{in: "up to 300 October", max: 30000, from: "2026-10-01", to: "2026-10-31"},
+
+		{in: "больше 500 $", words: "$", min: 50001}, // the limit is in the main currency, another's sign a word
+		{main: "EUR", in: "от 10 до 20 €", min: 1000, max: 2000},
+		{main: "EUR", in: "кафе больше 5 евро", words: "кафе", min: 501},
+		{main: "EUR", in: "больше 500 ₽", words: "₽", min: 50001},
+		{main: "USD", in: "до 20 $", max: 2000},
+		{main: "USD", in: "over 20 dollars in October", min: 2001, from: "2026-10-01", to: "2026-10-31"},
+		{main: "CZK", in: "больше 500 Kč", min: 50001}, // its K is no thousand
+		{main: "CZK", in: "больше 500 крон", min: 50001},
+		{main: "THB", in: "больше 500 бат", min: 50001},
+		{main: "THB", in: "больше 500 батон", words: "батон", min: 50001},
+		{main: "PHP", in: "до 300 песо", max: 30000},
+		{main: "KZT", in: "до 300 KZT", max: 30000}, // a newer version's
 
 		{in: "с 3 по 12 октября", from: "2026-10-03", to: "2026-10-12"},
 		{in: "3–12 октября", from: "2026-10-03", to: "2026-10-12"},
@@ -129,6 +144,7 @@ func TestParseQuery(t *testing.T) {
 		if strings.Contains(c.in, "October") {
 			language = "en"
 		}
+		mainCurrency = cmp.Or(c.main, "RUB")
 		q := parseQuery(c.in, presets)
 		var words []string
 		for _, either := range q.words {
@@ -213,7 +229,7 @@ func TestTopics(t *testing.T) {
 	} {
 		e := ledger.Entry{Kind: ledger.Expense, Date: "2026-12-01", Category: c.category, Note: c.note, Amount: 100, Currency: "RUB"}
 		q := parseQuery(c.q, presets)
-		if got, _ := q.matches(newCandidate(e, ledger.Worth{Money: ledger.Money{RUB: 1}, Guess: 1})); got != c.want {
+		if got, _ := q.matches(newCandidate(e, ledger.Worth{Money: ledger.Money{Main: 1}, Guess: 1})); got != c.want {
 			t.Errorf("%q over %s, %q: %t", c.q, c.category, c.note, got)
 		}
 	}

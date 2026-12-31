@@ -115,14 +115,14 @@ func (u *ui) candidates(es []ledger.Entry) ([]candidate, error) {
 	return out, nil
 }
 
-// sumOf is what those of cs of kind come to in RUB, and how many of them have no rate for it yet.
+// sumOf is what those of cs of kind come to in the main currency, and how many of them have no rate for it yet.
 func sumOf(cs []candidate, kind string) (sum float64, missing int) {
 	for _, c := range cs {
 		if c.e.Kind != kind {
 			continue
 		}
-		sum += c.worth.RUB
-		if c.worth.RUB == 0 {
+		sum += c.worth.Main
+		if c.worth.Main == 0 {
 			missing++
 		}
 	}
@@ -242,7 +242,6 @@ var (
 	everRE   = regexp.MustCompile(`(?:^|\s)(?:все\s+время|all\s+time)(?:\s|$)`)
 	thisRE   = regexp.MustCompile(`(прошл\p{L}+|last|эт(?:от|ом|ого)|this)\s+(?:год|года|году|year)(\s|$)`)
 	lastRE   = regexp.MustCompile(`(?:^|\s)` + sideRE + `(?:за\s+(?:весь\s+|последни\p{L}+\s+)?|for\s+(?:(?:a|the)\s+)?|(прошл\p{L}+|last|эт(?:от|ом|ого)|this)\s+)(?:(\d{1,2})\s+)?(год|года|лет|years?|мес|месяц|месяца|месяцев|месяце|months?)(?:\s|$)`)
-	amountRE = regexp.MustCompile(`(?:^|\s)((?:не|not|no)\s+)?(больше|более|свыше|дороже|от|меньше|менее|дешевле|до|over|above|more\s+than|at\s+least|from|to|under|below|less\s+than|at\s+most|up\s+to|>=|<=|>|<)(?:\s+чем)?\s*(\d{1,3}(?:(?:\s+|[.,])\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(к|k|тыс\p{L}*)?\s*(₽|р|руб\p{L}*|rub)?\.?(?:\s|$)`)
 )
 
 // sideRE is what leaves one side of a single date open, tillRE what stands between two; "и" does only between neighbours.
@@ -333,7 +332,7 @@ func parseQuery(s string, names []string) (q query) {
 		from, to := lastDays(m[2], m[3], m[4])
 		return q.from == "" && set(m[1], from, to)
 	})
-	take(amountRE, func(m []string) bool {
+	take(amountRE(), func(m []string) bool {
 		op := strings.Join(strings.Fields(m[2]), " ")
 		n, err := num().Parse(m[3])
 		if err != nil || m[4]+m[5] == "" && slices.Contains(little, op) && m[3] > "2010" && m[3] <= now().Format("2006") && len(m[3]) == 4 {
@@ -358,7 +357,7 @@ func parseQuery(s string, names []string) (q query) {
 		default:
 			q.max = max(n-1, 1)
 		}
-		q.limits = details(q.limits, op+" "+rub(float64(n)/100))
+		q.limits = details(q.limits, op+" "+money(float64(n)/100))
 		return true
 	})
 	month, side := "", "" // named without a year, which may stand elsewhere

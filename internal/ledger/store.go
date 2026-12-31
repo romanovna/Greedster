@@ -602,21 +602,18 @@ func (s *Store) markSeen(today string) error {
 	return s.writeIn(tx, ts, "device/"+id, map[string]string{"name": name, "seen": today}, true) // the stable ID keys the entry; writeIn stamps it with the writer
 }
 
-// Rates returns units of each currency per 1 USD on a date, or nil if not fetched yet.
+// Rates returns units of each currency per 1 USD on a date: USD alone if not fetched yet.
 func (s *Store) Rates(date string) (map[string]float64, error) {
 	rows, err := s.db.Query(`SELECT field, value FROM cells WHERE entity = ?`, "rates/"+date)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out map[string]float64
+	out := map[string]float64{"USD": 1}
 	for rows.Next() {
 		var c, v string
 		if err := rows.Scan(&c, &v); err != nil {
 			return nil, err
-		}
-		if out == nil {
-			out = map[string]float64{"USD": 1}
 		}
 		if r, err := strconv.ParseFloat(v, 64); err == nil && saneRate(r) {
 			out[c] = r // else left out: the day counts as without rates, as when the rate is missing
@@ -662,17 +659,24 @@ func (s *Store) SaveRates(date string, perUSD map[string]float64) error {
 	return s.write("rates/"+date, fields, true) // a date asked again for a currency added later keeps its other cells as they are
 }
 
-// MissingRates lists dates of live entries that the source can answer for and that lack the RUB rate, which every
-// conversion needs, or the rate of an entry's currency. A currency added to Currencies so gets rates on dates that
+// MissingRates lists dates of live entries that the source can answer for and that lack the main currency's rate, which
+// every conversion needs, or the rate of an entry's currency. A currency added to Currencies so gets rates on dates that
 // have the others; one not in the list, from a newer version, is left to that version to fetch.
 func (s *Store) MissingRates() ([]string, error) {
-	args := []any{RatesFrom}
+	main, err := s.MainCurrency()
+	if err != nil {
+		return nil, err
+	}
+	if main == "USD" || !slices.Contains(Currencies, main) { // FetchRates gives no rate of it, so the day would be asked for ever: RUB stands for it
+		main = "RUB"
+	}
+	args := []any{RatesFrom, main}
 	for _, c := range Currencies {
 		args = append(args, c)
 	}
 	rows, err := s.db.Query(`SELECT DISTINCT value FROM cells e
 		WHERE field = 'date' AND value >= ? AND `+notDeleted+` AND `+isEntry+`
-		AND (NOT EXISTS (SELECT 1 FROM cells r WHERE r.entity = 'rates/' || e.value AND r.field = 'RUB')
+		AND (NOT EXISTS (SELECT 1 FROM cells r WHERE r.entity = 'rates/' || e.value AND r.field = ?)
 			OR EXISTS (SELECT 1 FROM cells c WHERE c.entity = e.entity AND c.field = 'currency'
 				AND c.value != 'USD' AND c.value IN (?`+strings.Repeat(",?", len(Currencies)-1)+`)
 				AND NOT EXISTS (SELECT 1 FROM cells r WHERE r.entity = 'rates/' || e.value AND r.field = c.value)))
@@ -692,31 +696,31 @@ func (s *Store) MissingRates() ([]string, error) {
 	return out, rows.Err()
 }
 
-// Money is a sum shown in both report currencies.
-type Money struct{ RUB, USD float64 }
+// Money is a sum shown in both report currencies: the main one and USD.
+type Money struct{ Main, USD float64 }
 
-func (m *Money) add(o Money) { m.RUB += o.RUB; m.USD += o.USD }
+func (m *Money) add(o Money) { m.Main += o.Main; m.USD += o.USD }
 
 type Totals struct {
 	Income, Expense   Money
 	Incomes, Expenses map[string]Money // by category
-	Missing           int              // entries the sums in RUB leave out: no rate for their date yet
-	MissingUSD        int              // entries the sums in USD leave out: those and the ones in RUB without a rate
+	Missing           int              // entries the sums in Main leave out: no rate for their date yet
+	MissingUSD        int              // entries the sums in USD leave out: those and the ones in the main currency without a rate
 	Own               map[string]Sums  // by currency as entered, entries without a rate too
-	Guess             Guess            // in RUB, entries without a rate too
+	Guess             Guess            // in the main currency, entries without a rate too
 }
 
 // Sums are what came in and went out in one currency, in minor units.
 type Sums struct{ Income, Expense int64 }
 
-// Guess is income and expense in RUB with an entry whose date has no rate yet at the last one out before it, as a
-// rule a day or two older, for the hamster that cannot wait for it; Unrated are those without any rate before either.
+// Guess is income and expense in the main currency with an entry whose date has no rate yet at the last one out before
+// it, as a rule a day or two older, for the hamster that cannot wait for it; Unrated are those without any rate before either.
 type Guess struct {
 	Income, Expense float64
 	Unrated         int
 }
 
-// Add counts o, such as another month, into the sums in RUB and USD and what they leave out.
+// Add counts o, such as another month, into the sums in both currencies and what they leave out.
 func (t *Totals) Add(o Totals) {
 	t.Income.add(o.Income)
 	t.Expense.add(o.Expense)
@@ -779,8 +783,8 @@ func (s *Store) Months(prefix string) (map[string]Totals, error) {
 	return out, nil
 }
 
-// Totals converts entries to RUB and USD at the rate of each entry's date; Own and Guess count those without one too,
-// and the sums in RUB those entered in RUB.
+// Totals converts entries to the main currency and USD at the rate of each entry's date; Own and Guess count those
+// without one too, and the sums in the main currency those entered in it.
 func (s *Store) Totals(entries []Entry) (Totals, error) {
 	t := Totals{Incomes: map[string]Money{}, Expenses: map[string]Money{}, Own: map[string]Sums{}}
 	worths, err := s.Worths(entries)
@@ -801,7 +805,7 @@ func (s *Store) Totals(entries []Entry) (Totals, error) {
 		if w.USD == 0 {
 			t.MissingUSD++
 		}
-		if w.RUB == 0 {
+		if w.Main == 0 {
 			t.Missing++
 			if w.Guess == 0 {
 				t.Guess.Unrated++
@@ -816,8 +820,9 @@ func (s *Store) Totals(entries []Entry) (Totals, error) {
 	return t, nil
 }
 
-// Worth is what one entry comes to at the rate of its date, 0 in a currency while that has no rate; an entry in RUB needs
-// none for RUB. Guess is in RUB too, for one without a rate at the last one out before its date, 0 if there is none.
+// Worth is what one entry comes to at the rate of its date, 0 in a currency while that has no rate; an entry in the main
+// currency needs none for that. Guess is in the main currency too, for one without a rate at the last one out before its
+// date, 0 if there is none.
 type Worth struct {
 	Money
 	Guess float64
@@ -825,6 +830,10 @@ type Worth struct {
 
 // Worths returns what each of entries comes to.
 func (s *Store) Worths(entries []Entry) ([]Worth, error) {
+	main, err := s.MainCurrency()
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Worth, len(entries))
 	rates := map[string]map[string]float64{}
 	last := map[[2]string]float64{} // s.lastRate by date and currency: a month's entries share a few dates
@@ -840,7 +849,6 @@ func (s *Store) Worths(entries []Entry) ([]Worth, error) {
 	for i, e := range entries {
 		r, ok := rates[e.Date]
 		if !ok {
-			var err error
 			if r, err = s.Rates(e.Date); err != nil {
 				return nil, err
 			}
@@ -848,13 +856,13 @@ func (s *Store) Worths(entries []Entry) ([]Worth, error) {
 		}
 		amount, w := float64(e.Amount)/100, &out[i]
 		switch {
-		case r[e.Currency] > 0 && r["RUB"] > 0:
+		case r[e.Currency] > 0 && r[main] > 0:
 			w.USD = amount / r[e.Currency]
-			w.RUB = w.USD * r["RUB"]
-		case e.Currency == "RUB":
-			w.RUB = amount
+			w.Main = w.USD * r[main]
+		case e.Currency == main:
+			w.Main = amount
 		default:
-			rub, err := before(e.Date, "RUB")
+			m, err := before(e.Date, main)
 			if err != nil {
 				return nil, err
 			}
@@ -862,12 +870,12 @@ func (s *Store) Worths(entries []Entry) ([]Worth, error) {
 			if err != nil {
 				return nil, err
 			}
-			if rub > 0 && c > 0 {
-				w.Guess = amount / c * rub
+			if m > 0 && c > 0 {
+				w.Guess = amount / c * m
 			}
 			continue
 		}
-		w.Guess = w.RUB
+		w.Guess = w.Main
 	}
 	return out, nil
 }
@@ -958,11 +966,12 @@ func (s *Store) oldKeys() ([]string, error) {
 const settings = "settings"
 
 // Title returns the name the family gave its ledger, or "" before it gives one.
-func (s *Store) Title() (string, error) { return titleIn(s.db) }
+func (s *Store) Title() (string, error) { return setting(s.db, "name") }
 
-func titleIn(q rowQuerier) (string, error) {
+// setting reads a field of settings, "" while the family has not set it.
+func setting(q rowQuerier, field string) (string, error) {
 	var v string
-	err := q.QueryRow(`SELECT value FROM cells WHERE entity = ? AND field = 'name'`, settings).Scan(&v)
+	err := q.QueryRow(`SELECT value FROM cells WHERE entity = ? AND field = ?`, settings, field).Scan(&v)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -972,6 +981,21 @@ func titleIn(q rowQuerier) (string, error) {
 // SetTitle names the family's ledger on every device of the family.
 func (s *Store) SetTitle(name string) error {
 	return s.write(settings, map[string]string{"name": name}, true)
+}
+
+// MainCurrency returns the currency the family counts its totals in: RUB until it picks one, or while a broken peer's
+// value is there.
+func (s *Store) MainCurrency() (string, error) {
+	c, err := setting(s.db, "currency")
+	if !isCurrency(c) {
+		c = "RUB"
+	}
+	return c, err
+}
+
+// SetMainCurrency picks the currency of the totals on every device of the family.
+func (s *Store) SetMainCurrency(c string) error {
+	return s.write(settings, map[string]string{"currency": c}, true)
 }
 
 // Get reads a setting of this device in this ledger. They are never synced.

@@ -44,7 +44,7 @@ func (u *ui) guide() (entries, totals, family []tip) {
 	list := func() { u.showPage(0) }
 	section := func(i int) func() { return func() { u.showPage(1); u.showSection(i) } }
 	entries = []tip{
-		{"", categoryColors[1], theme.ContentAddIcon(), tr("Добавить запись"), tr("Нажмите «+» внизу, чтобы записать расход или доход. Валюта у каждой записи своя, а итоги считаются в ₽ и $ по курсу на дату записи."), "", u.addFromDock},
+		{"", categoryColors[1], theme.ContentAddIcon(), tr("Добавить запись"), tr("Нажмите «+» внизу, чтобы записать расход или доход. Валюта у каждой записи своя, а итоги считаются в основной валюте по курсу на дату записи. Её можно сменить в настройках."), "", u.addFromDock},
 		{"statement", categoryColors[0], drawing("bank"), tr("Загрузить выписку банка"), tr("Операции из PDF станут записями. Известным магазинам приложение само поставит категорию, остальное попадёт в «Прочее».") + " " + load, tr("Загрузить"), u.importFile},
 		{"edit", categoryColors[0], theme.DocumentCreateIcon(), tr("Изменить или удалить запись"), tr("Нажмите на запись, чтобы изменить её.") + " " + remove, "", list},
 		{"find", categoryColors[2], theme.SearchIcon(), tr("Найти запись"), tr("Нажмите на категорию над списком, чтобы видеть только её записи. Поиск понимает магазины, суммы и даты: «бензин», «больше 5000», «октябрь 2025»."), "", list},
@@ -115,7 +115,7 @@ func (u *ui) showTips() {
 		entries = append([]tip{news}, entries...)
 	}
 	section := totals[u.section : u.section+1]
-	if u.section != sectionCategories && u.bases[u.month.AddDate(0, -1, 0).Format("2006-01")].Expense.RUB == 0 {
+	if u.section != sectionCategories && u.bases[u.month.AddDate(0, -1, 0).Format("2006-01")].Expense.Main == 0 {
 		section = nil // they tell of a comparison, and there is nothing to compare with yet
 	}
 	for i, tips := range [][]tip{entries, section} {

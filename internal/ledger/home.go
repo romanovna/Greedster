@@ -384,7 +384,7 @@ func (f *FailedLedger) LastBackup(ctx context.Context) (b Backup, title string, 
 		}
 		b.Entries, err = countEntries(db)
 		if err == nil {
-			title, err = titleIn(db)
+			title, err = setting(db, "name")
 		}
 		db.Close()
 		if err == nil && b.Entries > 0 { // an undo backup may be of a ledger that had lost its database

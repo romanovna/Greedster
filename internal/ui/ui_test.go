@@ -546,7 +546,7 @@ func contrast(a, b color.NRGBA) float64 {
 // TestCategoryRowEllipsis: a long category name on Totals ends in "…" on a narrow screen instead of being cut off.
 func TestCategoryRowEllipsis(t *testing.T) {
 	test.NewTempApp(t)
-	row := (&ui{}).categoryRow(ledger.Expense, "Благотворительность", rub(1234567.89), nil)
+	row := (&ui{}).categoryRow(ledger.Expense, "Благотворительность", money(1234567.89), nil)
 	row.Resize(fyne.NewSize(200, row.MinSize().Height))
 	name := find(row, func(r *widget.RichText) bool { return r.String() == "Благотворительность" })
 	var shown []string
@@ -624,18 +624,20 @@ func TestQuickNamesFit(t *testing.T) {
 }
 
 func TestMissingText(t *testing.T) {
-	defer func(l string) { language = l }(language)
+	defer func(l, c string) { language, mainCurrency = l, c }(language, mainCurrency)
 	for _, c := range []struct {
-		inRUB, inUSD int
-		ru, en       string
+		main          string
+		inMain, inUSD int
+		ru, en        string
 	}{
-		{0, 1, "В $ без учёта 1 записи: курс ещё не загружен", "1 entry left out in $: rate not loaded yet"},
-		{11, 11, "Без учёта 11 записей: курс ещё не загружен", "11 entries left out: rate not loaded yet"},
-		{21, 23, "В ₽ без учёта 21 записи, в $ без учёта 23: курс ещё не загружен", "21 entries left out in ₽, 23 in $: rate not loaded yet"},
+		{"RUB", 0, 1, "В $ без учёта 1 записи: курс ещё не загружен", "1 entry left out in $: rate not loaded yet"},
+		{"RUB", 11, 11, "Без учёта 11 записей: курс ещё не загружен", "11 entries left out: rate not loaded yet"},
+		{"RUB", 21, 23, "В ₽ без учёта 21 записи, в $ без учёта 23: курс ещё не загружен", "21 entries left out in ₽, 23 in $: rate not loaded yet"},
+		{"THB", 2, 3, "В THB без учёта 2 записей, в $ без учёта 3: курс ещё не загружен", "2 entries left out in THB, 3 in $: rate not loaded yet"},
 	} {
 		for l, want := range map[string]string{"ru": c.ru, "en": c.en} {
-			if language = l; missingText(c.inRUB, c.inUSD) != want {
-				t.Errorf("%s: %q, want %q", l, missingText(c.inRUB, c.inUSD), want)
+			if language, mainCurrency = l, c.main; missingText(c.inMain, c.inUSD) != want {
+				t.Errorf("%s: %q, want %q", l, missingText(c.inMain, c.inUSD), want)
 			}
 		}
 	}
@@ -801,20 +803,21 @@ func TestCategoryName(t *testing.T) {
 	}
 }
 
-// TestScaleLabels: chart scales step in round numbers and label them in full with ₽, in the reader's number format.
+// TestScaleLabels: chart scales step in round numbers and label them in full with the main currency, in the reader's number format.
 func TestScaleLabels(t *testing.T) {
 	for span, want := range map[float32]float32{0: 1, 3: 1, 9: 2.5, 43000: 20000, 61000: 20000, 160000: 50000, 1e6: 250000} {
 		if got := niceStep(span); got != want {
 			t.Errorf("niceStep(%v) = %v, want %v", span, got, want)
 		}
 	}
-	defer func(l string) { language = l }(language)
+	defer func(l, c string) { language, mainCurrency = l, c }(language, mainCurrency)
 	for _, c := range []struct {
-		lang string
-		x    float64
-		want string
-	}{{"ru", 500, "500 ₽"}, {"ru", 50000, "50 000 ₽"}, {"ru", 2.5, "2,5 ₽"}, {"ru", -20000, "−20 000 ₽"}, {"ru", 2.5e6, "2 500 000 ₽"}, {"en", 1500, "1,500 ₽"}} {
-		language = c.lang
+		lang, main string
+		x          float64
+		want       string
+	}{{"ru", "RUB", 500, "500 ₽"}, {"ru", "RUB", 50000, "50 000 ₽"}, {"ru", "RUB", 2.5, "2,5 ₽"}, {"ru", "RUB", -20000, "−20 000 ₽"}, {"ru", "RUB", 2.5e6, "2 500 000 ₽"},
+		{"en", "RUB", 1500, "1,500 ₽"}, {"en", "CZK", 1500, "1,500 Kč"}} {
+		language, mainCurrency = c.lang, c.main
 		if got := scaleLabel(c.x); got != c.want {
 			t.Errorf("%s scaleLabel(%v) = %q, want %q", c.lang, c.x, got, c.want)
 		}

@@ -43,7 +43,7 @@ func TestMonthMood(t *testing.T) {
 func TestMoodSums(t *testing.T) {
 	thb := ledger.Totals{Own: map[string]ledger.Sums{"THB": {Income: 100000, Expense: 150000}}, Missing: 1,
 		Guess: ledger.Guess{Income: 2400, Expense: 3600}}
-	rubLater := ledger.Totals{Expense: ledger.Money{RUB: 500}, Own: map[string]ledger.Sums{"RUB": {Expense: 50000}},
+	rubLater := ledger.Totals{Expense: ledger.Money{Main: 500}, Own: map[string]ledger.Sums{"RUB": {Expense: 50000}},
 		Guess: ledger.Guess{Expense: 500}}
 	unrated := ledger.Totals{Own: map[string]ledger.Sums{"THB": {Income: 100000}, "RUB": {Expense: 50000}}, Missing: 1,
 		Guess: ledger.Guess{Expense: 500, Unrated: 1}}

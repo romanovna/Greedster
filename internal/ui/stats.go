@@ -147,14 +147,21 @@ func (u *ui) showTotals(months, bases map[string]ledger.Totals) {
 	u.bases = bases
 	key := func(shift int) string { return u.month.AddDate(0, shift, 0).Format("2006-01") }
 	t := months[key(0)]
-	b := ledger.Money{RUB: t.Income.RUB - t.Expense.RUB, USD: t.Income.USD - t.Expense.USD}
-	balance, balanceColor := rub(b.RUB), theme.ColorNameForeground
+	b := ledger.Money{Main: t.Income.Main - t.Expense.Main, USD: t.Income.USD - t.Expense.USD}
+	balance, balanceColor := money(b.Main), theme.ColorNameForeground
 	if strings.HasPrefix(balance, "-") { // the rounded text, so a float remainder never shows a pink "0,00"
 		balanceColor = colorNameExpense
 	}
-	setLines(u.balance, caption(tr("Баланс")), line(balance, balanceColor, theme.SizeNameHeadingText, true), caption(usd(b.USD)))
-	setLines(u.income, caption(tr("Доходы")), line(rub(t.Income.RUB), colorNameIncome, "", true), caption(usd(t.Income.USD)))
-	setLines(u.expense, caption(tr("Расходы")), line(rub(t.Expense.RUB), colorNameExpense, "", true), caption(usd(t.Expense.USD)))
+	head := func(o *widget.RichText, name string, sum widget.RichTextSegment, inUSD float64) {
+		lines := []widget.RichTextSegment{caption(name), sum}
+		if mainCurrency != "USD" { // else sum says it already
+			lines = append(lines, caption(usd(inUSD)))
+		}
+		setLines(o, lines...)
+	}
+	head(u.balance, tr("Баланс"), line(balance, balanceColor, theme.SizeNameHeadingText, true), b.USD)
+	head(u.income, tr("Доходы"), line(money(t.Income.Main), colorNameIncome, "", true), t.Income.USD)
+	head(u.expense, tr("Расходы"), line(money(t.Expense.Main), colorNameExpense, "", true), t.Expense.USD)
 	for _, m := range u.missing {
 		setVisible(m, t.MissingUSD != 0)
 		setLines(m, line(missingText(t.Missing, t.MissingUSD), theme.ColorNameWarning, theme.SizeNameCaptionText, false))
@@ -167,7 +174,7 @@ func (u *ui) showTotals(months, bases map[string]ledger.Totals) {
 	u.showMood(income, expense, moodForecast && u.monthRunning())
 
 	var sums fyne.CanvasObject
-	if t.Income.RUB+t.Expense.RUB+float64(t.Missing) != 0 {
+	if t.Income.Main+t.Expense.Main+float64(t.Missing) != 0 {
 		rows := container.NewVBox(statRow(chartTitle(tr("Баланс")), balance, dollars(b), balanceColor, facts(), nil))
 		for _, kind := range []string{ledger.Expense, ledger.Income} {
 			rows.Add(newTapArea(u.kindRow(kind, t), func() { u.showSection(sectionCategories) }))
@@ -175,7 +182,7 @@ func (u *ui) showTotals(months, bases map[string]ledger.Totals) {
 		sums = rows
 	}
 	nothing := tr("Нет данных за этот месяц")
-	u.fillSection(sectionOverview, nothing, sums, u.paceChart(t.Expense.RUB+(lastMonth.Expense.RUB-lastBase.Expense.RUB)), u.whoSpends())
+	u.fillSection(sectionOverview, nothing, sums, u.paceChart(t.Expense.Main+(lastMonth.Expense.Main-lastBase.Expense.Main)), u.whoSpends())
 	u.fillSection(sectionCategories, nothing, u.categoryCards(t)...)
 	u.fillSection(sectionDays, nothing, u.calendar())
 	u.showTrends(months)
@@ -199,10 +206,10 @@ func (u *ui) kindRow(kind string, t ledger.Totals) fyne.CanvasObject {
 			b = whole(b)
 		}
 		m, _ := b.Of(kind)
-		return m.RUB
+		return m.Main
 	}
 	title, color := kindHead(kind)
-	return statRow(chartTitle(title), rub(sum.RUB), dollars(sum), color, facts(trend(tr("за месяц"), base(0), base(-1), kind), trend(tr("за год"), base(0), base(-12), kind)), nil)
+	return statRow(chartTitle(title), money(sum.Main), dollars(sum), color, facts(trend(tr("за месяц"), base(0), base(-1), kind), trend(tr("за год"), base(0), base(-12), kind)), nil)
 }
 
 // manyCategories is how many of the biggest a list of categories shows until it is unfolded: the rest are small change.
@@ -254,8 +261,8 @@ func (u *ui) categoryCards(t ledger.Totals) []fyne.CanvasObject {
 		var top float64 // the card's longest bar or tick
 		ticks := false
 		for _, c := range cats {
-			top = max(top, curBy[c].RUB, prevBy[c].RUB)
-			ticks = ticks || prevBy[c].RUB > 0
+			top = max(top, curBy[c].Main, prevBy[c].Main)
+			ticks = ticks || prevBy[c].Main > 0
 		}
 		if ticks && !explained {
 			explained = true
@@ -268,22 +275,22 @@ func (u *ui) categoryCards(t ledger.Totals) []fyne.CanvasObject {
 		n := u.fold(len(cats))
 		shown, rest := cats[:n:n], 0.0
 		for _, c := range cats[n:] { // one without a rate yet is last by its sum, 0, but may be the biggest
-			if rest += by[c].RUB; unrated[c] != nil {
+			if rest += by[c].Main; unrated[c] != nil {
 				shown = append(shown, c)
 			}
 		}
 		for _, c := range shown {
-			sum := rub(by[c].RUB)
+			sum := money(by[c].Main)
 			var bar fyne.CanvasObject // with a tick at the same days of last month
 			if es := unrated[c]; es != nil {
 				sum = inOwn(es)
 			} else if top > 0 {
-				bar = bullet(curBy[c].RUB, prevBy[c].RUB, top, barColor(kind, c))
+				bar = bullet(curBy[c].Main, prevBy[c].Main, top, barColor(kind, c))
 			}
 			rows.Add(newTapArea(u.categoryRow(kind, c, sum, bar), func() { u.byNote(kind, c) }))
 		}
 		if more := len(cats) - len(shown); more > 0 {
-			rows.Add(u.moreRow(more, rub(rest)))
+			rows.Add(u.moreRow(more, money(rest)))
 		} else if u.unfolded && len(cats) > manyCategories+1 {
 			rows.Add(u.moreRow(0, ""))
 		}
@@ -308,17 +315,17 @@ func (u *ui) sinceJanuary(months map[string]ledger.Totals) fyne.CanvasObject {
 			this, _ := from[key(-m)].Of(kind)
 			last, _ := from[key(-m-12)].Of(kind)
 			lastWhole = lastWhole && from[key(-m-12)].Missing == 0
-			ytd.RUB, ytd.USD = ytd.RUB+this.RUB, ytd.USD+this.USD
-			lastYTD.RUB, lastYTD.USD = lastYTD.RUB+last.RUB, lastYTD.USD+last.USD
+			ytd.Main, ytd.USD = ytd.Main+this.Main, ytd.USD+this.USD
+			lastYTD.Main, lastYTD.USD = lastYTD.Main+last.Main, lastYTD.USD+last.USD
 		}
 		if !lastWhole {
 			lastYTD = ledger.Money{}
 		}
-		if ytd.RUB == 0 {
+		if ytd.Main == 0 {
 			continue
 		}
 		title, color := kindHead(kind)
-		rows.Add(statRow(widget.NewRichText(line(title, "", "", false)), rub(ytd.RUB), dollars(ytd), color, facts(trend(tr("за год"), ytd.RUB, lastYTD.RUB, kind)), nil))
+		rows.Add(statRow(widget.NewRichText(line(title, "", "", false)), money(ytd.Main), dollars(ytd), color, facts(trend(tr("за год"), ytd.Main, lastYTD.Main, kind)), nil))
 	}
 	if len(rows.Objects) == 1 {
 		return nil
@@ -326,8 +333,8 @@ func (u *ui) sinceJanuary(months map[string]ledger.Totals) fyne.CanvasObject {
 	return rows
 }
 
-// whole is t as a month to compare with, or empty if it leaves entries out in RUB: what it counts of a month before the
-// rate source began is its entries in RUB alone, and beside those any later month looks like growth.
+// whole is t as a month to compare with, or empty if it leaves entries out in the main currency: what it counts of a month
+// before the rate source began is its entries in that one alone, and beside those any later month looks like growth.
 func whole(t ledger.Totals) ledger.Totals {
 	if t.Missing > 0 {
 		return ledger.Totals{}
@@ -363,8 +370,8 @@ func (u *ui) showMood(income, expense float64, forecast bool) {
 }
 
 // moodSums weighs t and what the month before added after the same day (prev less base). In one currency that is the
-// amounts as entered, so no rate sways the verdict; in several it is RUB with an entry whose rate is not out yet at the
-// last one before (Guess), and both 0 while an entry has no rate before either.
+// amounts as entered, so no rate sways the verdict; in several it is the main currency with an entry whose rate is not
+// out yet at the last one before (Guess), and both 0 while an entry has no rate before either.
 func moodSums(t, prev, base ledger.Totals) (income, expense float64) {
 	own := map[string]ledger.Sums{}
 	add := func(x ledger.Totals, sign int64) {
@@ -463,17 +470,11 @@ func statRow(name fyne.CanvasObject, sum, inUSD string, color fyne.ThemeColorNam
 	if r, ok := name.(*widget.RichText); ok {
 		r.Truncation = fyne.TextTruncateEllipsis
 	}
-	return container.New(layout.NewCustomPaddedVBoxLayout(theme.LineSpacing()-2*theme.InnerPadding()), // the facts as close as a paragraph's next line
-		container.NewBorder(nil, nil, nil, widget.NewRichText(line(sum, color, "", true)), name),
-		container.NewBorder(nil, bar, nil, widget.NewRichText(caption(inUSD)), facts))
-}
+	under := container.NewBorder(nil, bar, nil, widget.NewRichText(caption(inUSD)), facts)
+	under.Hidden = inUSD == "" && len(facts.Segments) == 0 && bar == nil // else a blank line
 
-// dollars is m in USD, empty while none of its entries has a rate: "0,00 $" beside roubles is false.
-func dollars(m ledger.Money) string {
-	if m.USD == 0 && m.RUB != 0 {
-		return ""
-	}
-	return usd(m.USD)
+	return container.New(layout.NewCustomPaddedVBoxLayout(theme.LineSpacing()-2*theme.InnerPadding()), // the facts as close as a paragraph's next line
+		container.NewBorder(nil, nil, nil, widget.NewRichText(line(sum, color, "", true)), name), under)
 }
 
 // facts is a row's second line, its parts that are there joined by " · ": "64% · за месяц +17% · за год +2%".
@@ -642,7 +643,7 @@ func (u *ui) categoryFacts(kind, category string, es []ledger.Entry, own, total 
 	if len(es) == 0 {
 		return container.NewBorder(nil, nil, chip, nil, widget.NewRichText(caption(tr("Нет данных"))))
 	}
-	if m.RUB == 0 { // none of es has a rate yet: nothing to compare
+	if m.Main == 0 { // none of es has a rate yet: nothing to compare
 		sum := widget.NewRichText(line(inOwn(es), color, theme.SizeNameHeadingText, true), caption(tr("курс ещё не загружен")))
 		return container.NewBorder(nil, nil, chip, nil, sum)
 	}
@@ -658,8 +659,8 @@ func (u *ui) categoryFacts(kind, category string, es []ledger.Entry, own, total 
 		bg.CornerRadius = 12
 		tiles.Add(container.NewStack(bg, widget.NewRichText(lines...)))
 	}
-	if all.RUB > 0 && category != "" { // 0 while no entry has its rate yet
-		share := 100 * m.RUB / all.RUB
+	if all.Main > 0 && category != "" { // 0 while no entry has its rate yet
+		share := 100 * m.Main / all.Main
 		text := fmt.Sprintf("%.0f%%", share)
 		if share > 0 && share < 1 {
 			text = "<1%"
@@ -671,9 +672,9 @@ func (u *ui) categoryFacts(kind, category string, es []ledger.Entry, own, total 
 		sum := func(t ledger.Totals) float64 {
 			all, by := t.Of(kind)
 			if category == "" {
-				return all.RUB
+				return all.Main
 			}
-			return by[category].RUB
+			return by[category].Main
 		}
 		month, yearAgo := tr("к прошлому\nмесяцу"), tr("к прошлому\nгоду")
 		if u.monthRunning() { // else a rent entered ahead reads as "50 000 ₽, −100%"
@@ -693,7 +694,10 @@ func (u *ui) categoryFacts(kind, category string, es []ledger.Entry, own, total 
 	if own.Missing == 0 && own.MissingUSD > 0 && inUSD != "" {
 		inUSD = fmt.Sprintf(tr("%s без учёта %s"), inUSD, records(own.MissingUSD))
 	}
-	sum := widget.NewRichText(line(rub(m.RUB), color, theme.SizeNameHeadingText, true), caption(inUSD))
+	sum := widget.NewRichText(line(money(m.Main), color, theme.SizeNameHeadingText, true))
+	if inUSD != "" {
+		sum.Segments = append(sum.Segments, caption(inUSD))
+	}
 	if own.Missing > 0 {
 		sum.Segments = append(sum.Segments, caption(leftOut(own.Missing, own.MissingUSD)))
 	}
@@ -816,13 +820,13 @@ func (u *ui) noteGroups(kind, category string, es []ledger.Entry) (groups, noted
 		g.sum, _ = t.Of(kind)
 		g.missing = t.MissingUSD
 	}
-	slices.SortStableFunc(noted, func(a, b *noteGroup) int { return cmp.Compare(b.sum.RUB, a.sum.RUB) })
+	slices.SortStableFunc(noted, func(a, b *noteGroup) int { return cmp.Compare(b.sum.Main, a.sum.Main) })
 	groups = slices.Clone(noted)
 	if len(noted) > 8 {
 		rest := &noteGroup{note: tr("Другие заметки")}
 		for _, g := range noted[8:] {
 			rest.es = append(rest.es, g.es...)
-			rest.sum.RUB, rest.sum.USD = rest.sum.RUB+g.sum.RUB, rest.sum.USD+g.sum.USD
+			rest.sum.Main, rest.sum.USD = rest.sum.Main+g.sum.Main, rest.sum.USD+g.sum.USD
 			rest.missing += g.missing
 		}
 		groups = append(groups[:8:8], rest)
@@ -838,7 +842,7 @@ func (u *ui) noteGroups(kind, category string, es []ledger.Entry) (groups, noted
 func noteRows(kind string, hue fyne.ThemeColorName, groups, noted []*noteGroup, tap func(string)) fyne.CanvasObject {
 	var top float64
 	for _, g := range groups {
-		top = max(top, g.sum.RUB)
+		top = max(top, g.sum.Main)
 	}
 	color := map[bool]fyne.ThemeColorName{true: colorNameIncome, false: colorNameExpense}[kind == ledger.Income]
 	rows := container.NewVBox()
@@ -848,8 +852,8 @@ func noteRows(kind string, hue fyne.ThemeColorName, groups, noted []*noteGroup, 
 		}
 		var bar fyne.CanvasObject
 		sum, inUSD := inOwn(g.es), ""
-		if g.sum.RUB > 0 { // else none of its entries has a rate yet
-			sum, bar = rub(g.sum.RUB), bullet(g.sum.RUB, 0, top, hue)
+		if g.sum.Main > 0 { // else none of its entries has a rate yet
+			sum, bar = money(g.sum.Main), bullet(g.sum.Main, 0, top, hue)
 		}
 		if g.missing == 0 { // else a part of it would read as the whole
 			inUSD = dollars(g.sum)
