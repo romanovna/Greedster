@@ -14,20 +14,21 @@ type mood int
 const (
 	moodMinus   mood = iota // spent more than came in: thin and sad, one coin left
 	moodCalm                // saved next to nothing, under a twentieth of income: neither sad nor glad, one coin
-	moodNorm                // saved less than a fifth of income: winks over a few coins
-	moodPlus                // saved a fifth or more: fat, laughs over a heap of them
+	moodNorm                // saved less than the family's goal: winks over a few coins
+	moodPlus                // reached the goal: fat, laughs over a heap of them
 	moodSleep               // nothing entered this month, or several currencies and an entry with no rate at all: asleep, no coins
 	moodWorried             // sync stopped, or a device runs another version
 )
 
-// monthMood is the hamster for a month that took in income and spent expense, in one currency.
-func monthMood(income, expense float64) mood {
+// monthMood is the hamster for a month that took in income and spent expense, in one currency, in a family that means to
+// save goal percent of its income.
+func monthMood(income, expense float64, goal int) mood {
 	switch saved := income - expense; {
 	case saved < 0:
 		return moodMinus
 	case saved < income/20: // broke even, more or less: nothing to wink about
 		return moodCalm
-	case saved < income/5: // the 50/30/20 rule puts a fifth of income into savings
+	case saved < income*float64(goal)/100:
 		return moodNorm
 	}
 	return moodPlus

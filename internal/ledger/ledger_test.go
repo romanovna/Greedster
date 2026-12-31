@@ -702,6 +702,23 @@ func TestTotalsInMainCurrency(t *testing.T) {
 	}
 }
 
+// TestGoal: any whole percent stands, also one only a newer version offers; what is none reads as the 20 of a family that
+// picked nothing.
+func TestGoal(t *testing.T) {
+	s := newNode(t, testKey()).Store
+	for _, c := range []struct {
+		stored string
+		want   int
+	}{{"", 20}, {"30", 30}, {"1", 1}, {"100", 100}, {"0", 20}, {"101", 20}, {"-10", 20}, {"12.5", 20}, {"много", 20}} {
+		if err := s.write(settings, map[string]string{"goal": c.stored}, true); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.Goal(); err != nil || got != c.want {
+			t.Errorf("stored %q: Goal() = %d, %v, want %d", c.stored, got, err, c.want)
+		}
+	}
+}
+
 // TestMonths: a year splits into its months; other years and deleted entries stay out.
 func TestMonths(t *testing.T) {
 	s := newNode(t, testKey()).Store

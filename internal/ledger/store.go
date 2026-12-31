@@ -1002,6 +1002,21 @@ func (s *Store) SetMainCurrency(c string) error {
 	return s.write(settings, map[string]string{mainField: c}, true)
 }
 
+// Goal returns the share of its income, in percent, the family means to save: 20 until it picks one, or while a broken
+// peer's value is there. The 50/30/20 rule puts a fifth of income into savings.
+func (s *Store) Goal() (int, error) {
+	v, err := setting(s.db, "goal")
+	if g, bad := strconv.Atoi(v); bad == nil && g >= 1 && g <= 100 {
+		return g, err
+	}
+	return 20, err
+}
+
+// SetGoal picks the share to save on every device of the family.
+func (s *Store) SetGoal(percent int) error {
+	return s.write(settings, map[string]string{"goal": strconv.Itoa(percent)}, true)
+}
+
 // Get reads a setting of this device in this ledger. They are never synced.
 func (s *Store) Get(key string) (string, error) { return get(s.db, key) }
 

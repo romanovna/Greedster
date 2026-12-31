@@ -3730,6 +3730,56 @@ func TestE2EMainCurrencySync(t *testing.T) {
 	setting(papa, "USD")
 }
 
+// TestE2ESavingsGoalSync: the share of income to save, picked in the settings of one device, is what the hamster goes by
+// on all of the family's, and on none of another family's.
+func TestE2ESavingsGoalSync(t *testing.T) {
+	test.NewTempApp(t)
+	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
+	goal := func(d *device, want string, m mood) { // in the header, and in the settings beside the family's name
+		t.Helper()
+		d.wantMood(m, "Отложено 25%", "к концу месяца")
+		d.tap("Настройки")
+		row := find(d.screen(), func(r *menuRow) bool { return r.title == "Цель накоплений" })
+		if row == nil || row.value.Text != want {
+			t.Errorf("no goal of %s in the settings: %s", want, texts(d.screen()))
+		}
+		if home := find(d.screen(), func(r *menuRow) bool { return strings.HasPrefix(r.title, "Семья «") }); home == nil {
+			t.Error("no family in the settings")
+		} else if pet := find(home.body, func(*picture) bool { return true }); pet == nil || pet.image.Resource.Name() != hamsterIcon(m).Name() {
+			t.Errorf("the family's hamster in the settings is not in mood %d", m)
+		}
+		d.tap("Как пользоваться")
+		d.want(texts(d.screen()), "не меньше "+want+" дохода")
+		d.tap("Записи")
+	}
+	papa.add(field{"Тип", "Доход"}, field{"Категория", "Зарплата"}, field{"Сумма", "1000"})
+	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "750"})
+	goal(papa, "20%", moodPlus)
+
+	papa.choose("Цель накоплений", "30%")
+	goal(papa, "30%", moodNorm)
+	exchange(papa, mama)
+	goal(mama, "30%", moodNorm)
+
+	if err := mama.u.store.SetGoal(25); err != nil { // as a newer version may offer
+		t.Fatal(err)
+	}
+	exchange(papa, mama)
+	goal(papa, "25%", moodPlus)
+	papa.choose("Цель накоплений", "50%")
+	papa.restart()
+	goal(papa, "50%", moodNorm)
+
+	papa.allFamilies()
+	papa.tap("Добавить семью")
+	papa.way("")
+	papa.set(papa.item("Название семьи"), "Бабушка")
+	papa.tap("Добавить")
+	papa.add(field{"Тип", "Доход"}, field{"Категория", "Пенсия и пособия"}, field{"Сумма", "1000"})
+	papa.add(field{"Категория", "Здоровье"}, field{"Сумма", "750"})
+	goal(papa, "20%", moodPlus)
+}
+
 // TestE2EHistoryWithoutRates: the rate source began in March 2024. Roubles entered before leave the totals of a family that
 // moves to another currency, and both the month and the trends over the years say so, not that a rate is on its way.
 func TestE2EHistoryWithoutRates(t *testing.T) {

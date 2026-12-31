@@ -42,7 +42,7 @@ Every device has the same entries. A new one from the phone appears on the compu
   <img src="docs/images/hamster-plus.svg" width="140" alt="A fat, laughing hamster on a heap of coins">
 </p>
 
-In order: you spend more than you earn, you save next to nothing, you save a little, you save a fifth of your income or more.
+In order: you spend more than you earn, you save next to nothing, you save a little, you reach your savings goal. The goal is 20% of your income until you choose another.
 
 ### More
 
