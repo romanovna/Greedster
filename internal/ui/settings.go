@@ -23,6 +23,17 @@ func (u *ui) settingsMenu() {
 	who, _ := u.store.Get("name") // on error the row goes without it
 	family := newMenuRow(newPicture(hamsterIcon(familyMood(u.store)), 32, 32), fmt.Sprintf(tr("Семья «%s»"), familyName(u.store)), func() { u.settings(false) }, tr("Пользователь, название и код"))
 	family.setValue(who)
+	options, coin := currenciesWith(mainCurrency), newChip(32)
+	drawChip(coin, categoryColors[1], nil, mainSign())
+	currency := u.choice(coin, tr("Основная валюта"), options, slices.Index(options, mainCurrency), func(i int) error {
+		if err := u.store.SetMainCurrency(options[i]); err != nil {
+			return err
+		}
+		u.edited()
+		u.updateRates(u.running[u.store])
+		u.settingsMenu() // the chip, with the new sign
+		return nil
+	}, tr("Одна на всю семью"))
 	sync := newMenuRow(hued(categoryColors[2], theme.ViewRefreshIcon()), tr("Синхронизация"), u.syncPage)
 	if ds, _ := u.store.Devices(); len(ds) > 0 { // on error, as with no devices, the page has the details
 		last := slices.MinFunc(ds, func(a, b ledger.Device) int { return strings.Compare(b.Seen, a.Seen) })
@@ -70,7 +81,7 @@ func (u *ui) settingsMenu() {
 	security.Hidden = AskOwner == nil
 	u.setView(container.NewVBox(
 		pageTitle(tr("Настройки")),
-		menu(family, newMenuRow(hued(categoryColors[5], theme.HomeIcon()), tr("Все семьи"), u.familyList, u.aboutFamilies()...), sync,
+		menu(family, currency, newMenuRow(hued(categoryColors[5], theme.HomeIcon()), tr("Все семьи"), u.familyList, u.aboutFamilies()...), sync,
 			newMenuRow(hued(categoryColors[0], theme.QuestionIcon()), tr("Как пользоваться"), u.guidePage), about),
 		security,
 		groupTitle(tr("Записи и файлы")),
@@ -175,7 +186,7 @@ func (u *ui) syncPage() {
 }
 
 // choice is a row that picks one of options in a menu under it, the one in use first at chosen; pick applies it at once.
-func (u *ui) choice(icon fyne.CanvasObject, title string, options []string, chosen int, pick func(i int) error) *menuRow {
+func (u *ui) choice(icon fyne.CanvasObject, title string, options []string, chosen int, pick func(i int) error, about ...string) *menuRow {
 	var r *menuRow
 	r = newMenuRow(icon, title, func() {
 		items := make([]*fyne.MenuItem, len(options))
@@ -192,7 +203,7 @@ func (u *ui) choice(icon fyne.CanvasObject, title string, options []string, chos
 		}
 		pop := widget.NewPopUpMenu(fyne.NewMenu("", items...), u.w.Canvas())
 		pop.ShowAtRelativePosition(fyne.NewPos(r.Size().Width-pop.MinSize().Width, r.Size().Height), r)
-	})
+	}, about...)
 	r.setValue(options[chosen])
 	return r
 }

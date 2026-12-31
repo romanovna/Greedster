@@ -627,9 +627,9 @@ func TestTotalsAndMissingRates(t *testing.T) {
 	}
 	near := func(a, b float64) bool { return math.Abs(a-b) < 0.005 }
 	// 3400 THB = 100 USD = 8000 RUB; 5 RUB = 0.0625 USD.
-	if !near(tot.Income.USD, 1000) || !near(tot.Income.RUB, 80000) ||
-		!near(tot.Expense.USD, 100.0625) || !near(tot.Expense.RUB, 8005) ||
-		!near(tot.Expenses["Продукты"].RUB, 8005) || tot.Missing != 0 {
+	if !near(tot.Income.USD, 1000) || !near(tot.Income.Main, 80000) ||
+		!near(tot.Expense.USD, 100.0625) || !near(tot.Expense.Main, 8005) ||
+		!near(tot.Expenses["Продукты"].Main, 8005) || tot.Missing != 0 {
 		t.Fatalf("totals wrong: %+v", tot)
 	}
 }
@@ -654,9 +654,51 @@ func TestTotalsGuess(t *testing.T) {
 		{Kind: Expense, Date: "2024-01-01", Amount: 100, Currency: "RUB", Category: "Еда"}, // RUB needs none: 1 ₽
 	})
 	near := func(a, b float64) bool { return math.Abs(a-b) < 0.005 }
-	if err != nil || !near(tot.Income.RUB, 10000) || tot.Expense != (Money{RUB: 1}) || tot.Expenses["Еда"] != (Money{RUB: 1}) || tot.Missing != 3 || tot.MissingUSD != 4 ||
+	if err != nil || !near(tot.Income.Main, 10000) || tot.Expense != (Money{Main: 1}) || tot.Expenses["Еда"] != (Money{Main: 1}) || tot.Missing != 3 || tot.MissingUSD != 4 ||
 		!near(tot.Guess.Income, 10000) || !near(tot.Guess.Expense, 20001) || tot.Guess.Unrated != 1 {
 		t.Fatalf("Totals = %+v, %v", tot, err)
+	}
+}
+
+// TestTotalsInMainCurrency: totals count in the currency the family picked, RUB until then or while the value there is no
+// currency. An entry in it counts at once, any other waits for the rate of its day; with USD both sums are the same.
+func TestTotalsInMainCurrency(t *testing.T) {
+	s := newNode(t, testKey()).Store
+	if err := s.SaveRates("2026-12-01", map[string]float64{"RUB": 80, "EUR": 0.8}); err != nil {
+		t.Fatal(err)
+	}
+	es := []Entry{
+		{Kind: Expense, Date: "2026-12-01", Amount: 1000, Currency: "USD"},
+		{Kind: Expense, Date: "2026-12-01", Amount: 80000, Currency: "RUB"},
+		{Kind: Expense, Date: "2026-12-02", Amount: 500, Currency: "USD"}, // no rates of this day yet
+		{Kind: Expense, Date: "2026-12-02", Amount: 8000, Currency: "RUB"},
+		{Kind: Expense, Date: "2026-12-02", Amount: 400, Currency: "EUR"},
+	}
+	for _, c := range []struct {
+		picked, main        string
+		spent               Money
+		guess               float64
+		missing, missingUSD int
+	}{
+		{"", "RUB", Money{Main: 1680, USD: 20}, 2480, 2, 3},
+		{"EUR", "EUR", Money{Main: 20, USD: 20}, 24.8, 2, 3},
+		{"USD", "USD", Money{Main: 25, USD: 25}, 31, 2, 2},
+		{"€", "RUB", Money{Main: 1680, USD: 20}, 2480, 2, 3},
+	} {
+		if c.picked != "" {
+			if err := s.SetMainCurrency(c.picked); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if main, err := s.MainCurrency(); err != nil || main != c.main {
+			t.Errorf("picked %q: MainCurrency() = %q, %v, want %s", c.picked, main, err, c.main)
+		}
+		near := func(a, b float64) bool { return math.Abs(a-b) < 0.005 }
+		tot, err := s.Totals(es)
+		if err != nil || !near(tot.Expense.Main, c.spent.Main) || !near(tot.Expense.USD, c.spent.USD) || !near(tot.Guess.Expense, c.guess) ||
+			tot.Missing != c.missing || tot.MissingUSD != c.missingUSD {
+			t.Errorf("picked %q: Totals = %+v, %v, want %+v", c.picked, tot, err, c)
+		}
 	}
 }
 
@@ -685,30 +727,31 @@ func TestMonths(t *testing.T) {
 	}
 	dec, _ := months["2025-12"].Of(Expense)
 	salary, byIncome := months["2025-12"].Of(Income)
-	if len(months) != 2 || months["2025-11"].Expense.RUB != 100 || dec.RUB != 200 ||
-		salary.RUB != 4000 || byIncome["Зарплата"].USD != 50 {
+	if len(months) != 2 || months["2025-11"].Expense.Main != 100 || dec.Main != 200 ||
+		salary.Main != 4000 || byIncome["Зарплата"].USD != 50 {
 		t.Fatalf("Months(2025) = %+v", months)
 	}
 
 	var both Totals
 	both.Add(months["2025-11"])
 	both.Add(months["2025-12"])
-	if both.Expense.RUB != 300 || both.Income != salary || both.Expenses["Продукты"].RUB != 300 || both.Incomes["Зарплата"].USD != 50 {
+	if both.Expense.Main != 300 || both.Income != salary || both.Expenses["Продукты"].Main != 300 || both.Incomes["Зарплата"].USD != 50 {
 		t.Fatalf("November and December together are %+v", both)
 	}
-	if months["2025-11"].Expenses["Продукты"].RUB != 100 {
+	if months["2025-11"].Expenses["Продукты"].Main != 100 {
 		t.Fatal("adding a month up changed it")
 	}
 }
 
-// Months keeps what it counted, but never past a change: an edit, a rate, another device's cells or a delete.
+// Months keeps what it counted, but never past a change: an edit, a rate, another device's cells, a delete or another main
+// currency.
 func TestMonthsFollowsChanges(t *testing.T) {
 	a, b := newNode(t, testKey()).Store, newNode(t, testKey()).Store
-	want := func(after string, rub float64) {
+	want := func(after string, spent float64) {
 		t.Helper()
 		for range 2 { // counted, then kept
-			if months, err := a.Months("2026"); err != nil || math.Abs(months["2026-12"].Expense.RUB-rub) > 0.005 {
-				t.Fatalf("after %s: %v, %v; want %v", after, months["2026-12"].Expense.RUB, err, rub)
+			if months, err := a.Months("2026"); err != nil || math.Abs(months["2026-12"].Expense.Main-spent) > 0.005 {
+				t.Fatalf("after %s: %v, %v; want %v", after, months["2026-12"].Expense.Main, err, spent)
 			}
 		}
 	}
@@ -735,6 +778,19 @@ func TestMonthsFollowsChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("a delete", 400)
+	if err := a.SetMainCurrency("USD"); err != nil {
+		t.Fatal(err)
+	}
+	want("USD picked here", 5)
+	if err := a.SaveRates(e.Date, map[string]float64{"EUR": 0.8}); err != nil {
+		t.Fatal(err)
+	}
+	syncBoth(t, a, b)
+	if err := b.SetMainCurrency("EUR"); err != nil {
+		t.Fatal(err)
+	}
+	syncBoth(t, a, b)
+	want("EUR picked on another device", 4)
 }
 
 // A second Greedster on the same folder writes past this one's memory: its entries count in the totals and sync all the same.
@@ -773,7 +829,8 @@ func TestSecondAppOnTheSameLedger(t *testing.T) {
 }
 
 // A currency added to the list gets rates on dates that have the others. One the list lacks, from a newer version,
-// is not asked for every 10 minutes forever: that version fetches it. A date in USD alone still needs RUB.
+// is not asked for every 10 minutes forever: that version fetches it. A date in USD alone still needs the main currency:
+// one picked later gets rates on dates that lack it, unless no rate of it comes from here.
 func TestMissingRatesPerCurrency(t *testing.T) {
 	defer func(c []string) { Currencies = c }(Currencies)
 	Currencies = append(slices.Clone(Currencies), "KZT")
@@ -786,8 +843,17 @@ func TestMissingRatesPerCurrency(t *testing.T) {
 	for d, c := range map[string]string{"2026-12-01": "KZT", "2026-12-02": "GBP", "2026-12-03": "USD", "2026-12-04": "USD"} {
 		mustSave(t, s, Entry{Kind: Expense, Date: d, Category: "Прочее", Amount: 100, Currency: c})
 	}
-	if missing, err := s.MissingRates(); err != nil || !slices.Equal(missing, []string{"2026-12-01", "2026-12-04"}) {
-		t.Fatalf("MissingRates = %v, %v", missing, err)
+	for _, main := range []string{"RUB", "THB", "EUR", "USD", "GBP"} {
+		if err := s.SetMainCurrency(main); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"2026-12-01", "2026-12-04"}
+		if main == "EUR" {
+			want = []string{"2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"}
+		}
+		if missing, err := s.MissingRates(); err != nil || !slices.Equal(missing, want) {
+			t.Errorf("in %s: MissingRates = %v, %v, want %v", main, missing, err, want)
+		}
 	}
 }
 

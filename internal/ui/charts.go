@@ -154,7 +154,7 @@ func scaleLabel(x float64) string {
 	if x < 0 {
 		sign, x = "−", -x
 	}
-	return sign + tenths(x) + " ₽"
+	return sign + tenths(x) + " " + mainSign()
 }
 
 // tenths prints x with one decimal, dropped when it is 0: "1,5", "50".
@@ -165,6 +165,14 @@ func tenths(x float64) string {
 		n = n[:len(n)-2]
 	}
 	return n
+}
+
+// rounded is a sum for a narrow place, in whole units but for one under 10, whose tenths tenths keeps: 0,40 € is not "0 €".
+func rounded(x float64) float64 {
+	if x < 10 {
+		return x
+	}
+	return math.Round(x)
 }
 
 func newLine(c color.Color, width float32) *canvas.Line {
@@ -203,7 +211,7 @@ func daysIn(month time.Time) int {
 	return time.Date(month.Year(), month.Month()+1, 0, 0, 0, 0, 0, time.Local).Day()
 }
 
-// spentByDay adds up the spending of es by day: out[d] is what went out from the 1st to the end of day d, in RUB.
+// spentByDay adds up the spending of es by day: out[d] is what went out from the 1st to the end of day d, in the main currency.
 // In float64, as Totals does: at 200 000 ₽ a float32 is more than a kopeck off, so only the drawing takes those.
 func (u *ui) spentByDay(es []ledger.Entry, days int) ([]float64, error) {
 	byDay := make([][]ledger.Entry, days+1)
@@ -219,12 +227,12 @@ func (u *ui) spentByDay(es []ledger.Entry, days int) ([]float64, error) {
 		if err != nil {
 			return nil, err
 		}
-		out[d] = out[d-1] + t.Expense.RUB
+		out[d] = out[d-1] + t.Expense.Main
 	}
 	return out, nil
 }
 
-// kopecks rounds a difference of two sums in RUB: added up in another order, equal sums differ by some 1e-11.
+// kopecks rounds a difference of two sums in the main currency: added up in another order, equal sums differ by some 1e-11.
 func kopecks(x float64) float64 { return math.Round(100*x) / 100 }
 
 // corridor spreads past, months added up day by day, over days: the least, the median and the most spent by each day.
@@ -311,14 +319,14 @@ func (u *ui) paceChart(forecast float64) fyne.CanvasObject {
 	if running {
 		p.add(newLine(themeColor(theme.ColorNameInputBorder), 1), mark{x0: float32(upto), x1: float32(upto), y1: p.hi})
 	}
-	legend := []widget.RichTextSegment{dot(colorNameExpenseMark), inline(caption(tr(monthNames[u.month.Month()-1]) + " " + rub(spent) + "   "))}
+	legend := []widget.RichTextSegment{dot(colorNameExpenseMark), inline(caption(tr(monthNames[u.month.Month()-1]) + " " + money(spent) + "   "))}
 	if lo != nil {
 		legend = append(legend, dot(colorNameMuted), inline(caption(tr("Прошлые месяцы"))))
 	}
 	if running && kopecks(forecast-spent) > 0 {
 		p.add(newLine(faded(colorNameExpenseMark), 2), mark{x0: float32(upto), y0: float32(spent), x1: float32(days), y1: float32(forecast)})
 		legend[len(legend)-1].(*widget.TextSegment).Style.Inline = false // the forecast on a line of its own: a phone has no room for it beside them
-		legend = append(legend, caption(fmt.Sprintf(tr("к концу месяца ≈ %s"), rub(forecast))))
+		legend = append(legend, caption(fmt.Sprintf(tr("к концу месяца ≈ %s"), money(forecast))))
 	}
 	steps(p, cur, upto, themeColor(colorNameExpenseMark), 2)
 	p.add(newDot(themeColor(colorNameSurface), 6), mark{x0: float32(upto), y0: float32(spent)}) // a ring of surface where the lines meet
@@ -351,15 +359,15 @@ func steps(p *plot, v []float64, n int, c color.Color, width float32) {
 // share spent, a tick at the share of the month gone.
 func (u *ui) meter(spent, usual float64, upto, days int) fyne.CanvasObject {
 	left := kopecks(usual - spent)
-	head := []widget.RichTextSegment{caption(tr("Осталось до обычных расходов")), line(rub(left), "", theme.SizeNameHeadingText, true)}
+	head := []widget.RichTextSegment{caption(tr("Осталось до обычных расходов")), line(money(left), "", theme.SizeNameHeadingText, true)}
 	if left < 0 {
-		head = []widget.RichTextSegment{caption(tr("Сверх обычных расходов")), line(rub(-left), colorNameExpense, theme.SizeNameHeadingText, true)}
+		head = []widget.RichTextSegment{caption(tr("Сверх обычных расходов")), line(money(-left), colorNameExpense, theme.SizeNameHeadingText, true)}
 	}
 	track, fill, tick := canvas.NewRectangle(themeColor(theme.ColorNameInputBackground)), canvas.NewRectangle(themeColor(colorNameExpenseMark)), canvas.NewRectangle(themeColor(theme.ColorNameForeground))
 	track.CornerRadius, fill.CornerRadius, tick.CornerRadius = 5, 5, 1
-	under := []widget.RichTextSegment{caption(fmt.Sprintf(tr("Обычно за месяц ≈ %s"), rub(usual)))}
+	under := []widget.RichTextSegment{caption(fmt.Sprintf(tr("Обычно за месяц ≈ %s"), money(usual)))}
 	if left > 0 && upto < days {
-		under = append(under, caption(fmt.Sprintf(tr("≈ %s в день до конца месяца"), rub(left/float64(days-upto)))))
+		under = append(under, caption(fmt.Sprintf(tr("≈ %s в день до конца месяца"), money(left/float64(days-upto)))))
 	}
 	return container.NewVBox(widget.NewRichText(head...), inset(container.New(meterLayout{float32(spent / usual), float32(upto) / float32(days)}, track, fill, tick)), widget.NewRichText(under...))
 }
@@ -432,9 +440,9 @@ func spread(kind string, cs []candidate, from, to time.Time) fyne.CanvasObject {
 		if c.e.Kind != kind {
 			continue
 		}
-		by[c.e.Date[:len(key)]] += c.worth.RUB
+		by[c.e.Date[:len(key)]] += c.worth.Main
 		if c.e.Date < from.AddDate(0, over, 0).Format("2006-01") {
-			past += c.worth.RUB
+			past += c.worth.Main
 		}
 	}
 	v, names, some, top := make([]float32, n), make([]string, n), 0, 0
@@ -463,9 +471,9 @@ func spread(kind string, cs []candidate, from, to time.Time) fyne.CanvasObject {
 	if months > 12 {
 		name = names[top]
 	}
-	said := []widget.RichTextSegment{caption(fmt.Sprintf(tr("Больше всего: %s, %s"), name, rub(by[most.Format(key)])))}
+	said := []widget.RichTextSegment{caption(fmt.Sprintf(tr("Больше всего: %s, %s"), name, money(by[most.Format(key)])))}
 	if whole && over > 1 {
-		said = append(said, caption(fmt.Sprintf(tr("В среднем за полный месяц %s"), rub(past/float64(over)))))
+		said = append(said, caption(fmt.Sprintf(tr("В среднем за полный месяц %s"), money(past/float64(over)))))
 	}
 	return container.NewVBox(barChart(v, names, hue).container(), widget.NewRichText(said...))
 }
@@ -543,18 +551,18 @@ func (u *ui) whoSpends() fyne.CanvasObject {
 			return nil // the totals stand without it
 		}
 		all = append(all, spender{cmp.Or(name, tr("Без автора")), t.Expense})
-		sum += t.Expense.RUB
+		sum += t.Expense.Main
 	}
 	if sum <= 0 {
 		return nil
 	}
 	slices.SortFunc(all, func(a, b spender) int {
-		return cmp.Or(cmp.Compare(b.spent.RUB, a.spent.RUB), cmp.Compare(a.name, b.name))
+		return cmp.Or(cmp.Compare(b.spent.Main, a.spent.Main), cmp.Compare(a.name, b.name))
 	})
 	rows := container.NewVBox(chartTitle(tr("Кто сколько тратит")))
 	for _, s := range all {
-		share := []widget.RichTextSegment{caption(fmt.Sprintf("%.0f%%", 100*s.spent.RUB/sum))}
-		rows.Add(statRow(widget.NewRichText(line(s.name, "", "", false)), rub(s.spent.RUB), dollars(s.spent), colorNameExpense, facts(share), bullet(s.spent.RUB, 0, sum, colorNameExpenseMark)))
+		share := []widget.RichTextSegment{caption(fmt.Sprintf("%.0f%%", 100*s.spent.Main/sum))}
+		rows.Add(statRow(widget.NewRichText(line(s.name, "", "", false)), money(s.spent.Main), dollars(s.spent), colorNameExpense, facts(share), bullet(s.spent.Main, 0, sum, colorNameExpenseMark)))
 	}
 	return rows
 }

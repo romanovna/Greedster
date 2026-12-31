@@ -149,7 +149,8 @@ var en = map[string]string{
 	"В $ без учёта %s":                          "%s left out in $",
 	"%s без учёта %s":                           "%s without %s",
 	"курс ещё не загружен":                      "rate not loaded yet",
-	"В ₽ без учёта %s, в $ без учёта %d":        "%s left out in ₽, %d in $",
+	"курсов до 6 марта 2024 нет":                "no rates before 6 March 2024",
+	"В %s без учёта %s, в $ без учёта %d":       "%[2]s left out in %[1]s, %[3]d in $",
 	"укажите категорию":                         "choose a category",
 	"1234,50":                                   "1234.50",
 	"нужна сумма больше нуля, до 2 знаков после запятой": "a positive amount, up to 2 decimals",
@@ -213,7 +214,7 @@ var en = map[string]string{
 	"Как пользоваться":   "How to use Greedster",
 	"Семья и устройства": "Family and devices",
 	"Добавить запись":    "Add an entry",
-	"Нажмите «+» внизу, чтобы записать расход или доход. Валюта у каждой записи своя, а итоги считаются в ₽ и $ по курсу на дату записи.": "Tap + at the bottom to add an expense or income. Each entry keeps its own currency; totals are in ₽ and $, at the rate on the entry's date.",
+	"Нажмите «+» внизу, чтобы записать расход или доход. Валюта у каждой записи своя, а итоги считаются в основной валюте по курсу на дату записи. Её можно сменить в настройках.": "Tap + at the bottom to add an expense or income. Each entry keeps its own currency; totals are in the main currency at the rate on the entry's date. You can change the main currency in the settings.",
 	"Записать по чеку": "Add from a receipt",
 	"Нажмите в новой записи значок камеры и наведите её на чек: сумма и дата впишутся сами.": "In a new entry, tap the camera icon and point it at a receipt: the amount and date fill in by themselves.",
 	"Загрузить выписку банка": "Import a bank statement",
@@ -235,7 +236,7 @@ var en = map[string]string{
 	"Чтобы удалить, нажмите и удерживайте.":        "To delete it, press and hold.",
 	"Чтобы удалить, щёлкните правой кнопкой мыши.": "To delete it, right-click.",
 	"Найти запись": "Find an entry",
-	"Нажмите на категорию над списком, чтобы видеть только её записи. Поиск понимает магазины, суммы и даты: «бензин», «больше 5000», «октябрь 2025».": "Tap a category above the list to see only its entries. Search understands shops, amounts and dates: “fuel”, “over 5,000”, “October 2025”.",
+	"Нажмите на категорию над списком, чтобы видеть только её записи. Поиск понимает магазины, суммы и даты: «бензин», «%s», «октябрь 2025».": "Tap a category above the list to see only its entries. Search understands shops, amounts and dates: “fuel”, “%s”, “October 2025”.",
 	"Другой месяц": "Another month",
 	"Стрелки вверху листают месяцы. Нажмите на название месяца, чтобы выбрать любой другой.": "The arrows at the top move one month at a time. Tap the month's name to jump to any other.",
 	"Ежемесячные записи": "Monthly entries",
@@ -273,8 +274,8 @@ var en = map[string]string{
 	"Месяц":                            "Month",
 	"12 месяцев":                       "12 months",
 	"Всё время":                        "All time",
-	"больше 10 000":                    "over 10,000",
-	"до 300":                           "under 300",
+	"больше %s":                        "over %s",
+	"до %s":                            "under %s",
 	"выходные":                         "weekends",
 	" · нет записей со словом «%s»":    " · no entries with “%s”",
 	" · нет записей, где есть всё сразу": " · no entries with all of it at once",
@@ -347,6 +348,8 @@ var en = map[string]string{
 	"Светлая":                   "Light",
 	"Тёмная":                    "Dark",
 	"Неделя начинается":         "Week starts",
+	"Основная валюта":           "Main currency",
+	"Одна на всю семью":         "One for the whole family",
 	"с понедельника":            "on Monday",
 	"с воскресенья":             "on Sunday",
 	"Вход по отпечатку или PIN": "Unlock with fingerprint or PIN",
@@ -585,18 +588,27 @@ func records(n int) string {
 	return fmt.Sprintf("%d записей", n)
 }
 
-// missingText says how many entries the sums in ₽ and those in $ leave out; beside a sum in ₽ alone both are its count.
-func missingText(inRUB, inUSD int) string {
-	return leftOut(inRUB, inUSD) + ": " + tr("курс ещё не загружен")
+// missingText says how many entries the sums in the main currency and those in $ leave out, the first of them dated since,
+// and why; beside a sum in the main one alone both are its count.
+func missingText(inMain, inUSD int, since string) string {
+	return leftOut(inMain, inUSD) + ": " + noRate(since)
+}
+
+// noRate says why an entry of date has no rate: it is still to come, or never will as the source began at ledger.RatesFrom.
+func noRate(date string) string {
+	if date < ledger.RatesFrom {
+		return tr("курсов до 6 марта 2024 нет")
+	}
+	return tr("курс ещё не загружен")
 }
 
 // leftOut is missingText without the reason, for a narrow place.
-func leftOut(inRUB, inUSD int) string {
-	switch inRUB {
+func leftOut(inMain, inUSD int) string {
+	switch inMain {
 	case 0:
 		return fmt.Sprintf(tr("В $ без учёта %s"), records(inUSD))
 	case inUSD:
-		return fmt.Sprintf(tr("Без учёта %s"), records(inRUB))
+		return fmt.Sprintf(tr("Без учёта %s"), records(inMain))
 	}
-	return fmt.Sprintf(tr("В ₽ без учёта %s, в $ без учёта %d"), records(inRUB), inUSD)
+	return fmt.Sprintf(tr("В %s без учёта %s, в $ без учёта %d"), mainSign(), records(inMain), inUSD)
 }

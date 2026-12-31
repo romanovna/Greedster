@@ -65,8 +65,8 @@ func (u *ui) pickMonth() {
 			m := time.Date(year, time.Month(i+1), 1, 0, 0, 0, 0, time.Local)
 			cell := newDayCell(monthAbbr(m))
 			t := months[m.Format("2006-01")]
-			if t.Expense.RUB > 0 {
-				cell.sum.Text = compact(t.Expense.RUB)
+			if t.Expense.Main > 0 {
+				cell.sum.Text = compact(t.Expense.Main)
 			}
 			switch {
 			case monthTitle(m) == monthTitle(u.month): // by name, as a trip moves midnight

@@ -3538,6 +3538,7 @@ func TestE2EOwnCategoryKeepsItsName(t *testing.T) {
 // TestE2EUnknownCurrency: an entry in a currency only a newer version knows keeps it through an edit on an older one.
 func TestE2EUnknownCurrency(t *testing.T) {
 	test.NewTempApp(t)
+	defer func(c string) { mainCurrency = c }(mainCurrency)
 	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
 	papa.add(field{"Категория", "Транспорт"}, field{"Сумма", "200"}, field{"Валюта", "THB"})
 	// Mama's version knows the tenge.
@@ -3569,6 +3570,15 @@ func TestE2EUnknownCurrency(t *testing.T) {
 	for _, d := range []*device{papa, mama} {
 		d.wantRow("Продукты", "рынок", "10 000,00 EUR")
 	}
+
+	if err := mama.u.store.SetMainCurrency("KZT"); err != nil {
+		t.Fatal(err)
+	}
+	exchange(papa, mama)
+	papa.tap("Настройки")
+	papa.want(texts(papa.screen()), "Основная валюта", "KZT")
+	papa.choose("Основная валюта", "RUB") // KZT among the others, and a way back
+	papa.want(papa.u.balance.String(), "₽")
 }
 
 // TestE2EHamsterWithoutRates: a running month in one currency is judged by its amounts as entered, so an expense
@@ -3619,6 +3629,135 @@ func TestE2EMissingRatesArriveBySync(t *testing.T) {
 		t.Error("warning stays after the rates arrived")
 	}
 	mama.want(mama.u.balance.String(), "-2 300,00 ₽", "-28,75 $") // 340 THB = 10 $ = 800 ₽
+}
+
+// TestE2EMainCurrencySync: the currency of the totals, picked in the settings of one device, reaches the family's others
+// and no other family. With USD there is no second line that says the same.
+func TestE2EMainCurrencySync(t *testing.T) {
+	test.NewTempApp(t)
+	defer func(c string) { mainCurrency = c }(mainCurrency)
+	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
+	header := func(d *device, want string) {
+		t.Helper()
+		if got := d.u.balance.String(); got != "Баланс"+want {
+			t.Errorf("the header says %q, want %q", got, want)
+		}
+	}
+	setting := func(d *device, want string) {
+		t.Helper()
+		d.tap("Настройки")
+		row := find(d.screen(), func(r *menuRow) bool { return r.title == "Основная валюта" })
+		if row == nil || row.value.Text != want {
+			t.Errorf("no main currency %s in the settings: %s", want, texts(d.screen()))
+		}
+		d.tap("Записи")
+	}
+	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "800"})
+	papa.add(field{"Категория", "Подарки"}, field{"Сумма", "340"}, field{"Валюта", "THB"})
+	header(papa, "-800,00 ₽0,00 $")
+	setting(papa, "RUB")
+	papa.choose("Основная валюта", "EUR")
+	setting(papa, "EUR")
+
+	exchange(papa, mama)
+	setting(mama, "EUR")
+	mama.tap("Добавить")
+	if got := mama.value("Валюта"); got != "EUR" {
+		t.Errorf("mama's first entry starts in %q, want the main currency", got)
+	}
+	mama.form(field{"Категория", "Кафе и рестораны"}, field{"Сумма", "8"})
+	exchange(papa, mama)
+	for _, d := range []*device{papa, mama} {
+		header(d, "-8,00 €0,00 $")
+		d.want(d.u.missing[0].String(), "В € без учёта 2 записей, в $ без учёта 3")
+	}
+
+	papa.fetchRates(time.Now().Format(time.DateOnly))
+	exchange(papa, mama)
+	for _, d := range []*device{papa, mama} { // each of the three is 8 € and 10 $
+		header(d, "-24,00 €-30,00 $")
+		d.want(d.stat("Расходы", "Расходы"), "24,00 €", "30,00 $")
+		d.want(texts(d.card("Темп расходов")), "24,00 €")
+		d.look("больше 7 евро", "", "Найдено 3 · больше 7,00 € · потрачено 24,00 €")
+		d.u.closeSearch()
+		d.tapTile("Поиск")
+		d.pill("больше 100") // sums usual in euros, not the 10 000 of roubles
+		d.want(d.found(), "больше 100,00 €")
+		d.u.closeSearch()
+		d.tap("Настройки")
+		d.tap("Как пользоваться")
+		d.want(texts(d.screen()), "«бензин», «больше 100», «октябрь 2025»")
+		d.tap("Записи")
+	}
+	two := mama.statRow("Баланс", "Баланс").MinSize().Height
+
+	mama.choose("Основная валюта", "USD")
+	exchange(papa, mama)
+	for _, d := range []*device{papa, mama} {
+		header(d, "-30,00 $")
+		if got := d.stat("Баланс", "Баланс"); got != "Баланс | -30,00 $" {
+			t.Errorf("Totals say %q, want the balance once", got)
+		}
+		if one := d.statRow("Баланс", "Баланс").MinSize().Height; one >= two {
+			t.Errorf("the balance is %v high, in euros with its dollars %v: a blank line is left", one, two)
+		}
+		if got := d.facts("Продукты"); !strings.HasPrefix(got, "10,00 $ | 33%от всех") {
+			t.Errorf("a tap on Groceries says %q, want their sum once", got)
+		}
+	}
+	papa.restart()
+	header(papa, "-30,00 $")
+
+	papa.allFamilies()
+	papa.tap("Добавить семью")
+	papa.way("")
+	papa.set(papa.item("Название семьи"), "Бабушка")
+	papa.tap("Добавить")
+	papa.add(field{"Категория", "Здоровье"}, field{"Сумма", "450"}, field{"Валюта", "RUB"})
+	header(papa, "-450,00 ₽0,00 $")
+	setting(papa, "RUB")
+	papa.fetchRates(time.Now().Format(time.DateOnly))
+	papa.choose("Основная валюта", "EUR")
+	papa.tap("Записи")
+	if got, day := papa.tiles(), papa.rows()[0].box.cost.String(); !slices.Contains(got, "Здоровье 4,5") || day != "−4,5 €" { // a few euros keep their tenths
+		t.Errorf("4,50 € shows as %q and %q", got, day)
+	}
+	papa.add(field{"Категория", "Здоровье"}, field{"Сумма", "0,30"}, field{"Валюта", "RUB"})
+	papa.look("больше 5 евро", "", "Ничего не найдено · больше 5,00 €") // it has a rate, if it comes to no cent
+	papa.u.closeSearch()
+	papa.pickFamily("Без названия 3A3W")
+	header(papa, "-30,00 $")
+	setting(papa, "USD")
+}
+
+// TestE2EHistoryWithoutRates: the rate source began in March 2024. Roubles entered before leave the totals of a family that
+// moves to another currency, and both the month and the trends over the years say so, not that a rate is on its way.
+func TestE2EHistoryWithoutRates(t *testing.T) {
+	test.NewTempApp(t)
+	defer func(c string) { mainCurrency = c }(mainCurrency)
+	clock(t, "2026-03-15")
+	d := install(t, "Папа", family, "Русский")
+	for _, date := range []string{"2023-05-10", "2024-03-01", "2026-03-10"} {
+		d.add(field{"Дата", date}, field{"Категория", "Продукты"}, field{"Сумма", "800"}, field{"Валюта", "RUB"})
+	}
+	d.fetchRates("2026-03-10")
+	const never = "курсов до 6 марта 2024 нет"
+	years := func() string {
+		t.Helper()
+		d.showMonth("2026-03")
+		d.tap("Итоги")
+		d.u.showSection(sectionTrends)
+		d.pill("Годы")
+		return texts(d.u.sections[sectionTrends])
+	}
+	if got := years(); !strings.Contains(got, "на 2 400,00 ₽, считая с 2023") || strings.Contains(got, "Без учёта") {
+		t.Errorf("in roubles the years say %q, want them whole", got)
+	}
+	d.choose("Основная валюта", "EUR")
+	d.want(years(), "на 8,00 €, считая с 2023", "Без учёта 2 записей: "+never)
+	d.showMonth("2023-05")
+	d.want(d.u.missing[0].String(), "Без учёта 1 записи: "+never)
+	d.want(d.facts("Продукты"), "800,00 RUB", never)
 }
 
 // TestE2EPaceSaysTheSameSum: a month of hundreds of thousands spent in baht reads the same to the kopeck under

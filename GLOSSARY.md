@@ -175,8 +175,12 @@ _Avoid_: closed tab, finished tab
 How many units of a currency one US dollar bought on a date: the rate source's figure for that day, or for its last day before it.
 _Avoid_: course
 
+**Main currency**:
+The currency a family counts its sums in: totals, charts and a search by amount. All its devices share one, RUB until someone picks another. Unless it is USD, the same sums in US dollars stand beside them.
+_Avoid_: base currency, default currency, home currency
+
 **Missing rate**:
-No rate for the date of an entry, as a rule because it is not out or not loaded yet. Sums leave the entry out while it is missing, except that one in RUB counts in ₽ at once and only the sums in $ wait. Meanwhile only the hamster's mood and a search by amount go by the last rate before that date.
+No rate for the date of an entry, as a rule because it is not out or not loaded yet; before 6 March 2024 there is none and never will be. Sums leave the entry out while it is missing, except that one in the main currency counts in it at once and only the sums in $ wait. Meanwhile only the hamster's mood and a search by amount go by the last rate before that date.
 _Avoid_: provisional rate, estimated rate
 
 ### Reports

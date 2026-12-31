@@ -188,11 +188,11 @@ func (u *ui) showDay(date string) {
 		return
 	}
 	text := fmt.Sprintf(tr("Записей: %d"), len(es))
-	if t.Expense.RUB > 0 {
-		text = fmt.Sprintf(tr("Потрачено %s · записей: %d"), rub(t.Expense.RUB), len(es))
+	if t.Expense.Main > 0 {
+		text = fmt.Sprintf(tr("Потрачено %s · записей: %d"), money(t.Expense.Main), len(es))
 	}
 	if t.Missing > 0 {
-		text += " · " + missingText(t.Missing, t.Missing)
+		text += " · " + missingText(t.Missing, t.Missing, es[0].Date)
 	}
 	sum := widget.NewRichText(caption(text))
 	sum.Wrapping = fyne.TextWrapWord

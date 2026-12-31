@@ -48,7 +48,7 @@ Then open Greedster on both devices on the same home network, and the entries ap
 - **Receipts.** On an Android phone, tap the camera icon in a new entry and point the camera at the receipt. The amount and date fill in from its QR code or printed text. Check them before you save.
 - **Search.** It understands shops, amounts and dates: "fuel", "over 10,000", "October 2025".
 - **Monthly entries.** Tick "Repeat monthly on the 16th" in an entry's form, and the app adds the same entry every month. Untick it, and the repeat stops on every device. If you delete one of these entries, only its month is skipped.
-- **Currencies.** Totals are in ₽ and $ at the rate on each entry's date. A rate comes out a day or two later. Until then the totals that need it leave the entry out, and a line under the header says how many entries are waiting.
+- **Currencies.** Totals are in the main currency and in $ at the rate on each entry's date. The main currency is ₽ until you choose another in "Settings" → "Main currency". It is the same for the whole family. A rate comes out a day or two later. Until then the totals that need it leave the entry out, and a line under the header says how many entries are waiting. There are no rates before 6 March 2024: totals leave out older entries in other currencies.
 - **Categories.** You can add your own, with an icon the whole family sees.
 - **Several families.** Add them in "Settings" → "All families". Each syncs only with its own devices.
 - **New versions.** Once a day the app checks GitHub for a new version and offers to download it.
