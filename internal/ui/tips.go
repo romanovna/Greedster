@@ -27,6 +27,11 @@ type tip struct {
 	open        func() // goes to what it is about
 }
 
+// paragraphs are those of t's text, none if it is empty.
+func (t tip) paragraphs() []string {
+	return strings.FieldsFunc(t.text, func(r rune) bool { return r == '\n' })
+}
+
 // chip is t's icon as drawn.
 func (t tip) chip() fyne.CanvasObject {
 	if t.hue == "" {
@@ -150,14 +155,14 @@ func (u *ui) newRelease() tip {
 	if version == "" {
 		return tip{}
 	}
-	how := tr("Установите новую версию поверх старой. Если сначала удалить старую, можно потерять записи.")
-	if !fyne.CurrentDevice().IsMobile() {
-		how = tr("Скачайте новую версию, закройте Greedster и установите её поверх старой: записи останутся.")
-	}
+	text := ""
 	if news := u.home.News(language); news != "" {
-		how = fmt.Sprintf(tr("Что нового: %s"), news) + "\n" + how
+		text = fmt.Sprintf(tr("Что нового: %s"), news) + "\n"
 	}
-	return tip{version, categoryColors[0], theme.DownloadIcon(), fmt.Sprintf(tr("Вышла версия %s"), version), how, tr("Скачать"), func() {
+	if !fyne.CurrentDevice().IsMobile() { // a phone updates the app by itself, and a word of the old one only misleads
+		text += tr("Скачайте новую версию, закройте Greedster и установите её поверх старой: записи останутся.")
+	}
+	return tip{version, categoryColors[0], theme.DownloadIcon(), fmt.Sprintf(tr("Вышла версия %s"), version), text, tr("Скачать"), func() {
 		u.browse(ledger.ReleaseFile(version, runtime.GOOS, runtime.GOARCH))
 	}}
 }
@@ -184,7 +189,7 @@ func (u *ui) tipCard(t tip, shut func() error, stays bool) fyne.CanvasObject {
 		u.reload()
 	}
 	text := widget.NewRichText(line(t.title, "", "", true))
-	for _, p := range strings.Split(t.text, "\n") {
+	for _, p := range t.paragraphs() {
 		text.Segments = append(text.Segments, caption(p))
 	}
 	text.Wrapping = fyne.TextWrapWord

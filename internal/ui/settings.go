@@ -124,7 +124,7 @@ func (u *ui) aboutPage() {
 	name = append(name, caption("© 2026 romanovna"))
 	page := container.NewVBox(container.NewHBox(newPicture(hamsterIcon(moodPlus), 64, 64), container.NewCenter(widget.NewRichText(name...))))
 	if t := u.newRelease(); t.key != "" { // the way back to it once its card is closed
-		row := newMenuRow(t.chip(), t.title, t.open, strings.Split(t.text, "\n")...)
+		row := newMenuRow(t.chip(), t.title, t.open, t.paragraphs()...)
 		row.setValue(t.do)
 		page.Add(menu(row))
 	}

@@ -229,7 +229,6 @@ var en = map[string]string{
 	"Исходный код":                   "Source code",
 	"Лицензии":                       "Licenses",
 	"GNU GPL v3.0 или более поздняя": "GNU GPL v3.0 or later",
-	"Установите новую версию поверх старой. Если сначала удалить старую, можно потерять записи.": "Install the new version over the old one. If you uninstall the old one first, you may lose your entries.",
 	"Скачайте новую версию, закройте Greedster и установите её поверх старой: записи останутся.": "Download the new version, close Greedster and install it over the old one: your entries stay.",
 	"Скачать": "Download",
 	"Изменить или удалить запись":                  "Edit or delete an entry",
