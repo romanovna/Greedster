@@ -30,6 +30,7 @@ const (
 	RatesFrom = "2024-03-06"
 )
 
+// Currencies are those an entry can be in. A new one also gets its sign, search words and sums in currencies of internal/ui.
 var Currencies = []string{"RUB", "USD", "EUR", "CZK", "THB", "PHP"}
 
 // Entry is one income or expense as the UI sees it.
