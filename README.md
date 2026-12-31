@@ -2,7 +2,7 @@
 
 <h1 align="center">Greedster</h1>
 
-<p align="center">A family income and expense tracker with no server and no cloud.<br>Every device keeps all the entries, and your devices sync over the home network.</p>
+<p align="center">A free family income and expense tracker with no server, no cloud and no account.<br>Every device keeps all the entries, and your devices sync over the home network.</p>
 
 <p align="center"><a href="https://github.com/romanovna/Greedster/releases/latest"><b>Download for Android, Windows and Linux</b></a></p>
 
@@ -17,76 +17,54 @@
 
 ## What it does
 
-<table>
-  <tr>
-    <td width="33%" align="center"><b>Reads receipts</b></td>
-    <td width="33%" align="center"><b>Imports bank statements</b></td>
-    <td width="33%" align="center"><b>Finds any purchase</b></td>
-  </tr>
-  <tr>
-    <td width="33%" align="center"><img src="docs/images/receipt-en.png" width="250" alt="A new entry with the amount and date from a receipt"></td>
-    <td width="33%" align="center"><img src="docs/images/statement-en.png" width="250" alt="The question before an import: 45 transactions, 38 of them new"></td>
-    <td width="33%" align="center"><img src="docs/images/search-en.png" width="250" alt="A search for fuel over 12 months, with a chart"></td>
-  </tr>
-  <tr>
-    <td width="33%" align="center">Point your phone's camera at a receipt, and the amount and date fill in.</td>
-    <td width="33%" align="center">PDF from KBank, Bangkok Bank, Bank Saint Petersburg, Sber, VTB and Sovcombank's Halva card. It recognizes payments you have typed already.</td>
-    <td width="33%" align="center">Search understands shops, amounts and dates: "fuel", "over 10,000", "October 2025".</td>
-  </tr>
-</table>
+- **Reads receipts.** Point your phone's camera at a receipt, and the amount and date fill in by themselves.
+- **Imports bank statements in PDF:** KBank, Bangkok Bank, Bank Saint Petersburg, Sber, VTB and Sovcombank's Halva card. It recognizes payments you have already typed in.
+- **Finds any purchase.** Search understands shops, amounts and dates: "fuel", "over 10,000", "October 2025".
 
-### The hamster knows how the month goes
+<p align="center">
+  <img src="docs/images/receipt-en.png" width="250" alt="A new entry with the amount and date from a receipt">
+  <img src="docs/images/statement-en.png" width="250" alt="The question before an import: 45 transactions, 38 of them new">
+  <img src="docs/images/search-en.png" width="250" alt="A search for fuel over 12 months, with a chart">
+</p>
 
-<table>
-  <tr>
-    <td width="25%" align="center"><img src="docs/images/hamster-minus.svg" width="150" alt="A thin, sad hamster with one coin"></td>
-    <td width="25%" align="center"><img src="docs/images/hamster-calm.svg" width="150" alt="A calm hamster with one coin"></td>
-    <td width="25%" align="center"><img src="docs/images/hamster-norm.svg" width="150" alt="A winking hamster with a few coins"></td>
-    <td width="25%" align="center"><img src="docs/images/hamster-plus.svg" width="150" alt="A fat, laughing hamster on a heap of coins"></td>
-  </tr>
-  <tr>
-    <td width="25%" align="center">You spend more than you earn</td>
-    <td width="25%" align="center">Next to nothing is saved</td>
-    <td width="25%" align="center">Something is saved</td>
-    <td width="25%" align="center">A fifth of the income or more is saved</td>
-  </tr>
-</table>
+### The hamster shows how the month will end
 
-### And also
+<p align="center">
+  <img src="docs/images/hamster-minus.svg" width="140" alt="A thin, sad hamster with one coin">
+  <img src="docs/images/hamster-calm.svg" width="140" alt="A calm hamster with one coin">
+  <img src="docs/images/hamster-norm.svg" width="140" alt="A winking hamster with a few coins">
+  <img src="docs/images/hamster-plus.svg" width="140" alt="A fat, laughing hamster on a heap of coins">
+</p>
+
+In order: you spend more than you earn, you save next to nothing, you save a little, you save a fifth of your income or more.
+
+### More
 
 - Entries in RUB, USD, EUR, CZK, THB and PHP, with totals in ₽ and $.
-- The month against last month and last year, a forecast for its end, and trends over years.
+- This month against last month and the same month last year, a forecast for the end of the month, and trends over the years.
 - Monthly entries, such as rent, that add themselves.
 - Categories of your own, and several families on one device.
 - Encryption: only a device with your family code can read what your devices send each other.
-- Daily backups, and deleted entries you can bring back.
+- Daily backups on the device itself: an entry deleted by mistake can be brought back from one.
 - An optional lock by fingerprint or PIN on Android.
 - CSV for Excel, both ways.
 - Russian and English interface, light and dark theme.
 
 ## Getting started
 
-Install Greedster on every device: [on an Android phone](docs/guide.md#on-an-android-phone) or [on a computer](docs/guide.md#on-a-computer). There is no version for iPhone or Mac.
+Install Greedster on every device: [on a phone with Android 10 or later](docs/guide.md#on-an-android-phone) or [on a computer with Windows or Linux](docs/guide.md#on-a-computer). There is no version for iPhone or Mac.
 
-<table>
-  <tr>
-    <td width="33%" align="center"><b>1. Make a family</b></td>
-    <td width="33%" align="center"><b>2. Show its code</b></td>
-    <td width="33%" align="center"><b>3. Join it</b></td>
-  </tr>
-  <tr>
-    <td width="33%" align="center"><img src="docs/images/start-en.png" width="250" alt="The first start with 'New family' chosen"></td>
-    <td width="33%" align="center"><img src="docs/images/code-en.png" width="250" alt="The family's QR code"></td>
-    <td width="33%" align="center"><img src="docs/images/join-en.png" width="250" alt="The first start with 'Join with a code' chosen"></td>
-  </tr>
-  <tr>
-    <td width="33%" align="center">On the first device, choose "New family".</td>
-    <td width="33%" align="center">There, open "Settings" → "Family “…”" and tap the QR icon.</td>
-    <td width="33%" align="center">On the other phone, choose "Join with a code", tap "QR" and point the camera at the code.</td>
-  </tr>
-</table>
+1. On the first device, choose "New family", enter your name and tap "Get started".
+2. There, open "Settings" → "Family “…”" and tap the QR icon.
+3. On the other phone, choose "Join with a code", tap "QR" and point the camera at the code on the first device. Enter your name and tap "Get started".
 
-Then open Greedster on both devices on the same home network, and the entries appear by themselves. A computer joins by the same code, without a camera: [how to connect it](docs/guide.md#connect-another-device).
+<p align="center">
+  <img src="docs/images/start-en.png" width="250" alt="The first start with 'New family' chosen">
+  <img src="docs/images/code-en.png" width="250" alt="The family's QR code">
+  <img src="docs/images/join-en.png" width="250" alt="The first start with 'Join with a code' chosen">
+</p>
+
+Then open Greedster on both devices on the same home network, and the entries appear by themselves. A computer joins with the same code, without a camera: [how to connect it](docs/guide.md#connect-another-device).
 
 > [!WARNING]
 > Install a new version over the old one. Do not uninstall the old one first: the entries are in it.

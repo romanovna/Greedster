@@ -38,8 +38,8 @@ When you uninstall the app, Android asks whether to keep its data, and the box i
 
 On a device of the family, open "Settings" → "Family “…”" and find the "Family code" field.
 
-- **A phone.** Tap the QR icon in that field. On the new phone, choose "Join with a code", tap "QR" and point the camera at the first device's screen.
-- **A computer.** Copy the code (if the first device is a phone, tap the share icon) and send it to yourself. On the computer, choose "Join with a code" and paste it. Once the computer is in, delete the message: the code opens all your entries.
+- **A phone.** Tap the QR icon in that field. On the new phone, choose "Join with a code", tap "QR" and point the camera at the first device's screen. Enter your name and tap "Get started".
+- **A computer.** Copy the code (if the first device is a phone, tap the share icon) and send it to yourself. On the computer, choose "Join with a code", paste the code, enter your name and click "Get started". Once the computer is in, delete the message: the code opens all your entries.
 
 Then open Greedster on both devices on the same home network, and the entries appear by themselves.
 
@@ -48,7 +48,7 @@ Then open Greedster on both devices on the same home network, and the entries ap
 - **Receipts.** On an Android phone, tap the camera icon in a new entry and point the camera at the receipt. The amount and date fill in from its QR code or printed text. Check them before you save.
 - **Search.** It understands shops, amounts and dates: "fuel", "over 10,000", "October 2025".
 - **Monthly entries.** Tick "Repeat monthly on the 16th" in an entry's form, and the app adds the same entry every month. Untick it, and the repeat stops on every device. If you delete one of these entries, only its month is skipped.
-- **Currencies.** Totals are in ₽ and $ at the rate on each entry's date. A rate comes out a day or two later. Until then a line under the header says how many entries wait for one.
+- **Currencies.** Totals are in ₽ and $ at the rate on each entry's date. A rate comes out a day or two later. Until then the totals that need it leave the entry out, and a line under the header says how many entries are waiting.
 - **Categories.** You can add your own, with an icon the whole family sees.
 - **Several families.** Add them in "Settings" → "All families". Each syncs only with its own devices.
 - **New versions.** Once a day the app checks GitHub for a new version and offers to download it.
@@ -68,7 +68,7 @@ A device away from home gets the entries by file. Choose "Settings" → "Save a 
 ## Keeping your entries safe
 
 - **The device is lost.** Its backups are lost with it, so add a second device to the family, or keep a family file somewhere else. Keep the family code too: a file opens only with the code it was saved under. On Windows the code does not move to another computer with the app's folder, nor does it survive a reinstall of the system. After changing the code, save a new file.
-- **Something went wrong in the entries.** "Settings" → "Restore from a backup" takes the whole family back to one of the last 7 days or 12 months, and can be undone. Everything entered or imported after that backup is deleted on every device: import the statements again and re-enter the rest. To bring back only some deleted entries, use "Settings" → "Deleted entries".
+- **Something went wrong in the entries.** "Settings" → "Restore from a backup" takes the whole family back to one of the last 7 days or 12 months, and can be undone. Everything entered or imported after that backup is deleted on every device: import the statements again and re-enter the rest. To bring back only some deleted entries, use "Settings" → "Deleted entries". An entry deleted the day it was added is in no backup and cannot be brought back.
 - **The database is damaged.** The app offers to bring the family back from its last backup. Then enter the family code, and the rest comes from the other devices.
 - **You leave a family.** Its entries stay on the other devices and are deleted from this one 30 days later, with the backups. Until then you can bring them back in "Settings" → "All families". If the family has no other device and no family file, after that they are gone for good.
 

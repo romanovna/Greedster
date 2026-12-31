@@ -25,16 +25,14 @@ import (
 
 // phoneTheme is a theme without scroll bars, which a phone shows only while a finger scrolls. Fyne's own phone mode for tests
 // does not build without a phone's headers.
-type phoneTheme struct{ variantTheme }
-
-func (t phoneTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
-	if n == theme.ColorNameScrollBar {
-		return color.Transparent
-	}
-	return t.variantTheme.Color(n, v)
+type phoneTheme struct {
+	barless
+	v fyne.ThemeVariant
 }
 
-func (t phoneTheme) Size(n fyne.ThemeSizeName) float32 { return barless{t.Theme}.Size(n) }
+func (t phoneTheme) Color(n fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
+	return t.barless.Color(n, t.v)
+}
 
 // TestReadmePictures draws the pictures of README.md and README.ru.md into the folder GREEDSTER_README: `task screenshots`.
 // The family is made up and the day is pinned, so a picture changes only when its screen does.
@@ -51,16 +49,15 @@ func TestReadmePictures(t *testing.T) {
 	}
 
 	test.NewTempApp(t)
-	defer func(f func() time.Time) { now, Scan, Share = f, nil, nil }(now)
+	defer func(f func() time.Time) { now, Scan = f, nil }(now)
 	now = func() time.Time { return time.Date(2026, 11, 21, 12, 0, 0, 0, time.Local) }
-	Share = func(string) {}
 	Scan = func(_ func(int) string, _ func(string) bool, entry func(ledger.Entry), _ func()) {
 		entry(ledger.Entry{Kind: ledger.Expense, Amount: 186450, Currency: "RUB", Date: now().Format(time.DateOnly)})
 	}
 	for i, lang := range languages {
 		home := readmeFamily(t, lang.code, i)
 		draw := func(v fyne.ThemeVariant, open func(*ui)) *image.NRGBA {
-			test.ApplyTheme(t, phoneTheme{variantTheme{v: v}})
+			test.ApplyTheme(t, phoneTheme{v: v})
 			w := test.NewWindow(nil)
 			defer w.Close()
 			w.Canvas().(interface{ SetScale(float32) }).SetScale(2)
@@ -161,7 +158,7 @@ func readmeFamily(t *testing.T, lang string, i int) *ledger.Home {
 			{1, 1500, 6200, "Здоровье", "RUB", mom, [][2]string{{"Аптека", "Pharmacy"}}},
 			{1, 12, 40, "Подарки", "EUR", mom, [][2]string{{"Сувениры", "Souvenirs"}}},
 		} {
-			for n := range w.times { // spread over the month, no two of a category on one day: their order would be up to chance
+			for n := range w.times { // spread over the month
 				day := 1 + (n*days+r.IntN(days))/w.times
 				add(day, ledger.Expense, w.category, w.from+r.IntN(w.to-w.from), w.currency, w.author, w.notes...)
 			}
@@ -237,8 +234,11 @@ func writePNG(t *testing.T, path string, img image.Image) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
-	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(f, img); err != nil {
+	err = (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(f, img)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 }

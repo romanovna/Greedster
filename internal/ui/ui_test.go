@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
-	"image/png"
 	"math"
 	"os"
 	"os/exec"
@@ -371,17 +370,7 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 				}
 				img := w.Canvas().Capture()
 				w.Close()
-				f, err := os.Create(filepath.Join(dir, fmt.Sprintf("%s-%s-%s-%.0f.png", name, lang, variant.name, size.Width)))
-				if err != nil {
-					t.Fatal(err)
-				}
-				err = png.Encode(f, img)
-				if cerr := f.Close(); err == nil {
-					err = cerr
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
+				writePNG(t, filepath.Join(dir, fmt.Sprintf("%s-%s-%s-%.0f.png", name, lang, variant.name, size.Width)), img)
 			}
 		}
 	}
