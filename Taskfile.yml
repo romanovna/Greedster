@@ -70,6 +70,12 @@ tasks:
       - go run {{.GO_ARCH_LINT}} check
       - "deps=$(go list -deps ./cmd/greedster) && ! printf '%s\\n' \"$deps\" | grep -qx greedster/internal/samples" # made-up statements stay out of the app
 
+  screenshots:
+    desc: Draw the pictures of README.md and README.ru.md into docs/images/ from the app's own screens with a made-up family; look at them after
+    cmds:
+      - mkdir -p docs/images
+      - GREEDSTER_README="$PWD/docs/images" go test ./internal/ui -count=1 -run 'TestReadmePictures$'
+
   samples:
     desc: Write the made-up bank statements and CSV files of internal/samples into dist/samples/ for trying imports by hand; each run rewrites it
     cmds:
