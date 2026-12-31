@@ -2,12 +2,15 @@ package ledger
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"path"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Repository is the page of the app's source.
@@ -16,8 +19,15 @@ const Repository = "https://github.com/romanovna/Greedster"
 // releasesURL is the page of the app's releases. Var so tests can point it elsewhere.
 var releasesURL = Repository + "/releases"
 
+// newsURL and a version lead to the repository as released. Var so tests can point it elsewhere.
+var newsURL = Repository + "/raw/v"
+
+// newsLimit is how many letters of news fit a card over the entries.
+const newsLimit = 200
+
 // WatchReleases asks once a day which release of the app is the latest until ctx is done, and keeps it for NewRelease.
-// Without an answer it asks again an hour later or when nudged. changed runs when it is another one than before.
+// Without an answer it asks again an hour later or when nudged. changed runs when it is another one than before or
+// its news came.
 func (h *Home) WatchReleases(ctx context.Context, now *Nudge, changed func()) {
 	every(ctx, time.Hour, now, func() { h.askRelease(ctx, changed) })
 }
@@ -32,9 +42,27 @@ func (h *Home) askRelease(ctx context.Context, changed func()) {
 		return // offline, most likely, and nothing the family waits for
 	}
 	was, _ := h.Get("release")
-	if h.Set("release", latest) == nil && h.Set("asked", today) == nil && latest != was {
+	had, _ := h.Get("news")
+	news := had
+	if latest != was || had == "" {
+		news = releaseNews(ctx, latest)
+	}
+	// The news first: cut short, the next day finds another release still and asks for its news anew.
+	if h.Set("news", news) == nil && h.Set("release", latest) == nil && h.Set("asked", today) == nil && (latest != was || news != had) {
 		changed()
 	}
+}
+
+// News says in a language ("ru", "en") what the release WatchReleases heard of brings, or is empty if that is unknown.
+func (h *Home) News(language string) string {
+	kept, _ := h.Get("news")
+	var news map[string]string
+	_ = json.Unmarshal([]byte(kept), &news) // empty while none are kept
+	text := strings.Join(strings.Fields(news[language]), " ")
+	if utf8.RuneCountInString(text) > newsLimit {
+		return ""
+	}
+	return text
 }
 
 // NewRelease is the latest release WatchReleases heard of, like "0.4.0", if it is newer than version, the app's own;
@@ -76,6 +104,25 @@ func latestRelease(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("latest release: %s at %s", resp.Status, resp.Request.URL)
 	}
 	return version, nil
+}
+
+// releaseNews asks for packaging/news.json as it was in the release of version. It is empty without an answer that
+// News can read: the release is worth telling of all the same.
+func releaseNews(ctx context.Context, version string) string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, newsURL+version+"/packaging/news.json", nil)
+	if err != nil {
+		return ""
+	}
+	resp, err := webClient.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<14))
+	if err != nil || resp.StatusCode != http.StatusOK || json.Unmarshal(body, &map[string]string{}) != nil {
+		return ""
+	}
+	return string(body)
 }
 
 // parseVersion reads a version like "0.3.1". Anything else is refused: it goes into a link and onto the screen.

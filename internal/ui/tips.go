@@ -22,7 +22,7 @@ type tip struct {
 	key         string              // names it among those closed, see showTips: a new key shows it to everyone again
 	hue         fyne.ThemeColorName // of icon, none for a picture
 	icon        fyne.Resource
-	title, text string
+	title, text string // of paragraphs, a line each
 	do          string // the button of its card on a page, empty for none
 	open        func() // goes to what it is about
 }
@@ -150,9 +150,12 @@ func (u *ui) newRelease() tip {
 	if version == "" {
 		return tip{}
 	}
-	how := tr("Установите её поверх старой, и записи останутся. Старую версию не удаляйте: записи в ней.")
+	how := tr("Установите её поверх старой, и записи останутся. Не удаляйте старую версию перед установкой, иначе можно потерять записи.")
 	if !fyne.CurrentDevice().IsMobile() {
 		how = tr("Скачайте её, закройте Greedster и установите поверх старой: записи останутся.")
+	}
+	if news := u.home.News(language); news != "" {
+		how = fmt.Sprintf(tr("Что нового: %s"), news) + "\n" + how
 	}
 	return tip{version, categoryColors[0], theme.DownloadIcon(), fmt.Sprintf(tr("Вышла версия %s"), version), how, tr("Скачать"), func() {
 		u.browse(ledger.ReleaseFile(version, runtime.GOOS, runtime.GOARCH))
@@ -180,7 +183,10 @@ func (u *ui) tipCard(t tip, shut func() error, stays bool) fyne.CanvasObject {
 		u.tipped = u.tipped || u.page == 0
 		u.reload()
 	}
-	text := widget.NewRichText(line(t.title, "", "", true), caption(t.text))
+	text := widget.NewRichText(line(t.title, "", "", true))
+	for _, p := range strings.Split(t.text, "\n") {
+		text.Segments = append(text.Segments, caption(p))
+	}
 	text.Wrapping = fyne.TextWrapWord
 	cross := widget.NewButtonWithIcon("", theme.CancelIcon(), done)
 	cross.Importance = widget.LowImportance

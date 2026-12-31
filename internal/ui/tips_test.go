@@ -1,8 +1,11 @@
 package ui
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -235,7 +238,7 @@ func (a *packagedApp) OpenURL(u *url.URL) error {
 	return nil
 }
 
-// gitHub answers that the latest release is 0.4.0, once it is out.
+// gitHub answers that the latest release is 0.4.0 and what is new in it, once it is out.
 type gitHub struct {
 	http.RoundTripper
 	out   chan struct{}
@@ -252,7 +255,42 @@ func (g *gitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 		g.asked++
 		resp.StatusCode, resp.Header = http.StatusFound, http.Header{"Location": {strings.TrimSuffix(r.URL.Path, "latest") + "tag/v0.4.0"}}
 	}
+	if strings.HasSuffix(r.URL.Path, "/raw/v0.4.0/packaging/news.json") {
+		resp.Body = io.NopCloser(strings.NewReader(`{"ru": "лимиты.", "en": "limits."}`))
+	}
 	return resp, nil
+}
+
+// TestNewsFile: the news that go with this version are about it, and the card of a new version can show them in every
+// language. If it fails after a version bump, write what is new into the file.
+func TestNewsFile(t *testing.T) {
+	d := install(t, "Папа", family, "Русский")
+	news := newsFile(t)
+	if err := d.u.home.Set("news", news); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range languages {
+		if d.u.home.News(l.code) == "" {
+			t.Errorf("packaging/news.json has no news in %s that fit the card", l.name)
+		}
+	}
+	app, err := os.ReadFile("../../FyneApp.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var of struct{ Version string }
+	if err := json.Unmarshal([]byte(news), &of); err != nil || !strings.Contains(string(app), "\nVersion = \""+of.Version+"\"\n") {
+		t.Errorf("packaging/news.json tells of version %q (%v), not of the one in FyneApp.toml", of.Version, err)
+	}
+}
+
+// newsFile is packaging/news.json.
+func newsFile(t *testing.T) string {
+	b, err := os.ReadFile("../../packaging/news.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 // TestE2ENewRelease: a new version of the app is told on the entries, a month without any too, and stays there with the
@@ -269,6 +307,7 @@ func TestE2ENewRelease(t *testing.T) {
 	close(github.out)
 	d.u.stop() // waits for the answer
 	d.wantTip(0, "Вышла версия 0.4.0")
+	d.want(texts(d.screen()), "Что нового: лимиты.", "Скачайте её")
 	d.tips = true // a restart leaves alone what is closed by now
 	d.restart()
 	d.tap("Скачать")
@@ -289,7 +328,7 @@ func TestE2ENewRelease(t *testing.T) {
 		t.Errorf("the settings say version %q, want 0.3.1", got)
 	}
 	row("О программе").onTap()
-	d.want(texts(d.u.view), "Версия 0.3.1", "© 2026 romanovna")
+	d.want(texts(d.u.view), "Версия 0.3.1", "© 2026 romanovna", "Что нового: лимиты.")
 	if got := row("Вышла версия 0.4.0").value.Text; got != "Скачать" {
 		t.Errorf("the row of the new version says %q of what a tap does, want Скачать", got)
 	}
