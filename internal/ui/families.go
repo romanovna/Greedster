@@ -412,7 +412,7 @@ func familyMood(s *ledger.Store) mood {
 	if income == 0 && expense == 0 {
 		return moodSleep
 	}
-	goal, _ := s.Goal() // on error the default
+	goal, _ := s.Goal(now().Format("2006-01")) // on error the default
 	return monthMood(income, expense, goal)
 }
 

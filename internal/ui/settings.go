@@ -35,8 +35,8 @@ func (u *ui) settingsMenu() {
 		return nil
 	}, tr("Одна на всю семью"))
 	goals, percents := []int{10, 20, 30, 50}, []string{}
-	inUse, _ := u.store.Goal()          // on error the default
-	if !slices.Contains(goals, inUse) { // one only a newer version offers
+	inUse, _ := u.store.Goal(now().Format("2006-01")) // on error the default
+	if !slices.Contains(goals, inUse) {               // one only a newer version offers
 		goals = append(goals, inUse)
 		slices.Sort(goals)
 	}
@@ -44,13 +44,13 @@ func (u *ui) settingsMenu() {
 		percents = append(percents, fmt.Sprintf("%d%%", g))
 	}
 	goal := u.choice(hued(categoryColors[3], drawing("piggy-bank")), tr("Цель накоплений"), percents, slices.Index(goals, inUse), func(i int) error {
-		if err := u.store.SetGoal(goals[i]); err != nil {
+		if err := u.store.SetGoal(now().Format("2006-01"), goals[i]); err != nil {
 			return err
 		}
 		u.edited()
 		u.settingsMenu() // the family's hamster, by the new goal
 		return nil
-	}, tr("Доля дохода, при которой хомяк доволен"), tr("Одна на всю семью"))
+	}, tr("Доля дохода, при которой хомяк доволен"), tr("Одна на всю семью, новая — с этого месяца"))
 	sync := newMenuRow(hued(categoryColors[2], theme.ViewRefreshIcon()), tr("Синхронизация"), u.syncPage)
 	if ds, _ := u.store.Devices(); len(ds) > 0 { // on error, as with no devices, the page has the details
 		last := slices.MinFunc(ds, func(a, b ledger.Device) int { return strings.Compare(b.Seen, a.Seen) })

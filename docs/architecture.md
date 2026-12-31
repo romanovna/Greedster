@@ -126,7 +126,8 @@ cells(entity, field, value, ts, device)   PRIMARY KEY (entity, field)
 | `family/accounts` | Account number → holder's name | PDF import |
 | `family/transfers` | Entry ID → payment between family accounts | PDF import |
 | `icons` | Category of the family's own, as stored → name of the icon chosen for it, empty once set back to its first letter | "Edit" on "Totals", category rename |
-| `settings` | `name`: the family's name, shown on every device in it; `main`: the main currency its totals count in, RUB while unset or malformed. A version from before the field ignores it, passes it on and keeps showing ₽; `goal`: the savings goal, a whole percent of income from 1 to 100, 20 while unset or malformed. A version from before it passes it on too, and its hamster goes by 20 | Settings, new family form |
+| `settings` | `name`: the family's name, shown on every device in it; `main`: the main currency its totals count in, RUB while unset or malformed. A version from before the field ignores it, passes it on and keeps showing ₽ | Settings, new family form |
+| `goals` | Month a savings goal was picked in → a whole percent of income, 1 to 100. It holds until the month of the next one, so a new goal leaves the hamsters of past months alone; 20 before the first, and a malformed one counts as not picked. A version from before the entity passes it on, and its hamster goes by 20 | Settings |
 
 Encodings are frozen, because old versions keep and forward cells they do not understand:
 

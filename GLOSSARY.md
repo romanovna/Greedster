@@ -189,7 +189,7 @@ _Avoid_: provisional rate, estimated rate
 How the hamster shows a month: thin and sad by its last coin when spending outran income, calm by one coin when next to nothing was saved, under a twentieth of income, winking over a few coins from there up to the savings goal, fat and laughing over a heap of them once it is reached, asleep without any on an empty month or one it cannot judge for want of a rate. In the header a running month goes by its forecast. Beside a problem with a family or its sync the hamster is worried.
 
 **Savings goal**:
-The share of its income a family means to save, by which the hamster judges a month. All its devices share one, 20% until someone picks another.
+The share of its income a family means to save, by which the hamster judges a month. All its devices share one, 20% until someone picks another. It holds from the month it is picked in: earlier months keep theirs.
 _Avoid_: target, budget, limit
 
 **Hamster's stash**:

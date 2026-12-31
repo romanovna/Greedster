@@ -3764,7 +3764,7 @@ func TestE2ESavingsGoalSync(t *testing.T) {
 	exchange(papa, mama)
 	goal(mama, "30%", moodNorm)
 
-	if err := mama.u.store.SetGoal(25); err != nil { // as a newer version may offer
+	if err := mama.u.store.SetGoal(now().Format("2006-01"), 25); err != nil { // as a newer version may offer
 		t.Fatal(err)
 	}
 	exchange(papa, mama)
@@ -3781,6 +3781,38 @@ func TestE2ESavingsGoalSync(t *testing.T) {
 	papa.add(field{"Тип", "Доход"}, field{"Категория", "Пенсия и пособия"}, field{"Сумма", "1000"})
 	papa.add(field{"Категория", "Здоровье"}, field{"Сумма", "750"})
 	goal(papa, "20%", moodPlus)
+}
+
+// TestE2EGoalLeavesPastMonths: another savings goal counts from the month it is picked in; the hamsters of the months before
+// stay as they were. Each month here saves a quarter.
+func TestE2EGoalLeavesPastMonths(t *testing.T) {
+	test.NewTempApp(t)
+	d := install(t, "Папа", family, "Русский")
+	quarter := func(month string) {
+		t.Helper()
+		clock(t, month+"-10")
+		d.restart()
+		d.add(field{"Тип", "Доход"}, field{"Дата", month + "-05"}, field{"Категория", "Зарплата"}, field{"Сумма", "1000"})
+		d.add(field{"Дата", month + "-05"}, field{"Категория", "Продукты"}, field{"Сумма", "750"})
+	}
+	want := func(month string, m mood) {
+		t.Helper()
+		d.tap("Записи")
+		d.showMonth(month)
+		d.wantMood(m, "Отложено 25%")
+	}
+	quarter("2026-02")
+	want("2026-02", moodPlus)
+	quarter("2026-03")
+	d.choose("Цель накоплений", "30%")
+	want("2026-03", moodNorm)
+	want("2026-02", moodPlus)
+	quarter("2026-04")
+	want("2026-04", moodNorm) // March's goal goes on
+	d.choose("Цель накоплений", "10%")
+	want("2026-04", moodPlus)
+	want("2026-03", moodNorm)
+	want("2026-02", moodPlus)
 }
 
 // TestE2EHistoryWithoutRates: the rate source began in March 2024. Roubles entered before leave the totals of a family that

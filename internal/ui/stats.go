@@ -349,7 +349,7 @@ const moodForecast = true
 func (u *ui) showMood(income, expense float64, forecast bool) {
 	m := moodSleep
 	if len(u.entries) > 0 && (income > 0 || expense > 0) { // both 0 while moodSums cannot judge
-		goal, _ := u.store.Goal() // on error the default
+		goal, _ := u.store.Goal(u.month.Format("2006-01")) // on error the default
 		m = monthMood(income, expense, goal)
 	}
 	u.pet.setMood(m)

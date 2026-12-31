@@ -43,7 +43,7 @@ func (u *ui) guide() (entries, totals, family []tip) {
 	}
 	list := func() { u.showPage(0) }
 	section := func(i int) func() { return func() { u.showPage(1); u.showSection(i) } }
-	goal, _ := u.store.Goal() // on error the default
+	goal, _ := u.store.Goal(now().Format("2006-01")) // on error the default
 	entries = []tip{
 		{"", categoryColors[1], theme.ContentAddIcon(), tr("Добавить запись"), tr("Нажмите «+» внизу, чтобы записать расход или доход. Валюта у каждой записи своя, а итоги считаются в основной валюте по курсу на дату записи. Её можно сменить в настройках."), "", u.addFromDock},
 		{"statement", categoryColors[0], drawing("bank"), tr("Загрузить выписку банка"), tr("Операции из PDF станут записями. Известным магазинам приложение само поставит категорию, остальное попадёт в «Прочее».") + " " + load, tr("Загрузить"), u.importFile},
