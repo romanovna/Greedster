@@ -127,8 +127,8 @@ func (u *ui) aboutPage() {
 		row := newMenuRow(t.chip(), t.title, t.open, t.paragraphs()...)
 		row.setValue(t.do)
 		rows := []*menuRow{row}
-		if u.moreNews() {
-			rows = append(rows, newMenuRow(hued(categoryColors[4], theme.ListIcon()), tr("Что нового"), u.showNews))
+		if news := u.moreNews(); len(news) > 0 {
+			rows = append(rows, newMenuRow(hued(categoryColors[4], theme.ListIcon()), tr("Что нового"), func() { u.showNews(t, news) }))
 		}
 		page.Add(menu(rows...))
 	}

@@ -9,7 +9,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -23,7 +22,7 @@ type tip struct {
 	key         string              // names it among those closed, see showTips: a new key shows it to everyone again
 	hue         fyne.ThemeColorName // of icon, none for a picture
 	icon        fyne.Resource
-	title, text string // of paragraphs, a line each
+	title, text string // text is of paragraphs, a line each
 	do          string // the button of its card on a page, empty for none
 	open        func() // goes to what it is about
 }
@@ -160,7 +159,7 @@ func (u *ui) newRelease() tip {
 	if news := u.home.News(appVersion(), language); len(news) > 0 && news[0].Version == version {
 		text = news[0].News[0] + "\n" // the rest is a tap away, see showNews
 	}
-	if !fyne.CurrentDevice().IsMobile() { // a phone updates the app by itself, and a word of the old one only misleads
+	if !fyne.CurrentDevice().IsMobile() { // a phone offers to update by itself, and a word of the old one only misleads
 		text += tr("Скачайте новую версию, закройте Greedster и установите её поверх старой: записи останутся.")
 	}
 	return tip{version, categoryColors[0], theme.DownloadIcon(), fmt.Sprintf(tr("Вышла версия %s"), version), text, tr("Скачать"), func() {
@@ -168,16 +167,20 @@ func (u *ui) newRelease() tip {
 	}}
 }
 
-// moreNews reports whether the releases since this one brought more than the card of the latest says.
-func (u *ui) moreNews() bool {
+// moreNews is what the releases since this one brought, none if the card of the latest says it all.
+func (u *ui) moreNews() []ledger.ReleaseNews {
 	news := u.home.News(appVersion(), language)
-	return len(news) > 1 || len(news) == 1 && len(news[0].News) > 1
+	if len(news) == 1 && len(news[0].News) == 1 && news[0].Version == u.home.NewRelease(appVersion()) {
+		return nil
+	}
+	return news
 }
 
-// showNews lists what the releases since this one brought, for whoever decides whether to update, and offers the latest.
-func (u *ui) showNews() {
+// showNews lists news, for whoever decides whether to update, and offers release. Both are as the page under it has them:
+// the release may be withdrawn since, or another one heard of whose news are still on their way.
+func (u *ui) showNews(release tip, news []ledger.ReleaseNews) {
 	rows := container.NewVBox()
-	for _, r := range u.home.News(appVersion(), language) {
+	for _, r := range news {
 		rows.Add(widget.NewRichText(line(r.Version, "", "", true)))
 		for _, n := range r.News {
 			text := widget.NewLabel(n)
@@ -185,19 +188,10 @@ func (u *ui) showNews() {
 			rows.Add(container.NewBorder(nil, nil, container.NewVBox(widget.NewLabel("•")), nil, text))
 		}
 	}
-	scroll := container.NewVScroll(rows)
-	d := dialog.NewCustomConfirm(tr("Что нового"), tr("Скачать"), tr("Закрыть"), scroll, func(get bool) {
-		if get {
-			u.newRelease().open()
-		}
-	}, u.w)
-	_, area := u.w.Canvas().InteractiveArea()
-	width := min(area.Width-2*theme.Padding(), 440)
-	for range 2 { // the text takes its width first, then tells its height at it
-		rows.Resize(fyne.NewSize(width-10*theme.Padding(), rows.MinSize().Height))
-	}
-	d.Resize(fyne.NewSize(width, min(d.MinSize().Height-scroll.MinSize().Height+rows.MinSize().Height, area.Height-2*theme.Padding())))
-	u.openDialog(d)
+	u.showForm(tr("Что нового"), release.do, tr("Закрыть"), nil, nil, func() error {
+		release.open()
+		return nil
+	}, rows)
 }
 
 // browse opens link in the browser.
@@ -231,8 +225,8 @@ func (u *ui) tipCard(t tip, shut func() error, stays bool) fyne.CanvasObject {
 	card := container.NewVBox(container.NewBorder(nil, nil, t.chip(), container.NewVBox(cross), text))
 	if t.do != "" {
 		buttons := container.NewHBox(layout.NewSpacer())
-		if stays && u.moreNews() {
-			more := widget.NewButton(tr("Что нового"), u.showNews)
+		if news := u.moreNews(); stays && len(news) > 0 {
+			more := widget.NewButton(tr("Что нового"), func() { u.showNews(t, news) })
 			more.Importance = widget.LowImportance
 			buttons.Add(more)
 		}

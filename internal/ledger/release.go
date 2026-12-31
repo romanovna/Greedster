@@ -145,7 +145,7 @@ func releaseNews(ctx context.Context, version string) string {
 		return ""
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20)) // it holds the news of every version, and only grows
 	if err != nil || resp.StatusCode != http.StatusOK || json.Unmarshal(body, &map[string]any{}) != nil {
 		return ""
 	}

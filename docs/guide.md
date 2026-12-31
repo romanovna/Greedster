@@ -20,7 +20,7 @@ You need Android 10 or later and a 64-bit phone. Download `Greedster-<version>-a
 
 ### Update
 
-When a new version is out, a card above the entries says so and names the main change. "What's new" in it opens the whole list. Tap "Download" in it and install the file the same way, over the old version. If you closed the card, the new version is still in "Settings" → "About". **Do not uninstall the old version first, or you may lose your entries.** If Android says that the "package conflicts with an existing package", the file was signed by someone else: download it from the releases page. If it calls the package invalid, the file was not downloaded completely or is older than the installed app.
+When a new version is out, a card above the entries says so and names the main change. "What's new" on it opens the whole list. Tap "Download" on the card and install the file the same way, over the old version. If you closed the card, the new version is still in "Settings" → "About". **Do not uninstall the old version first, or you may lose your entries.** If Android says that the "package conflicts with an existing package", the file was signed by someone else: download it from the releases page. If it calls the package invalid, the file was not downloaded completely or is older than the installed app.
 
 ### Versions 0.3.0 and older
 

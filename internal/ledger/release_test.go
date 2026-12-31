@@ -100,7 +100,8 @@ func TestNews(t *testing.T) {
 		{"news a day late, with what a later version may add", "0.9.0", `{"build": 22, "next": {"ru": ["а"]}, "0.9.0": {"must": true, "ru": ["лимиты"]}, "0.8.0": "цель"}`, "[{0.9.0 [лимиты]}]", "[]", 4},
 		{"those of releases skipped, not of older ones", "0.10.0", `{"0.7.0": {"ru": ["валюта"]}, "0.9.0": {"ru": ["лимиты"]}, "0.10.0": {"ru": ["графики"]}, "0.8.0": {"ru": ["цель"]}}`, "[{0.10.0 [графики]} {0.9.0 [лимиты]} {0.8.0 [цель]}]", "[]", 6},
 		{"news too long for a card", "0.11.0", `{"0.11.0": {"ru": ["` + strings.Repeat("я", newsLimit+1) + `"], "en": ["` + strings.Repeat("я", newsLimit) + `"]}}`, "[]", "[{0.11.0 [" + strings.Repeat("я", newsLimit) + "]}]", 8},
-		{"a page instead of news", "0.12.0", "<html>" + strings.Repeat(" ", 1<<20), "[]", "[]", 9},
+		{"news of many years", "0.11.1", `{"0.11.1": {"ru": ["графики"]}` + strings.Repeat(`, "0.1.0": {"ru": ["`+strings.Repeat("я", newsLimit)+`"]}`, 4000) + "}", "[{0.11.1 [графики]}]", "[]", 10},
+		{"a page instead of news", "0.12.0", "<html>" + strings.Repeat(" ", 1<<20), "[]", "[]", 11},
 	} {
 		tag, body = c.tag, c.body
 		if err := h.Set("asked", ""); err != nil {

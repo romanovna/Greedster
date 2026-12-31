@@ -168,15 +168,14 @@ func openTips(t *testing.T, u *ui) {
 	closeTips(t, u.home)
 }
 
-// packaged runs show as in a packaged app, version 0.3.1, that heard of release as the latest and of
-// its news.
+// packaged runs show as in a packaged app, version 0.3.1, that heard of release as the latest and of its news.
 func packaged(u *ui, release string, show func()) {
 	app := fyne.CurrentApp()
 	fyne.SetCurrentApp(&packagedApp{App: app, version: "0.3.1"})
 	_ = u.home.Set("news", `{
 		"0.4.0": {"ru": ["Исправлена загрузка выписок"], "en": ["Statements load right again"]},
 		"0.3.2": {"ru": ["Цель накоплений: хомяк покажет, получается ли откладывать", "Поиск понимает суммы со знаком валюты: «больше $20»"],
-			"en": ["A savings goal: the hamster shows how you are doing", "The search understands amounts with a sign: “over $20”"]}}`)
+			"en": ["A savings goal: the hamster shows how you are doing", "The search understands amounts with a currency sign: “over $20”"]}}`)
 	_ = u.home.Set("release", release)
 	show()
 	_ = u.home.Set("release", "")
@@ -247,7 +246,7 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 					closeTips(t, u.home)
 				}},
 				{"new-release", func(u *ui) { packaged(u, "0.4.0", u.reload) }},
-				{"news", func(u *ui) { packaged(u, "0.4.0", func() { u.reload(); u.showNews() }) }},
+				{"news", func(u *ui) { packaged(u, "0.4.0", func() { u.reload(); u.showNews(u.newRelease(), u.moreNews()) }) }},
 				{"settings-new-release", func(u *ui) { packaged(u, "0.4.0", func() { u.showPage(2) }) }},
 				{"about-new-release", func(u *ui) { packaged(u, "0.4.0", func() { u.showPage(2); u.aboutPage() }) }},
 				{"about", func(u *ui) { packaged(u, "", func() { u.showPage(2); u.aboutPage() }) }},

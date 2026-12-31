@@ -6,9 +6,9 @@
       "Суммы меньше 10 показаны с десятыми долями"
     ],
     "en": [
-      "Totals can count in the currency your family picks",
-      "The search understands amounts with a sign: “over $20”",
-      "Sums under 10 show their tenths"
+      "Totals can be in the currency your family picks",
+      "The search understands amounts with a currency sign: “over $20”",
+      "Amounts under 10 now show tenths"
     ]
   }
 }

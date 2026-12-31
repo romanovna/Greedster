@@ -344,6 +344,11 @@ func TestE2ENewRelease(t *testing.T) {
 	}
 	row("О программе").onTap()
 	d.want(texts(d.u.view), "Версия 0.3.1", "© 2026 romanovna", "Лимиты по категориям")
+	for key, value := range map[string]string{"release": "0.3.1", "news": ""} { // withdrawn while the page is open
+		if err := d.u.home.Set(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
 	row("Что нового").onTap()
 	news()
 	d.tap("Скачать")
@@ -378,8 +383,24 @@ func TestE2ENewRelease(t *testing.T) {
 	if err := d.u.home.Set("release", "0.5.0"); err != nil {
 		t.Fatal(err)
 	}
-	d.u.reload()
-	d.wantTip(0, "Вышла версия 0.5.0")
+	for _, c := range []struct {
+		news, says string
+		more       bool
+	}{
+		{`{}`, "", false},
+		{`{"0.5.0": {"ru": ["Графики"]}}`, "Графики", false},
+		{`{"0.4.0": {"ru": ["Лимиты"]}}`, "", true}, // of the release skipped, not of the one on the card
+	} {
+		if err := d.u.home.Set("news", c.news); err != nil {
+			t.Fatal(err)
+		}
+		d.u.reload()
+		d.wantTip(0, "Вышла версия 0.5.0")
+		s := texts(d.u.tips[0])
+		if strings.Contains(s, "Графики") != (c.says != "") || strings.Contains(s, "Лимиты") || strings.Contains(s, "Что нового") != c.more {
+			t.Errorf("with the news %s the card says %s; want %q in it, the button for more: %v", c.news, s, c.says, c.more)
+		}
+	}
 	app.version = "0.5.0"
 	d.restart()
 	d.wantTip(0, "")
