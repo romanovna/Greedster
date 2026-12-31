@@ -22,10 +22,16 @@
 - **Finds any purchase.** Search understands shops, amounts and dates: "fuel", "over 10,000", "October 2025".
 
 <p align="center">
-  <img src="docs/images/receipt-en.png" width="250" alt="A new entry with the amount and date from a receipt">
+  <img src="docs/images/receipt-en.png" width="250" alt="A receipt and a new entry with the amount and date from it">
   <img src="docs/images/statement-en.png" width="250" alt="The question before an import: 45 transactions, 38 of them new">
   <img src="docs/images/search-en.png" width="250" alt="A search for fuel over 12 months, with a chart">
 </p>
+
+### On a computer and on a phone
+
+Every device has the same entries. A new one from the phone appears on the computer once both are on the home network and Greedster is open on both.
+
+<p align="center"><img src="docs/images/devices-en.png" alt="Greedster's window on a computer beside a phone with the same entries in the dark theme"></p>
 
 ### The hamster shows how the month will end
 

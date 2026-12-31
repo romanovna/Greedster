@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -56,18 +58,19 @@ func TestReadmePictures(t *testing.T) {
 	}
 	for i, lang := range languages {
 		home := readmeFamily(t, lang.code, i)
-		draw := func(v fyne.ThemeVariant, open func(*ui)) *image.NRGBA {
+		drawAt := func(size fyne.Size, scale float32, v fyne.ThemeVariant, open func(*ui)) *image.NRGBA {
 			test.ApplyTheme(t, phoneTheme{v: v})
 			w := test.NewWindow(nil)
 			defer w.Close()
-			w.Canvas().(interface{ SetScale(float32) }).SetScale(2)
-			size := fyne.NewSize(360, 640)
+			w.Canvas().(interface{ SetScale(float32) }).SetScale(scale)
 			w.Resize(size)
 			open(newUI(w, home))
 			w.Resize(size.SubtractWidthHeight(1, 1)) // the test canvas lays out only when resized
 			w.Resize(size)
 			return framed(w.Canvas().Capture(), v)
 		}
+		phone := fyne.NewSize(360, 640)
+		draw := func(v fyne.ThemeVariant, open func(*ui)) *image.NRGBA { return drawAt(phone, 2, v, open) }
 		welcome := func(u *ui, way, name string) {
 			firstRun(t, u.w, lang.code)
 			pickWay(u.w, way)
@@ -77,6 +80,7 @@ func TestReadmePictures(t *testing.T) {
 			"receipt": func(u *ui) {
 				u.addEntry("Продукты")
 				test.Tap(find(u.w.Canvas().Overlays().Top(), func(b *widget.Button) bool { return b.Icon == theme.MediaPhotoIcon() }))
+				u.w.Canvas().Overlays().Add(container.NewWithoutLayout(readmeReceipt(phone, i)))
 			},
 			"statement": func(u *ui) {
 				if err := u.offerStatement(readmeStatement(u.entries)); err != nil {
@@ -103,6 +107,12 @@ func TestReadmePictures(t *testing.T) {
 				draw(v, func(u *ui) { u.showPage(1); u.showSection(sectionDays) }),
 			))
 		}
+		computer := drawAt(fyne.NewSize(760, 600), 2, theme.VariantLight, func(u *ui) {
+			buttons := container.NewHBox(widget.NewIcon(theme.WindowMinimizeIcon()), widget.NewIcon(theme.WindowMaximizeIcon()), widget.NewIcon(theme.WindowCloseIcon()))
+			title := container.NewPadded(container.NewBorder(nil, nil, widget.NewLabel("Greedster"), buttons))
+			u.w.SetContent(container.NewBorder(title, nil, nil, nil, u.w.Content()))
+		})
+		writePNG(t, filepath.Join(dir, "devices-"+lang.code+".png"), beside(computer, drawAt(phone, 1.4, theme.VariantDark, func(*ui) {})))
 	}
 }
 
@@ -190,6 +200,43 @@ func readmeStatement(typed []ledger.Entry) importer.Statement {
 	return st
 }
 
+// readmeReceipt is a made-up receipt at the bottom of a screen, with what the app takes from it marked.
+func readmeReceipt(screen fyne.Size, i int) fyne.CanvasObject {
+	const width, height, gap = 270, 246, 14
+	paper := canvas.NewRectangle(color.NRGBA{R: 0xff, G: 0xfc, B: 0xf0, A: 0xff})
+	paper.StrokeColor, paper.StrokeWidth = color.NRGBA{R: 0xb8, G: 0xb0, B: 0x98, A: 0xff}, 1
+	paper.Resize(fyne.NewSize(width, height+gap)) // its end is below the screen
+	out := container.NewWithoutLayout(paper)
+	y := float32(gap)
+	line := func(left, right string, size float32, marked bool) {
+		if marked {
+			mark := canvas.NewRectangle(color.NRGBA{R: 0x4a, G: 0x6c, B: 0xf7, A: 0x40})
+			mark.CornerRadius = 6
+			mark.Move(fyne.NewPos(gap/2, y-3))
+			mark.Resize(fyne.NewSize(width-gap, size*1.4+6))
+			out.Add(mark)
+		}
+		for n, s := range []string{left, right} {
+			text := newColorText(s, theme.ColorNameForeground)
+			text.TextSize, text.TextStyle = size, fyne.TextStyle{Monospace: true, Bold: marked}
+			text.Resize(text.MinSize())
+			text.Move(fyne.NewPos(gap+float32(n)*(width-2*gap-text.MinSize().Width), y))
+			out.Add(text)
+		}
+		y += size*1.4 + 4
+	}
+	line([]string{"МАГАЗИН", "SHOP"}[i], "0001", 12, false)
+	line([]string{"Дата", "Date"}[i], "21.11.2026", 13, true)
+	y += 6
+	for _, l := range [][3]string{{"Курица", "Chicken", "612.50"}, {"Сыр", "Cheese", "540.00"}, {"Яблоки", "Apples", "283.00"}, {"Молоко", "Milk", "189.00"}, {"Сливки", "Cream", "162.00"}, {"Хлеб", "Bread", "78.00"}} {
+		line(l[i], l[2], 12, false)
+	}
+	y += 4
+	line([]string{"ИТОГ", "TOTAL"}[i], "1864.50", 16, true)
+	out.Move(fyne.NewPos((screen.Width-width)/2, screen.Height-height))
+	return out
+}
+
 // framed rounds the corners of a screen and draws a thin line round it, or a light one melts into a white page.
 func framed(screen image.Image, v fyne.ThemeVariant) *image.NRGBA {
 	const radius, line = 44, 2
@@ -216,14 +263,18 @@ func framed(screen image.Image, v fyne.ThemeVariant) *image.NRGBA {
 	return out
 }
 
-// beside is the pictures in a row, with nothing between them but the page.
+// beside is the pictures in a row, standing on one line, with nothing between them but the page.
 func beside(pictures ...*image.NRGBA) *image.NRGBA {
 	const gap = 48
-	size := pictures[0].Bounds().Size()
-	out := image.NewNRGBA(image.Rect(0, 0, len(pictures)*(size.X+gap)-gap, size.Y))
-	for i, p := range pictures {
-		at := image.Pt(i*(size.X+gap), 0)
-		draw.Draw(out, image.Rectangle{Min: at, Max: at.Add(size)}, p, image.Point{}, draw.Src)
+	var size image.Point
+	for _, p := range pictures {
+		size = image.Pt(size.X+p.Bounds().Dx()+gap, max(size.Y, p.Bounds().Dy()))
+	}
+	out := image.NewNRGBA(image.Rect(0, 0, size.X-gap, size.Y))
+	x := 0
+	for _, p := range pictures {
+		draw.Draw(out, p.Bounds().Add(image.Pt(x, size.Y-p.Bounds().Dy())), p, image.Point{}, draw.Src)
+		x += p.Bounds().Dx() + gap
 	}
 	return out
 }
