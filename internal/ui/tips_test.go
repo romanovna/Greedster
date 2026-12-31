@@ -307,7 +307,7 @@ func TestE2ENewRelease(t *testing.T) {
 	close(github.out)
 	d.u.stop() // waits for the answer
 	d.wantTip(0, "Вышла версия 0.4.0")
-	d.want(texts(d.screen()), "Что нового: лимиты.", "Скачайте её")
+	d.want(texts(d.screen()), "Что нового: лимиты.", "Скачайте новую версию")
 	d.tips = true // a restart leaves alone what is closed by now
 	d.restart()
 	d.tap("Скачать")

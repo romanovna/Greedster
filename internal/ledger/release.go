@@ -41,23 +41,30 @@ func (h *Home) askRelease(ctx context.Context, changed func()) {
 	if err != nil {
 		return // offline, most likely, and nothing the family waits for
 	}
-	was, _ := h.Get("release")
-	had, _ := h.Get("news")
-	news := had
-	if latest != was || had == "" {
-		news = releaseNews(ctx, latest)
-	}
-	// The news first: cut short, the next day finds another release still and asks for its news anew.
-	if h.Set("news", news) == nil && h.Set("release", latest) == nil && h.Set("asked", today) == nil && (latest != was || news != had) {
+	if was, _ := h.Get("release"); latest != was {
+		// Told before its news come, which may take long or fail. The old ones go first: none stand under another release.
+		if h.Set("news", "") != nil || h.Set("release", latest) != nil {
+			return
+		}
 		changed()
 	}
+	if had, _ := h.Get("news"); had == "" {
+		news := releaseNews(ctx, latest)
+		if news == "" && ctx.Err() != nil {
+			return // the app closes, and its next start asks again
+		}
+		if news != "" && h.Set("news", news) == nil {
+			changed()
+		}
+	}
+	_ = h.Set("asked", today) // on error it asks again in an hour
 }
 
 // News says in a language ("ru", "en") what the release WatchReleases heard of brings, or is empty if that is unknown.
 func (h *Home) News(language string) string {
 	kept, _ := h.Get("news")
 	var news map[string]string
-	_ = json.Unmarshal([]byte(kept), &news) // empty while none are kept
+	_ = json.Unmarshal([]byte(kept), &news) // the strings in it, whatever else a later version puts there
 	text := strings.Join(strings.Fields(news[language]), " ")
 	if utf8.RuneCountInString(text) > newsLimit {
 		return ""
@@ -107,7 +114,7 @@ func latestRelease(ctx context.Context) (string, error) {
 }
 
 // releaseNews asks for packaging/news.json as it was in the release of version. It is empty without an answer that
-// News can read: the release is worth telling of all the same.
+// News can read.
 func releaseNews(ctx context.Context, version string) string {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, newsURL+version+"/packaging/news.json", nil)
 	if err != nil {
@@ -119,7 +126,7 @@ func releaseNews(ctx context.Context, version string) string {
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<14))
-	if err != nil || resp.StatusCode != http.StatusOK || json.Unmarshal(body, &map[string]string{}) != nil {
+	if err != nil || resp.StatusCode != http.StatusOK || json.Unmarshal(body, &map[string]any{}) != nil {
 		return ""
 	}
 	return string(body)

@@ -1,5 +1,5 @@
 {
   "version": "0.7.0",
   "ru": "итоги считаются в валюте, которую выберет семья, а не только в рублях.",
-  "en": "totals count in the currency your family picks, not only in roubles."
+  "en": "totals are now in the currency your family picks, not always in roubles."
 }

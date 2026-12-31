@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -60,8 +61,9 @@ func TestNewRelease(t *testing.T) {
 	}
 }
 
-// TestNews: the news of a release come with it, in both languages. They never hold it up nor outlive it: a release whose
-// news are missing or broken is told of without any, and its news are asked for again the next day.
+// TestNews: the news of a release come after it, in both languages. They never hold it up nor outlive it: a release is
+// told of before its news are asked for, and without any if they are missing or broken. Those are asked for again the
+// next day, and news the app was closed on at its next start.
 func TestNews(t *testing.T) {
 	defer func(r, n string) { releasesURL, newsURL = r, n }(releasesURL, newsURL)
 	h, err := OpenHome(t.TempDir())
@@ -69,12 +71,16 @@ func TestNews(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h.Close()
-	tag, body, told := "", "", 0
+	tag, body, told, closes := "", "", 0, func(*http.Request) {}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/latest":
 			http.Redirect(w, r, "/tag/v"+tag, http.StatusFound)
 		case r.URL.Path == "/raw/v"+tag+"/packaging/news.json" && body != "":
+			if v, news := h.NewRelease("0.7.0"), h.News("ru"); v != tag || news != "" {
+				t.Errorf("while the news of %s are on their way the version is %q with the news %q", tag, v, news)
+			}
+			closes(r)
 			_, _ = w.Write([]byte(body))
 		case !strings.HasPrefix(r.URL.Path, "/tag/"):
 			http.NotFound(w, r)
@@ -86,13 +92,13 @@ func TestNews(t *testing.T) {
 		name, tag, body, ru, en string
 		told                    int
 	}{
-		{"with news", "0.8.0", `{"version": "0.8.0", "ru": " цель\nнакоплений ", "en": "a savings goal"}`, "цель накоплений", "a savings goal", 1},
-		{"the next day, news kept", "0.8.0", "", "цель накоплений", "a savings goal", 1},
-		{"another release, no news", "0.9.0", "", "", "", 2},
-		{"broken news", "0.9.0", `{"ru": "лим`, "", "", 2},
-		{"news a day late", "0.9.0", `{"ru": "лимиты"}`, "лимиты", "", 3},
-		{"news too long for a card", "0.10.0", `{"ru": "` + strings.Repeat("я", newsLimit+1) + `", "en": "` + strings.Repeat("я", newsLimit) + `"}`, "", strings.Repeat("я", newsLimit), 4},
-		{"a page instead of news", "0.11.0", "<html>" + strings.Repeat(" ", 1<<20), "", "", 5},
+		{"with news", "0.8.0", `{"version": "0.8.0", "ru": " цель\nнакоплений ", "en": "a savings goal"}`, "цель накоплений", "a savings goal", 2},
+		{"the next day, news kept", "0.8.0", "", "цель накоплений", "a savings goal", 2},
+		{"another release, no news", "0.9.0", "", "", "", 3},
+		{"broken news", "0.9.0", `{"ru": "лим`, "", "", 3},
+		{"news a day late, with what a later version may add", "0.9.0", `{"build": 22, "older": {"ru": "цель"}, "ru": "лимиты"}`, "лимиты", "", 4},
+		{"news too long for a card", "0.10.0", `{"ru": "` + strings.Repeat("я", newsLimit+1) + `", "en": "` + strings.Repeat("я", newsLimit) + `"}`, "", strings.Repeat("я", newsLimit), 6},
+		{"a page instead of news", "0.11.0", "<html>" + strings.Repeat(" ", 1<<20), "", "", 7},
 	} {
 		tag, body = c.tag, c.body
 		if err := h.Set("asked", ""); err != nil {
@@ -102,6 +108,18 @@ func TestNews(t *testing.T) {
 		if v, ru, en := h.NewRelease("0.7.0"), h.News("ru"), h.News("en"); v != c.tag || ru != c.ru || en != c.en || told != c.told {
 			t.Errorf("%s: version %q, news %q and %q, told %d times; want %q, %q, %q, %d", c.name, v, ru, en, told, c.tag, c.ru, c.en, c.told)
 		}
+	}
+	tag, body = "0.12.0", `{"ru": "лимиты"}`
+	ctx, quit := context.WithCancel(t.Context())
+	closes = func(r *http.Request) { quit(); <-r.Context().Done() }
+	if err := h.Set("asked", ""); err != nil {
+		t.Fatal(err)
+	}
+	h.askRelease(ctx, func() {})
+	closes = func(*http.Request) {}
+	h.askRelease(t.Context(), func() {})
+	if v, ru := h.NewRelease("0.7.0"), h.News("ru"); v != tag || ru != "лимиты" {
+		t.Errorf("after the app was closed on the news of %s its next start has version %q, news %q", tag, v, ru)
 	}
 }
 
