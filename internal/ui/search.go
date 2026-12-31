@@ -11,8 +11,6 @@ import (
 	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 
 	"greedster/internal/importer"
@@ -71,16 +69,16 @@ func (u *ui) window(p period, es []ledger.Entry) (from, to time.Time) {
 	return from, to.AddDate(0, 1, -1)
 }
 
-// newHints are searches of the kinds one would not guess, to tap.
-func (u *ui) newHints() fyne.CanvasObject {
+// fillHints offers searches of the kinds one would not guess, to tap; the amounts go by the main currency.
+func (u *ui) fillHints() {
 	last := monthOf(now()).AddDate(0, -1, 0)
 	var row []fyne.CanvasObject
-	for _, h := range []string{tr("больше 10 000"), tr("до 300"), tr("выходные"), "1–10 " + tr(monthShort[last.Month()-1])} {
+	for _, h := range []string{overBig(), underSmall(), tr("выходные"), "1–10 " + tr(monthShort[last.Month()-1])} {
 		t := newSectionName(h, func() { u.search.SetText(h) })
 		t.text.Color, t.bg.FillColor = colorNameAccent, themeColor(theme.ColorNameInputBackground)
 		row = append(row, t)
 	}
-	return inset(container.New(layout.NewRowWrapLayout(), row...))
+	u.hints.Objects[0].(*fyne.Container).Objects = row
 }
 
 // candidate is an entry as the search compares it, worked out once for a period, not at each letter.

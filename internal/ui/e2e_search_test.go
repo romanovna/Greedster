@@ -262,7 +262,7 @@ func TestE2ESearchHints(t *testing.T) {
 		}
 		for i, want := range []string{"20 000", "100", "20 000", "777"} {
 			d.tapTile(tr("Поиск"))
-			hint := []string{tr("больше 10 000"), tr("до 300"), tr("выходные"), "1–10 " + tr("ноя")}[i]
+			hint := []string{map[string]string{"Русский": "больше 10 000", "English": "over 10,000"}[lang], map[string]string{"Русский": "до 300", "English": "under 300"}[lang], tr("выходные"), "1–10 " + tr("ноя")}[i]
 			d.pill(hint)
 			if len(d.u.shown) != 1 || !strings.Contains(strings.ReplaceAll(fmt.Sprint(ledger.RU.Amount(d.u.shown[0].Amount)), ",00", ""), want) {
 				t.Errorf("%s: %q finds %v, want %s alone", lang, hint, d.u.shown, want)

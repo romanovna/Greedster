@@ -3670,6 +3670,14 @@ func TestE2EMainCurrencySync(t *testing.T) {
 		d.want(texts(d.card("Темп расходов")), "24,00 €")
 		d.look("больше 7 евро", "", "Найдено 3 · больше 7,00 € · потрачено 24,00 €")
 		d.u.closeSearch()
+		d.tapTile("Поиск")
+		d.pill("больше 100") // sums usual in euros, not the 10 000 of roubles
+		d.want(d.found(), "больше 100,00 €")
+		d.u.closeSearch()
+		d.tap("Настройки")
+		d.tap("Как пользоваться")
+		d.want(texts(d.screen()), "«бензин», «больше 100», «октябрь 2025»")
+		d.tap("Записи")
 	}
 	two := mama.statRow("Баланс", "Баланс").MinSize().Height
 

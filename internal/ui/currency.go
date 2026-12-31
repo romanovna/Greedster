@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,15 +13,27 @@ import (
 // mainCurrency is the one the family on screen counts its totals in; reload sets it.
 var mainCurrency = "RUB"
 
-// currencies are those of ledger.Currencies: the sign of each and how a search names it, folded. The baht has no sign:
-// no font of the app draws it.
-var currencies = map[string]struct{ sign, words string }{
-	"RUB": {"₽", `₽|р|руб\p{L}*|rub`},
-	"USD": {"$", `\$|долл\p{L}*|dollars?|usd`},
-	"EUR": {"€", `€|евро|euros?|eur`},
-	"CZK": {"Kč", `kč|крон[аы]?|crowns?|korunas?|czk`},
-	"THB": {"", `฿|бат(?:а|ы|ов)?|bahts?|thb`},
-	"PHP": {"₱", `₱|песо|pesos?|php`},
+// currencies are those of ledger.Currencies: the sign of each, how a search names it, folded, and a big and a small
+// expense in it for the hints. The baht has no sign: no font of the app draws it.
+var currencies = map[string]struct {
+	sign, words string
+	big, small  float64
+}{
+	"RUB": {"₽", `₽|р|руб\p{L}*|rub`, 10000, 300},
+	"USD": {"$", `\$|долл\p{L}*|dollars?|usd`, 100, 5},
+	"EUR": {"€", `€|евро|euros?|eur`, 100, 5},
+	"CZK": {"Kč", `kč|крон[аы]?|crowns?|korunas?|czk`, 2500, 100},
+	"THB": {"", `฿|бат(?:а|ы|ов)?|bahts?|thb`, 5000, 100},
+	"PHP": {"₱", `₱|песо|pesos?|php`, 5000, 200},
+}
+
+// overBig and underSmall are searches by amount to show as examples, in sums usual for the main currency.
+func overBig() string {
+	return fmt.Sprintf(tr("больше %s"), tenths(cmp.Or(currencies[mainCurrency].big, currencies["RUB"].big)))
+}
+
+func underSmall() string {
+	return fmt.Sprintf(tr("до %s"), tenths(cmp.Or(currencies[mainCurrency].small, currencies["RUB"].small)))
 }
 
 // mainSign stands after an amount in the main currency: its sign, or its code without one.

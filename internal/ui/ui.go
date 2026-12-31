@@ -85,7 +85,7 @@ type ui struct {
 	over      period                   // how far back the scope and search look
 	overRow   fyne.CanvasObject        // the names of the periods to pick it from
 	overNames []*sectionName           // each of them
-	hints     fyne.CanvasObject        // what else the search understands, while it is empty
+	hints     *fyne.Container          // what else the search understands, while it is empty
 	pool      []candidate              // the entries of pooled as the search compares them, nil to read them anew
 	pooled    period
 	names     []string         // the categories of several words, see parseQuery
@@ -406,7 +406,7 @@ func (u *ui) layout() fyne.CanvasObject {
 	cancel.Importance = widget.LowImportance
 	u.search.ActionItem = cancel
 	u.search.OnChanged = func(string) { u.filter() }
-	u.hints = u.newHints()
+	u.hints = inset(container.New(layout.NewRowWrapLayout()))
 	u.scopeChip = widget.NewButtonWithIcon("", theme.CancelIcon(), u.removeScope)
 	u.scopeChip.IconPlacement = widget.ButtonIconTrailingText
 	u.scopeChip.Importance = widget.LowImportance
@@ -1007,7 +1007,9 @@ func (u *ui) filter() {
 	}
 	setVisible(u.shelfRow, ever && !searching)
 	setVisible(u.search, searching)
-	setVisible(u.hints, searching && text == "")
+	if setVisible(u.hints, searching && text == ""); u.hints.Visible() {
+		u.fillHints()
+	}
 	setVisible(u.scopeRow, u.scope != nil && (searching || !u.scope.whole)) // else its tile says it all
 	setVisible(u.overRow, narrowed)
 	setVisible(u.found, narrowed && (!some || searching || !u.scope.whole || u.over != periodMonth))
