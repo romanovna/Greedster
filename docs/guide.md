@@ -10,29 +10,29 @@ On Windows, run `Greedster-<version>-windows-amd64.msi`. The installer is not si
 
 On Linux, unpack `Greedster-<version>-linux-amd64.tar.xz` into a folder of its own and run `make user-install` there.
 
-A new version installs over the old one and keeps the entries.
+To update, close Greedster and install the new version over the old one: your entries stay.
 
 ## On an Android phone
 
 ### Install
 
-You need Android 10 or later and a 64-bit phone. Download `Greedster-<version>-android-arm64.apk` to the phone from the [releases page](https://github.com/romanovna/Greedster/releases/latest) and tap the file. When Android refuses, tap "Settings" and turn on "Allow from this source". If Android blocks the app because of its developer check, ask the author to add your phone to the list in Android Developer Console: it holds 50 phones at most.
+You need Android 10 or later and a 64-bit phone. Download `Greedster-<version>-android-arm64.apk` to the phone from the [releases page](https://github.com/romanovna/Greedster/releases/latest) and tap the file. If Android refuses to install it, tap "Settings" and turn on "Allow from this source". If Android blocks the app because of its developer check, ask the author to add your phone to the list in Android Developer Console: it holds 50 phones at most.
 
 ### Update
 
-When a new version is out, a card above the entries says so. Tap "Download" in it and install the file the same way, over the old version. If you closed the card, the new version is still in "Settings" → "About". **Do not uninstall the old version first: the entries are in it.** If Android says that the "package conflicts with an existing package", the file was signed by someone else: download it from the releases page. If it calls the package invalid, the file did not arrive whole or is older than the installed app.
+When a new version is out, a card above the entries says so. Tap "Download" in it and install the file the same way, over the old version. If you closed the card, the new version is still in "Settings" → "About". **Do not uninstall the old version first: the entries are in it.** If Android says that the "package conflicts with an existing package", the file was signed by someone else: download it from the releases page. If it calls the package invalid, the file was not downloaded completely or is older than the installed app.
 
 ### Versions 0.3.0 and older
 
-To Android, version 0.3.0 and older are another app: a newer one installs beside them, without the entries. Let the old one sync with a computer, or save a family file in it, and close it. In the new one join the same family by its code, then wait for the entries or load the file. **Uninstall the old one only after you have checked the entries in the new one.**
+Android treats versions 0.3.0 and older as a different app: a newer version installs beside the old one, without the entries. Let the old one sync with a computer, or save a family file in it, and close it. In the new one, join the same family by its code, then wait for the entries or load the file. **Uninstall the old one only after you have checked the entries in the new one.**
 
 ### Lock the app
 
-To lock the app, turn on "Settings" → "Unlock with fingerprint or PIN". Greedster then asks when it starts and after a minute off the screen, and its picture is hidden in the list of recent apps; on Android 12 and older, screenshots of it are blocked too. The PIN is the phone's own, so whoever knows it can open Greedster too. Without a screen lock on the phone, Greedster opens without asking. Even with the app not locked, a phone with a screen lock asks the same way before it shows, shares or replaces the family code, joins a family by a code or brings back one you left. So nobody you hand it to can go on getting your entries.
+To lock the app, turn on "Settings" → "Unlock with fingerprint or PIN". Greedster then asks for your fingerprint or PIN when it starts and after a minute off the screen, and its contents are hidden in the list of recent apps; on Android 12 and older, screenshots of it are blocked too. The PIN is the phone's own, so whoever knows it can open Greedster too. Without a screen lock on the phone, Greedster opens without asking. Even with this lock off, a phone with a screen lock asks the same way before it shows, shares or replaces the family code, joins a family by a code or brings back one you left. That way, nobody you hand the phone to can connect a device of their own and keep getting your entries.
 
-### Before you uninstall it or change phones
+### Before you uninstall the app or change phones
 
-Uninstalling the app asks whether to keep its data, and the box is unticked. Without the tick, all entries and backups are gone from the phone. Before you change phones, check that the entries are on another family device, or move a family file, and write down the family code. Google's cloud backup does not hold the entries.
+When you uninstall the app, Android asks whether to keep its data, and the box is unticked by default. Unless you tick it, all entries and backups are deleted from the phone. Before you change phones, check that the entries are on another family device, or move a family file to the new phone. Either way, write down the family code. Google's cloud backup does not hold the entries.
 
 ## Sync
 
@@ -43,14 +43,14 @@ If devices don't see each other:
 - Let port 47231 (TCP and UDP) through the firewall. The Windows installer does it for the local network.
 - Add their IP addresses or computer names in "Settings" → "Sync" → "Device addresses".
 
-A device away from home gets the entries by file. "Settings" → "Save a family file", send it, and load it there with "Settings" → "Import from a file". Newer edits win, and deleted entries stay deleted. A file goes one way, so to exchange entries each device sends its own.
+A device away from home gets the entries by file. Choose "Settings" → "Save a family file", send the file to that device and import it there with "Settings" → "Import from a file". Newer edits win, and deleted entries stay deleted. A file goes one way, so to exchange entries each device sends its own.
 
 ## Keeping your entries safe
 
-- **The device is lost.** Its backups are lost with it, so have the family on a second device, or keep a family file elsewhere. Keep the family code too: a file opens only with the code it was saved under. On Windows the code does not move to another computer with the app's folder, nor does it outlive a reinstall of the system. After changing the code, save a new file.
-- **Something went wrong in the entries.** "Settings" → "Restore from a backup" takes the whole family back to one of the last 7 days or 12 months, and can be undone. Import the statements loaded since that backup again. To bring back only some deleted entries, use "Settings" → "Deleted entries".
+- **The device is lost.** Its backups are lost with it, so add a second device to the family, or keep a family file somewhere else. Keep the family code too: a file opens only with the code it was saved under. On Windows the code does not move to another computer with the app's folder, nor does it survive a reinstall of the system. After changing the code, save a new file.
+- **Something went wrong in the entries.** "Settings" → "Restore from a backup" takes the whole family back to one of the last 7 days or 12 months, and can be undone. Everything entered or imported after that backup is deleted on every device: import the statements again and re-enter the rest. To bring back only some deleted entries, use "Settings" → "Deleted entries".
 - **The database is damaged.** The app offers to bring the family back from its last backup. Then enter the family code, and the rest comes from the other devices.
-- **You leave a family.** Its entries stay on the other devices and leave this one 30 days later. Until then "Settings" → "All families" can bring them back.
+- **You leave a family.** Its entries stay on the other devices and are deleted from this one 30 days later, with the backups. Until then you can bring them back in "Settings" → "All families". If the family has no other device and no family file, after that they are gone for good.
 
 ## What you can import
 
@@ -66,6 +66,6 @@ About statements:
 - Only PDFs issued by the bank work, not scans or photos. The app asks for a statement's password and never stores it.
 - If the transactions don't add up to the statement's own figures, nothing is imported. A Halva statement with a purchase on credit is not read yet. Other card statements are not tested.
 - Importing the same file again adds no duplicates and does not undo your edits.
-- An entry you typed, of the same type and currency and within 3 days and 10% of a transaction's amount, counts as that transaction. It takes the statement's amount, keeps its date, category and note, and gets a ✓. If several fit equally well, the transaction is imported beside them, and you delete the extra one. Before importing, the app says how many match and how many may be there twice.
+- An entry you typed counts as a transaction in the statement if both have the same type and currency, their dates are at most 3 days apart and their amounts differ by at most 10%. Your entry takes the statement's amount, keeps its date, category and note, and gets a ✓. If several fit equally well, the transaction is imported beside them, and you delete the extra one. Before importing, the app says how many match and how many may be there twice.
 - Transfers within the family are skipped. The family is everyone whose statements were imported on any of its devices. When a new person's statement arrives, earlier transfers to and from them that came from a statement are deleted after you confirm.
-- Payments to well-known chains get their category by themselves, such as Makro in "Groceries". For other shops, change the category of one payment, and the rest go along, in past months and in later statements. A well-known chain or a person needs two such payments of like amounts. What you filed yourself stays. Where the app is not sure, the payment stays in "Other".
+- Payments to well-known chains get their category by themselves, such as Makro in "Groceries". For other shops, change the category of one payment, and the rest go along, in past months and in later statements. A well-known chain or a person needs two such payments of similar amounts. Categories you chose yourself stay. Where the app is not sure, the payment stays in "Other".

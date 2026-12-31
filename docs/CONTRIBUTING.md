@@ -7,9 +7,12 @@ You need Go (version in `go.mod`) and [go-task](https://taskfile.dev).
 ```sh
 task build    # for this machine: needs CGO and OpenGL/X11 headers
 task package  # Windows installer and Linux bundle in Docker, output in dist/ (one platform: task package:windows)
-task package:android  # Android APK in Docker, signed with the key of this repository's family; to use your own, make it
-                      # with task package:android:key OWN=<folder> and add OWN=<folder> here too
 task check    # linters, layer check and tests
+task package:android  # Android APK in Docker, signed with the author's key
+
+# The APK with a key of your own, kept in a folder outside the repository:
+task package:android:key OWN=<folder>
+task package:android OWN=<folder>
 ```
 
 A change is done when `task check` passes.
