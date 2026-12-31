@@ -349,7 +349,8 @@ const moodForecast = true
 func (u *ui) showMood(income, expense float64, forecast bool) {
 	m := moodSleep
 	if len(u.entries) > 0 && (income > 0 || expense > 0) { // both 0 while moodSums cannot judge
-		m = monthMood(income, expense)
+		goal, _ := u.store.Goal(u.month.Format("2006-01")) // on error the default
+		m = monthMood(income, expense, goal)
 	}
 	u.pet.setMood(m)
 	setVisible(u.pet, len(u.entries) > 0) // an empty month has its hamster asleep in the list
@@ -358,7 +359,8 @@ func (u *ui) showMood(income, expense float64, forecast bool) {
 	case moodMinus:
 		lines = append(lines, line(tr("В минусе"), "", theme.SizeNameCaptionText, true))
 	case moodCalm, moodNorm, moodPlus:
-		lines = append(lines, line(fmt.Sprintf(tr("Отложено %.0f%%"), 100*(income-expense)/income), "", theme.SizeNameCaptionText, true))
+		saved := math.Floor(100 * (income - expense) / income) // down, or 19.6% would read as a goal of 20% reached
+		lines = append(lines, line(fmt.Sprintf(tr("Отложено %.0f%%"), saved), "", theme.SizeNameCaptionText, true))
 	}
 	if forecast && len(lines) > 0 {
 		lines = append(lines, caption(tr("к концу месяца")))

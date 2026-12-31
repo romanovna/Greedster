@@ -43,6 +43,7 @@ func (u *ui) guide() (entries, totals, family []tip) {
 	}
 	list := func() { u.showPage(0) }
 	section := func(i int) func() { return func() { u.showPage(1); u.showSection(i) } }
+	goal, _ := u.store.Goal(now().Format("2006-01")) // on error the default
 	entries = []tip{
 		{"", categoryColors[1], theme.ContentAddIcon(), tr("Добавить запись"), tr("Нажмите «+» внизу, чтобы записать расход или доход. Валюта у каждой записи своя, а итоги считаются в основной валюте по курсу на дату записи. Её можно сменить в настройках."), "", u.addFromDock},
 		{"statement", categoryColors[0], drawing("bank"), tr("Загрузить выписку банка"), tr("Операции из PDF станут записями. Известным магазинам приложение само поставит категорию, остальное попадёт в «Прочее».") + " " + load, tr("Загрузить"), u.importFile},
@@ -50,7 +51,7 @@ func (u *ui) guide() (entries, totals, family []tip) {
 		{"find", categoryColors[2], theme.SearchIcon(), tr("Найти запись"), fmt.Sprintf(tr("Нажмите на категорию над списком, чтобы видеть только её записи. Поиск понимает магазины, суммы и даты: «бензин», «%s», «октябрь 2025»."), overBig()), "", list},
 		{"", categoryColors[2], theme.CalendarIcon(), tr("Другой месяц"), tr("Стрелки вверху листают месяцы. Нажмите на название месяца, чтобы выбрать любой другой."), "", list},
 		{"", categoryColors[4], theme.HistoryIcon(), tr("Ежемесячные записи"), tr("Отметьте в записи «Повторять каждое…», и такая же будет появляться сама каждый месяц. Удобно для квартплаты, подписок и зарплаты."), "", u.addFromDock},
-		{"", "", hamsterIcon(moodPlus), tr("Хомяк"), tr("Показывает, чем закончится месяц: грустит, если расходы превысят доходы, и доволен, если останется хотя бы пятая часть дохода."), "", list},
+		{"", "", hamsterIcon(moodPlus), tr("Хомяк"), fmt.Sprintf(tr("Показывает, чем закончится месяц: грустит, если расходы превысят доходы, и доволен, если останется не меньше %d%% дохода. Эту цель можно сменить в настройках."), goal), "", list},
 	}
 	if Scan != nil {
 		entries = slices.Insert(entries, 1, tip{"", categoryColors[5], theme.MediaPhotoIcon(), tr("Записать по чеку"), tr("Нажмите в новой записи значок камеры и наведите её на чек: сумма и дата впишутся сами."), "", u.addFromDock})

@@ -34,6 +34,23 @@ func (u *ui) settingsMenu() {
 		u.settingsMenu() // the chip, with the new sign
 		return nil
 	}, tr("Одна на всю семью"))
+	goals, percents := []int{10, 20, 30, 50}, []string{}
+	inUse, _ := u.store.Goal(now().Format("2006-01")) // on error the default
+	if !slices.Contains(goals, inUse) {               // one only a newer version offers
+		goals = append(goals, inUse)
+		slices.Sort(goals)
+	}
+	for _, g := range goals {
+		percents = append(percents, fmt.Sprintf("%d%%", g))
+	}
+	goal := u.choice(hued(categoryColors[3], drawing("piggy-bank")), tr("Цель накоплений"), percents, slices.Index(goals, inUse), func(i int) error {
+		if err := u.store.SetGoal(now().Format("2006-01"), goals[i]); err != nil {
+			return err
+		}
+		u.edited()
+		u.settingsMenu() // the family's hamster, by the new goal
+		return nil
+	}, tr("Доля дохода, при которой хомяк доволен"), tr("Одна на семью, прошлые месяцы не меняет"))
 	sync := newMenuRow(hued(categoryColors[2], theme.ViewRefreshIcon()), tr("Синхронизация"), u.syncPage)
 	if ds, _ := u.store.Devices(); len(ds) > 0 { // on error, as with no devices, the page has the details
 		last := slices.MinFunc(ds, func(a, b ledger.Device) int { return strings.Compare(b.Seen, a.Seen) })
@@ -81,7 +98,7 @@ func (u *ui) settingsMenu() {
 	security.Hidden = AskOwner == nil
 	u.setView(container.NewVBox(
 		pageTitle(tr("Настройки")),
-		menu(family, currency, newMenuRow(hued(categoryColors[5], theme.HomeIcon()), tr("Все семьи"), u.familyList, u.aboutFamilies()...), sync,
+		menu(family, currency, goal, newMenuRow(hued(categoryColors[5], theme.HomeIcon()), tr("Все семьи"), u.familyList, u.aboutFamilies()...), sync,
 			newMenuRow(hued(categoryColors[0], theme.QuestionIcon()), tr("Как пользоваться"), u.guidePage), about),
 		security,
 		groupTitle(tr("Записи и файлы")),

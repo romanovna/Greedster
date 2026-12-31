@@ -1002,6 +1002,30 @@ func (s *Store) SetMainCurrency(c string) error {
 	return s.write(settings, map[string]string{mainField: c}, true)
 }
 
+// goals is the entity of the savings goals: the month one was picked in ("2006-01") → a whole percent of income. Each
+// holds until the month of the next, so a new goal leaves the months before it as they were judged.
+const goals = "goals"
+
+// Goal returns the share of its income, in percent, the family means to save in month: 20 until it picks one. The
+// 50/30/20 rule puts a fifth of income into savings.
+func (s *Store) Goal(month string) (int, error) {
+	picked, err := cellsOf(s.db, goals)
+	goal, since := 20, ""
+	for m, v := range picked {
+		_, noMonth := time.Parse("2006-01", m) // from a broken peer or a newer version, like the percents left out
+		g, noNumber := strconv.Atoi(v)
+		if noMonth == nil && noNumber == nil && g >= 1 && g <= 100 && since < m && m <= month {
+			goal, since = g, m
+		}
+	}
+	return goal, err
+}
+
+// SetGoal picks the share to save from month until that of a later pick, on every device of the family.
+func (s *Store) SetGoal(month string, percent int) error {
+	return s.write(goals, map[string]string{month: strconv.Itoa(percent)}, true)
+}
+
 // Get reads a setting of this device in this ledger. They are never synced.
 func (s *Store) Get(key string) (string, error) { return get(s.db, key) }
 

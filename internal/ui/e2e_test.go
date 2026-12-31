@@ -882,9 +882,10 @@ func TestE2EOwnIcon(t *testing.T) {
 	}
 }
 
-// TestE2EHamsterMood: the header's hamster is the month's balance: fat with a wide smile when a fifth of income or more
-// is saved, winking when less, calm by its one coin when next to nothing, thin when spending outran income, asleep on an
-// empty month. A running month goes by its forecast: the rest of it as the month before went on from the same day.
+// TestE2EHamsterMood: the header's hamster is the month's balance: fat with a wide smile when the savings goal, a fifth of
+// income by default, is reached, winking when less is saved, calm by its one coin when next to nothing, thin when spending
+// outran income, asleep on an empty month. A running month goes by its forecast: the rest of it as the month before went on
+// from the same day.
 func TestE2EHamsterMood(t *testing.T) {
 	test.NewTempApp(t)
 	d := install(t, "Папа", family, "Русский")
@@ -896,7 +897,9 @@ func TestE2EHamsterMood(t *testing.T) {
 	d.add(field{"Тип", "Доход"}, field{"Дата", "2025-02-05"}, field{"Категория", "Зарплата"}, field{"Сумма", "10000"})
 	d.add(field{"Дата", "2025-02-05"}, field{"Категория", "Продукты"}, field{"Сумма", "1000"})
 	d.wantMood(moodPlus, "Отложено 90%")
-	d.add(field{"Дата", "2025-02-20"}, field{"Категория", "Продукты"}, field{"Сумма", "8500"})
+	d.add(field{"Дата", "2025-02-20"}, field{"Категория", "Продукты"}, field{"Сумма", "7040"})
+	d.wantMood(moodNorm, "Отложено 19%") // 19.6: "20%" would say that the goal is reached
+	d.add(field{"Дата", "2025-02-20"}, field{"Категория", "Продукты"}, field{"Сумма", "1460"})
 	d.wantMood(moodNorm, "Отложено 5%")
 	if strings.Contains(d.u.moodText.String(), "к концу месяца") {
 		t.Error("a past month is called a forecast")
@@ -3728,6 +3731,88 @@ func TestE2EMainCurrencySync(t *testing.T) {
 	papa.pickFamily("Без названия 3A3W")
 	header(papa, "-30,00 $")
 	setting(papa, "USD")
+}
+
+// TestE2ESavingsGoalSync: the share of income to save, picked in the settings of one device, is what the hamster goes by
+// on all of the family's, and on none of another family's.
+func TestE2ESavingsGoalSync(t *testing.T) {
+	test.NewTempApp(t)
+	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
+	goal := func(d *device, want string, m mood) { // in the header, and in the settings beside the family's name
+		t.Helper()
+		d.wantMood(m, "Отложено 25%", "к концу месяца")
+		d.tap("Настройки")
+		row := find(d.screen(), func(r *menuRow) bool { return r.title == "Цель накоплений" })
+		if row == nil || row.value.Text != want {
+			t.Errorf("no goal of %s in the settings: %s", want, texts(d.screen()))
+		}
+		if home := find(d.screen(), func(r *menuRow) bool { return strings.HasPrefix(r.title, "Семья «") }); home == nil {
+			t.Error("no family in the settings")
+		} else if pet := find(home.body, func(*picture) bool { return true }); pet == nil || pet.image.Resource.Name() != hamsterIcon(m).Name() {
+			t.Errorf("the family's hamster in the settings is not in mood %d", m)
+		}
+		d.tap("Как пользоваться")
+		d.want(texts(d.screen()), "не меньше "+want+" дохода")
+		d.tap("Записи")
+	}
+	papa.add(field{"Тип", "Доход"}, field{"Категория", "Зарплата"}, field{"Сумма", "1000"})
+	papa.add(field{"Категория", "Продукты"}, field{"Сумма", "750"})
+	goal(papa, "20%", moodPlus)
+
+	papa.choose("Цель накоплений", "30%")
+	goal(papa, "30%", moodNorm)
+	exchange(papa, mama)
+	goal(mama, "30%", moodNorm)
+
+	if err := mama.u.store.SetGoal(now().Format("2006-01"), 25); err != nil { // as a newer version may offer
+		t.Fatal(err)
+	}
+	exchange(papa, mama)
+	goal(papa, "25%", moodPlus)
+	papa.choose("Цель накоплений", "50%")
+	papa.restart()
+	goal(papa, "50%", moodNorm)
+
+	papa.allFamilies()
+	papa.tap("Добавить семью")
+	papa.way("")
+	papa.set(papa.item("Название семьи"), "Бабушка")
+	papa.tap("Добавить")
+	papa.add(field{"Тип", "Доход"}, field{"Категория", "Пенсия и пособия"}, field{"Сумма", "1000"})
+	papa.add(field{"Категория", "Здоровье"}, field{"Сумма", "750"})
+	goal(papa, "20%", moodPlus)
+}
+
+// TestE2EGoalLeavesPastMonths: another savings goal counts from the month it is picked in; the hamsters of the months before
+// stay as they were. Each month here saves a quarter.
+func TestE2EGoalLeavesPastMonths(t *testing.T) {
+	test.NewTempApp(t)
+	d := install(t, "Папа", family, "Русский")
+	quarter := func(month string) {
+		t.Helper()
+		clock(t, month+"-10")
+		d.restart()
+		d.add(field{"Тип", "Доход"}, field{"Дата", month + "-05"}, field{"Категория", "Зарплата"}, field{"Сумма", "1000"})
+		d.add(field{"Дата", month + "-05"}, field{"Категория", "Продукты"}, field{"Сумма", "750"})
+	}
+	want := func(month string, m mood) {
+		t.Helper()
+		d.tap("Записи")
+		d.showMonth(month)
+		d.wantMood(m, "Отложено 25%")
+	}
+	quarter("2026-02")
+	want("2026-02", moodPlus)
+	quarter("2026-03")
+	d.choose("Цель накоплений", "30%")
+	want("2026-03", moodNorm)
+	want("2026-02", moodPlus)
+	quarter("2026-04")
+	want("2026-04", moodNorm) // March's goal goes on
+	d.choose("Цель накоплений", "10%")
+	want("2026-04", moodPlus)
+	want("2026-03", moodNorm)
+	want("2026-02", moodPlus)
 }
 
 // TestE2EHistoryWithoutRates: the rate source began in March 2024. Roubles entered before leave the totals of a family that

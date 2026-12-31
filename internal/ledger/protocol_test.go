@@ -211,6 +211,9 @@ func TestWritesFieldsOldVersionsRead(t *testing.T) {
 	if err := s.SetMainCurrency("EUR"); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.SetGoal("2026-11", 30); err != nil {
+		t.Fatal(err)
+	}
 	dev := "device/" + mustDeviceID(t, s)
 	cells, err := s.All()
 	if err != nil {
@@ -225,7 +228,7 @@ func TestWritesFieldsOldVersionsRead(t *testing.T) {
 		{e.ID, "currency"}: "USD", {e.ID, "note"}: "аванс", {e.ID, "author"}: "Мама",
 		{gone.ID, "deleted"}: "1", {"rates/2026-11-05", "RUB"}: "92.5",
 		{dev, "name"}: "Мама", {dev, "seen"}: "2026-11-05",
-		{"settings", "main"}: "EUR",
+		{"settings", "main"}: "EUR", {"goals", "2026-11"}: "30",
 	} {
 		if got[k] != v {
 			t.Errorf("cell %v = %q, want %q", k, got[k], v)

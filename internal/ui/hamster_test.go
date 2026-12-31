@@ -20,20 +20,27 @@ import (
 func TestMonthMood(t *testing.T) {
 	for _, c := range []struct {
 		income, expense float64
+		goal            int
 		want            mood
 	}{
-		{0, 6093, moodMinus},
-		{100, 101, moodMinus},
-		{100, 100, moodCalm}, // broke even
-		{100, 96, moodCalm},
-		{100, 95, moodNorm}, // a twentieth saved
-		{100, 81, moodNorm},
-		{100, 80, moodPlus}, // a fifth saved
-		{150000, 52022, moodPlus},
-		{100, 0, moodPlus},
+		{0, 6093, 20, moodMinus},
+		{100, 101, 20, moodMinus},
+		{100, 100, 20, moodCalm}, // broke even
+		{100, 96, 20, moodCalm},
+		{100, 95, 20, moodNorm}, // a twentieth saved
+		{100, 81, 20, moodNorm},
+		{100, 80, 20, moodPlus}, // the goal reached
+		{150000, 52022, 20, moodPlus},
+		{100, 0, 20, moodPlus},
+		{100, 96, 10, moodCalm}, // next to nothing, whatever the goal
+		{100, 90, 10, moodPlus},
+		{100, 96, 3, moodPlus}, // a goal under that, as a newer version may offer
+		{100, 96, 50, moodCalm},
+		{100, 51, 50, moodNorm},
+		{100, 50, 50, moodPlus},
 	} {
-		if got := monthMood(c.income, c.expense); got != c.want {
-			t.Errorf("monthMood(%v, %v) = %v, want %v", c.income, c.expense, got, c.want)
+		if got := monthMood(c.income, c.expense, c.goal); got != c.want {
+			t.Errorf("monthMood(%v, %v, %v) = %v, want %v", c.income, c.expense, c.goal, got, c.want)
 		}
 	}
 }

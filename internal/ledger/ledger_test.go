@@ -702,6 +702,26 @@ func TestTotalsInMainCurrency(t *testing.T) {
 	}
 }
 
+// TestGoal: a goal holds from the month it was picked in to the next one's, 20 before the first. Any whole percent
+// stands, also one only a newer version offers, and what is none counts as not picked.
+func TestGoal(t *testing.T) {
+	s := newNode(t, testKey()).Store
+	if got, err := s.Goal("2026-12"); err != nil || got != 20 {
+		t.Errorf("before any pick Goal() = %d, %v, want 20", got, err)
+	}
+	if err := s.write(goals, map[string]string{"2025-12": "30", "2026-03": "100", "2026-04": "1",
+		"2026-05": "0", "2026-06": "101", "2026-07": "12.5", "2026-08": "много", "2026-10": "50",
+		"0": "70", "2026-10-05": "70", "2026-13": "70"}, true); err != nil {
+		t.Fatal(err)
+	}
+	for month, want := range map[string]int{"2025-11": 20, "2025-12": 30, "2026-02": 30, "2026-03": 100, "2026-04": 1,
+		"2026-05": 1, "2026-08": 1, "2026-09": 1, "2026-10": 50, "2027-01": 50} {
+		if got, err := s.Goal(month); err != nil || got != want {
+			t.Errorf("Goal(%s) = %d, %v, want %d", month, got, err, want)
+		}
+	}
+}
+
 // TestMonths: a year splits into its months; other years and deleted entries stay out.
 func TestMonths(t *testing.T) {
 	s := newNode(t, testKey()).Store
