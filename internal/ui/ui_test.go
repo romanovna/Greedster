@@ -636,8 +636,8 @@ func TestMissingText(t *testing.T) {
 		{"THB", 2, 3, "В THB без учёта 2 записей, в $ без учёта 3: курс ещё не загружен", "2 entries left out in THB, 3 in $: rate not loaded yet"},
 	} {
 		for l, want := range map[string]string{"ru": c.ru, "en": c.en} {
-			if language, mainCurrency = l, c.main; missingText(c.inMain, c.inUSD) != want {
-				t.Errorf("%s: %q, want %q", l, missingText(c.inMain, c.inUSD), want)
+			if language, mainCurrency = l, c.main; missingText(c.inMain, c.inUSD, "2026-12-01") != want {
+				t.Errorf("%s: %q, want %q", l, missingText(c.inMain, c.inUSD, "2026-12-01"), want)
 			}
 		}
 	}

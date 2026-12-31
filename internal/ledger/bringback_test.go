@@ -868,6 +868,9 @@ func TestReadable(t *testing.T) {
 	must(s.Import(es))
 	// Half a letter, as a damaged page may leave.
 	must(s.db.Exec(`UPDATE cells SET value = CAST(x'D0' AS TEXT) WHERE entity = ? AND field = 'category'`, es[0].ID))
+	if err := s.SetMainCurrency("EUR"); err != nil { // has no other half, though a currency
+		t.Fatal(err)
+	}
 	all := len(must(s.All())) - 2 // without it and its kind
 	if err := s.Close(); err != nil {
 		t.Fatal(err)

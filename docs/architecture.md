@@ -126,7 +126,7 @@ cells(entity, field, value, ts, device)   PRIMARY KEY (entity, field)
 | `family/accounts` | Account number → holder's name | PDF import |
 | `family/transfers` | Entry ID → payment between family accounts | PDF import |
 | `icons` | Category of the family's own, as stored → name of the icon chosen for it, empty once set back to its first letter | "Edit" on "Totals", category rename |
-| `settings` | `name`: the family's name, shown on every device in it; `currency`: the main currency its totals count in, RUB while unset or malformed. A version from before the field ignores it, passes it on and keeps showing ₽ | Settings, new family form |
+| `settings` | `name`: the family's name, shown on every device in it; `main`: the main currency its totals count in, RUB while unset or malformed. A version from before the field ignores it, passes it on and keeps showing ₽ | Settings, new family form |
 
 Encodings are frozen, because old versions keep and forward cells they do not understand:
 
@@ -172,7 +172,7 @@ The registry key is the one thing a copy still shares, and `Merge` detects a cop
 
 ### Device-local settings
 
-Each ledger's `meta` table holds what never syncs: `device_id`, `name` (who signs entries in that family), `family` (the family's code), `joined` (`1` if the device came into the family by its code), `currency` (of the entry last saved here, for the next one; not the main currency), `left` (the day the device left the family), `was` (the LAN keys of codes this device replaced in the last 7 days, a `hex-key day` line each; older lines are dropped when read). On Windows `family` and `was` are sealed (see [Other safeguards](#other-safeguards)). What belongs to the device whatever family is on screen sits in `device.db` beside the ledgers: `lang`, `week` (`monday` or `sunday`, the day weeks start on), `theme` (`light` or `dark`; empty for the system's), `lock` (`on` if the app opens only for the phone's owner), `peers`, `open` (the family on screen last), `tips` (the keys of the tips closed, separated by spaces; of a new version, its number), `release` (the latest version the app heard of), `asked` (the day it asked). Anything that must reach other devices is a cell.
+Each ledger's `meta` table holds what never syncs: `device_id`, `name` (who signs entries in that family), `family` (the family's code), `joined` (`1` if the device came into the family by its code), `currency` (of the entry last saved here, for the next one), `left` (the day the device left the family), `was` (the LAN keys of codes this device replaced in the last 7 days, a `hex-key day` line each; older lines are dropped when read). On Windows `family` and `was` are sealed (see [Other safeguards](#other-safeguards)). What belongs to the device whatever family is on screen sits in `device.db` beside the ledgers: `lang`, `week` (`monday` or `sunday`, the day weeks start on), `theme` (`light` or `dark`; empty for the system's), `lock` (`on` if the app opens only for the phone's owner), `peers`, `open` (the family on screen last), `tips` (the keys of the tips closed, separated by spaces; of a new version, its number), `release` (the latest version the app heard of), `asked` (the day it asked). Anything that must reach other devices is a cell.
 
 ### Reading
 

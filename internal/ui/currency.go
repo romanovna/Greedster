@@ -62,6 +62,6 @@ func currenciesWith(c string) []string {
 
 // amountRE finds a limit in a search: which side, how much and, if named, the main currency. Another's name stays a word.
 func amountRE() *regexp.Regexp {
-	words := cmp.Or(currencies[mainCurrency].words, strings.ToLower(mainCurrency))
-	return regexp.MustCompile(`(?:^|\s)((?:не|not|no)\s+)?(больше|более|свыше|дороже|от|меньше|менее|дешевле|до|over|above|more\s+than|at\s+least|from|to|under|below|less\s+than|at\s+most|up\s+to|>=|<=|>|<)(?:\s+чем)?\s*(\d{1,3}(?:(?:\s+|[.,])\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(к|k|тыс\p{L}*)?\s*(` + words + `)?\.?(?:\s|$)`)
+	words, sign := cmp.Or(currencies[mainCurrency].words, strings.ToLower(mainCurrency)), regexp.QuoteMeta(strings.ToLower(mainSign()))
+	return regexp.MustCompile(`(?:^|\s)((?:не|not|no)\s+)?(больше|более|свыше|дороже|от|меньше|менее|дешевле|до|over|above|more\s+than|at\s+least|from|to|under|below|less\s+than|at\s+most|up\s+to|>=|<=|>|<)(?:\s+чем)?\s*(?:` + sign + `\s*)?(\d{1,3}(?:(?:\s+|[.,])\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(к|k|тыс\p{L}*)?\s*(` + words + `)?\.?(?:\s|$)`)
 }

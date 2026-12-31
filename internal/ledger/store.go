@@ -983,10 +983,13 @@ func (s *Store) SetTitle(name string) error {
 	return s.write(settings, map[string]string{"name": name}, true)
 }
 
+// mainField is not "currency": readable takes one without an "amount" beside it for half of an entry's pair and drops it.
+const mainField = "main"
+
 // MainCurrency returns the currency the family counts its totals in: RUB until it picks one, or while a broken peer's
 // value is there.
 func (s *Store) MainCurrency() (string, error) {
-	c, err := setting(s.db, "currency")
+	c, err := setting(s.db, mainField)
 	if !isCurrency(c) {
 		c = "RUB"
 	}
@@ -995,7 +998,7 @@ func (s *Store) MainCurrency() (string, error) {
 
 // SetMainCurrency picks the currency of the totals on every device of the family.
 func (s *Store) SetMainCurrency(c string) error {
-	return s.write(settings, map[string]string{"currency": c}, true)
+	return s.write(settings, map[string]string{mainField: c}, true)
 }
 
 // Get reads a setting of this device in this ledger. They are never synced.

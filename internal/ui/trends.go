@@ -95,6 +95,17 @@ func (u *ui) showTrends(months map[string]ledger.Totals) {
 	tabs[u.scale].setActive(true)
 	s := u.sections[sectionTrends]
 	s.Objects = slices.Insert(s.Objects, 0, row)
+	never := 0 // entries no rate will come for, which the line under the header counts for the month on screen alone
+	for m, t := range months {
+		if m >= u.firstSpan().Format("2006-01") && m+"-01" < ledger.RatesFrom {
+			never += t.Missing
+		}
+	}
+	if never > 0 {
+		said := widget.NewRichText(line(missingText(never, never, ""), theme.ColorNameWarning, theme.SizeNameCaptionText, false))
+		said.Wrapping = fyne.TextWrapWord
+		s.Objects = slices.Insert(s.Objects, 1, fyne.CanvasObject(said))
+	}
 }
 
 // changes says what made the span on screen cost more or less than the one before: the categories whose spending moved
@@ -158,7 +169,7 @@ func (u *ui) changes(months map[string]ledger.Totals) fyne.CanvasObject {
 		said += ", " + tr("за те же дни")
 	}
 	if cur.Missing > 0 {
-		said += " · " + missingText(cur.Missing, cur.Missing)
+		said += " · " + missingText(cur.Missing, cur.Missing, start.Format(time.DateOnly))
 	}
 	head := widget.NewRichText(caption(said))
 	head.Wrapping = fyne.TextWrapWord

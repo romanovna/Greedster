@@ -72,6 +72,9 @@ func TestParseQuery(t *testing.T) {
 		{main: "EUR", in: "больше 500 ₽", words: "₽", min: 50001},
 		{main: "USD", in: "до 20 $", max: 2000},
 		{main: "USD", in: "over 20 dollars in October", min: 2001, from: "2026-10-01", to: "2026-10-31"},
+		{main: "USD", in: "over $1,200.50 in October", min: 120051, from: "2026-10-01", to: "2026-10-31"},
+		{main: "EUR", in: "до €5", max: 500},
+		{in: "больше $20", words: "больше $20"},
 		{main: "CZK", in: "больше 500 Kč", min: 50001}, // its K is no thousand
 		{main: "CZK", in: "больше 500 крон", min: 50001},
 		{main: "THB", in: "больше 500 бат", min: 50001},

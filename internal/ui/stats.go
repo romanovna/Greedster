@@ -164,7 +164,7 @@ func (u *ui) showTotals(months, bases map[string]ledger.Totals) {
 	head(u.expense, tr("Расходы"), line(money(t.Expense.Main), colorNameExpense, "", true), t.Expense.USD)
 	for _, m := range u.missing {
 		setVisible(m, t.MissingUSD != 0)
-		setLines(m, line(missingText(t.Missing, t.MissingUSD), theme.ColorNameWarning, theme.SizeNameCaptionText, false))
+		setLines(m, line(missingText(t.Missing, t.MissingUSD, u.month.Format(time.DateOnly)), theme.ColorNameWarning, theme.SizeNameCaptionText, false))
 	}
 	var lastMonth, lastBase ledger.Totals
 	if moodForecast { // the rest of a running month as the month before went on from this day; 0 for a past month
@@ -644,7 +644,7 @@ func (u *ui) categoryFacts(kind, category string, es []ledger.Entry, own, total 
 		return container.NewBorder(nil, nil, chip, nil, widget.NewRichText(caption(tr("Нет данных"))))
 	}
 	if m.Main == 0 { // none of es has a rate yet: nothing to compare
-		sum := widget.NewRichText(line(inOwn(es), color, theme.SizeNameHeadingText, true), caption(tr("курс ещё не загружен")))
+		sum := widget.NewRichText(line(inOwn(es), color, theme.SizeNameHeadingText, true), caption(noRate(es[len(es)-1].Date))) // the oldest
 		return container.NewBorder(nil, nil, chip, nil, sum)
 	}
 	tiles := container.NewGridWithRows(1)

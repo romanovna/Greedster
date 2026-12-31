@@ -159,7 +159,7 @@ func (q *query) matches(c candidate) (ok, guess bool) {
 	}
 	if q.limits != "" {
 		// One without any rate to compare by stays, named as left out of the sum.
-		if v := int64(math.Round(100 * c.worth.Guess)); v != 0 && (v < q.min || q.max > 0 && v > q.max) {
+		if v := int64(math.Round(100 * c.worth.Guess)); c.worth.Guess != 0 && (v < q.min || q.max > 0 && v > q.max) {
 			return false, false
 		}
 	}

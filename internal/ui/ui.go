@@ -1139,7 +1139,13 @@ func (u *ui) find(text string) {
 		lines = append(lines, caption(fmt.Sprintf(tr("из них в «Прочем» %d на %s"), len(guessed), money(out+in))))
 	}
 	if missing += unpaid; missing > 0 {
-		lines = append(lines, caption(missingText(missing, missing)))
+		oldest := "" // found has the newest first
+		for _, c := range found {
+			if c.worth.Main == 0 {
+				oldest = c.e.Date
+			}
+		}
+		lines = append(lines, caption(missingText(missing, missing, oldest)))
 	}
 	setLines(u.found, lines...)
 	if over == periodMonth {

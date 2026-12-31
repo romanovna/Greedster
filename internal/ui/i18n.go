@@ -149,6 +149,7 @@ var en = map[string]string{
 	"В $ без учёта %s":                          "%s left out in $",
 	"%s без учёта %s":                           "%s without %s",
 	"курс ещё не загружен":                      "rate not loaded yet",
+	"курсов до 6 марта 2024 нет":                "no rates before 6 March 2024",
 	"В %s без учёта %s, в $ без учёта %d":       "%[2]s left out in %[1]s, %[3]d in $",
 	"укажите категорию":                         "choose a category",
 	"1234,50":                                   "1234.50",
@@ -587,10 +588,18 @@ func records(n int) string {
 	return fmt.Sprintf("%d записей", n)
 }
 
-// missingText says how many entries the sums in the main currency and those in $ leave out; beside a sum in the main one
-// alone both are its count.
-func missingText(inMain, inUSD int) string {
-	return leftOut(inMain, inUSD) + ": " + tr("курс ещё не загружен")
+// missingText says how many entries the sums in the main currency and those in $ leave out, the first of them dated since,
+// and why; beside a sum in the main one alone both are its count.
+func missingText(inMain, inUSD int, since string) string {
+	return leftOut(inMain, inUSD) + ": " + noRate(since)
+}
+
+// noRate says why an entry of date has no rate: it is still to come, or never will as the source began at ledger.RatesFrom.
+func noRate(date string) string {
+	if date < ledger.RatesFrom {
+		return tr("курсов до 6 марта 2024 нет")
+	}
+	return tr("курс ещё не загружен")
 }
 
 // leftOut is missingText without the reason, for a narrow place.
