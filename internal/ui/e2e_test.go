@@ -882,9 +882,10 @@ func TestE2EOwnIcon(t *testing.T) {
 	}
 }
 
-// TestE2EHamsterMood: the header's hamster is the month's balance: fat with a wide smile when a fifth of income or more
-// is saved, winking when less, calm by its one coin when next to nothing, thin when spending outran income, asleep on an
-// empty month. A running month goes by its forecast: the rest of it as the month before went on from the same day.
+// TestE2EHamsterMood: the header's hamster is the month's balance: fat with a wide smile when the savings goal, a fifth of
+// income by default, is reached, winking when less is saved, calm by its one coin when next to nothing, thin when spending
+// outran income, asleep on an empty month. A running month goes by its forecast: the rest of it as the month before went on
+// from the same day.
 func TestE2EHamsterMood(t *testing.T) {
 	test.NewTempApp(t)
 	d := install(t, "Папа", family, "Русский")
@@ -896,7 +897,9 @@ func TestE2EHamsterMood(t *testing.T) {
 	d.add(field{"Тип", "Доход"}, field{"Дата", "2025-02-05"}, field{"Категория", "Зарплата"}, field{"Сумма", "10000"})
 	d.add(field{"Дата", "2025-02-05"}, field{"Категория", "Продукты"}, field{"Сумма", "1000"})
 	d.wantMood(moodPlus, "Отложено 90%")
-	d.add(field{"Дата", "2025-02-20"}, field{"Категория", "Продукты"}, field{"Сумма", "8500"})
+	d.add(field{"Дата", "2025-02-20"}, field{"Категория", "Продукты"}, field{"Сумма", "7040"})
+	d.wantMood(moodNorm, "Отложено 19%") // 19.6: "20%" would say that the goal is reached
+	d.add(field{"Дата", "2025-02-20"}, field{"Категория", "Продукты"}, field{"Сумма", "1460"})
 	d.wantMood(moodNorm, "Отложено 5%")
 	if strings.Contains(d.u.moodText.String(), "к концу месяца") {
 		t.Error("a past month is called a forecast")

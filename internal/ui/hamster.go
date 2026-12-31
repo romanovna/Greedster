@@ -26,12 +26,12 @@ func monthMood(income, expense float64, goal int) mood {
 	switch saved := income - expense; {
 	case saved < 0:
 		return moodMinus
+	case saved >= income*float64(goal)/100:
+		return moodPlus
 	case saved < income/20: // broke even, more or less: nothing to wink about
 		return moodCalm
-	case saved < income*float64(goal)/100:
-		return moodNorm
 	}
-	return moodPlus
+	return moodNorm
 }
 
 // Colours of Icon.svg; the hamster keeps them in both themes, like the icon.

@@ -38,6 +38,7 @@ func (u *ui) settingsMenu() {
 	inUse, _ := u.store.Goal()          // on error the default
 	if !slices.Contains(goals, inUse) { // one only a newer version offers
 		goals = append(goals, inUse)
+		slices.Sort(goals)
 	}
 	for _, g := range goals {
 		percents = append(percents, fmt.Sprintf("%d%%", g))

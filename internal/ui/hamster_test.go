@@ -34,6 +34,7 @@ func TestMonthMood(t *testing.T) {
 		{100, 0, 20, moodPlus},
 		{100, 96, 10, moodCalm}, // next to nothing, whatever the goal
 		{100, 90, 10, moodPlus},
+		{100, 96, 3, moodPlus}, // a goal under that, as a newer version may offer
 		{100, 96, 50, moodCalm},
 		{100, 51, 50, moodNorm},
 		{100, 50, 50, moodPlus},

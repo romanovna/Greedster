@@ -359,7 +359,8 @@ func (u *ui) showMood(income, expense float64, forecast bool) {
 	case moodMinus:
 		lines = append(lines, line(tr("В минусе"), "", theme.SizeNameCaptionText, true))
 	case moodCalm, moodNorm, moodPlus:
-		lines = append(lines, line(fmt.Sprintf(tr("Отложено %.0f%%"), 100*(income-expense)/income), "", theme.SizeNameCaptionText, true))
+		saved := math.Floor(100 * (income - expense) / income) // down, or 19.6% would read as a goal of 20% reached
+		lines = append(lines, line(fmt.Sprintf(tr("Отложено %.0f%%"), saved), "", theme.SizeNameCaptionText, true))
 	}
 	if forecast && len(lines) > 0 {
 		lines = append(lines, caption(tr("к концу месяца")))
