@@ -810,7 +810,9 @@ func TestBringBackRescues(t *testing.T) {
 			}
 		}
 		device = must(s.Get("device_id"))
-		return errors.Join(err, s.Delete(id(1499)), s.write("device/"+device, map[string]string{"seen": "2026-12-20"}, false))
+		err = errors.Join(err, s.Delete(id(1499)), s.write("device/"+device, map[string]string{"seen": "2026-12-20"}, false))
+		_, verr := s.db.Exec(`VACUUM`) // leaves no free page: SQLite does not notice junk in one, as it holds no data
+		return errors.Join(err, verr)
 	})
 	for i := range 19 {
 		n := 2 + i*(len(raw)/page-3)/19
@@ -822,6 +824,9 @@ func TestBringBackRescues(t *testing.T) {
 		h, f := reopen(t, dir)
 		if _, err := os.Stat(left); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("an unfinished journal stays: %v", err)
+		}
+		if f == nil {
+			t.Fatalf("page %d opened as whole: %v", n, quickCheck(h.Ledgers[0].db))
 		}
 		ready(t, f)
 		s, err := h.BringBack(f)

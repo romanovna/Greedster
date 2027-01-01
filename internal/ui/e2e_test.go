@@ -699,7 +699,8 @@ func TestE2EDockRowStaysBlank(t *testing.T) {
 	}
 }
 
-// TestE2ELongPressSaves: on a phone a slow finger makes a tap on Save a long press. It still saves.
+// TestE2ELongPressSaves: on a phone a slow finger makes a tap on Save a long press. It still saves, and the form's other
+// buttons do what they say too.
 func TestE2ELongPressSaves(t *testing.T) {
 	test.NewTempApp(t)
 	d := install(t, "Папа", family, "Русский")
@@ -726,6 +727,14 @@ func TestE2ELongPressSaves(t *testing.T) {
 	if d.w.Canvas().Overlays().Top() != nil {
 		t.Error("a long press on Cancel left the form open")
 	}
+
+	d.open("Жильё")
+	press("") // the trash has no words
+	d.want(strings.Join(d.screenTexts(), " "), "Удалить запись?")
+	d.tap("Нет")
+	press("Дублировать")
+	d.want(strings.Join(d.screenTexts(), " "), "Новая запись")
+	d.tap("Отмена")
 
 	// A busy app gets to more taps on Save before the turn of the long press comes: still one entry.
 	defer func(f func(func())) { nextTurn = f }(nextTurn)
@@ -4593,8 +4602,8 @@ func TestE2EDayFeed(t *testing.T) {
 
 	d.open("Транспорт")
 	d.set(d.item("Заметка"), "такси")
-	bin := func() *widget.Button {
-		return find(d.w.Canvas().Overlays().Top(), func(b *widget.Button) bool { return b.Icon != nil && strings.Contains(b.Icon.Name(), "delete") })
+	bin := func() *formButton {
+		return find(d.w.Canvas().Overlays().Top(), func(b *formButton) bool { return b.Icon != nil && strings.Contains(b.Icon.Name(), "delete") })
 	}
 	title := find(d.w.Canvas().Overlays().Top(), func(l *widget.Label) bool { return l.Text == "Изменить запись" })
 	if b := bin(); at(b).X < at(title).X+title.MinSize().Width || at(b).Y < at(title).Y || at(b).X+b.Size().Width > 360 {
