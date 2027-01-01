@@ -409,7 +409,7 @@ What each screen shows is in the code. Here is what a change to them must not br
 - A form that cannot save, as on a full disk, stays open as filled under the error, and the next Save finishes what the first began: an entry saved without its monthly rule is then edited, not added again.
 - Escape, and Back on a phone, closes what is on top as its own Cancel does. Fyne gives a key only to the widget in focus, so the search and the fields of dialogs are types of our own that pass these keys on (`internal/ui/keys.go`), and every dialog opens through `openDialog`. What Fyne opens over its file dialogs by itself, `fileWindow` makes close the same way. With nothing to close, Back goes through the pages seen, then leaves the app (`goBack`).
 - The status in the dock shows only when there is something to say (`status.go`). A success with one device never hides a problem with another.
-- Swiping between pages exists only in a phone's build: Fyne drops a click whose mouse moves over anything that takes drags.
+- Swiping, across the header to another month and under it to another page, exists only in a phone's build: Fyne drops a click whose mouse moves over anything that takes drags.
 - The theme (`theme.go`) takes the icon's blue for accents, gold for income and pink for spending: colour-blind readers tell those apart, unlike green and red. The hamster (`hamster.go`) is SVG of filled shapes only: Fyne keeps stroke widths unscaled and drops `<text>`, `scale()` and `fill-rule`.
 - UI strings are written in Russian and translated through one English table in `internal/ui/i18n.go`. Fyne's own words come from `fyne.ru.json` and `fyne.en.json` beside it (`translateFyne`), and those of its file dialogs that no translation reaches from `fileWindow`.
 

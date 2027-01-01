@@ -379,7 +379,8 @@ func (u *ui) layout() fyne.CanvasObject {
 	u.bar = u.monthBar()
 	pet := container.NewVBox(u.pet, u.moodText)
 	hero := container.NewBorder(nil, nil, nil, pet, container.NewVBox(u.balance, container.NewGridWithColumns(2, u.income, u.expense)))
-	u.hero = container.NewStack(heroBackground(), u.offSides(container.NewPadded(container.NewThemeOverride(hero, heroTheme{}))))
+	months := newTurner(container.NewStack(heroBackground(), u.offSides(container.NewPadded(container.NewThemeOverride(hero, heroTheme{})))), u.turnMonth)
+	u.hero = months
 	sides := layout.NewCustomPaddedLayout(0, 0, theme.Padding(), theme.Padding())
 	u.tips = [2]*fyne.Container{container.NewVBox(), container.NewVBox()}
 	header := container.New(layout.NewCustomPaddedVBoxLayout(0), u.hero, u.offSides(container.New(sides, u.missing[0])), u.offSides(container.NewStack(u.tips[0]))) // the stack drops its room once hidden
@@ -429,7 +430,7 @@ func (u *ui) layout() fyne.CanvasObject {
 	u.up = newUp(tr("Наверх"), func() { u.toTop(u.page) })
 	entries := container.NewVBox(u.shelfRow, u.search, u.hints, u.scopeRow, u.overRow, u.found, u.spreadBox, u.list, container.New(dockSpace{u.dock, u.up}))
 	feed := u.newPage(container.NewBorder(header, nil, nil, nil, u.offSides(offEdges(panel(container.NewStack(entries, u.empty))))))
-	shelf.page, u.list.page = feed, feed
+	shelf.page, months.page, u.list.page = feed, feed, feed
 	totals := u.newPage(u.offSides(container.NewPadded(container.NewVBox(u.missing[1], u.tips[1], u.newSections(), container.New(dockSpace{u.dock, u.up})))))
 	u.pages = [3]*container.Scroll{
 		feed,

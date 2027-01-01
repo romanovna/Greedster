@@ -2742,12 +2742,14 @@ func TestE2EDock(t *testing.T) {
 }
 
 // swipe draws a finger over page i in steps, as a phone reports it.
-func (d *device) swipe(i int, steps ...fyne.Delta) {
-	p := d.u.pages[i].Content.(*swiper)
+func (d *device) swipe(i int, steps ...fyne.Delta) { swipe(d.u.pages[i].Content, steps...) }
+
+func swipe(over fyne.CanvasObject, steps ...fyne.Delta) {
+	s := over.(*swiper)
 	for _, by := range steps {
-		p.drag(by)
+		s.drag(by)
 	}
-	p.dragEnd()
+	s.dragEnd()
 }
 
 // TestE2EBack: with nothing to close, Back on a phone goes over the pages seen, the last one first, and leaves the app only
@@ -2840,7 +2842,7 @@ func TestE2EHamsterReacts(t *testing.T) {
 }
 
 // TestE2ESwipe: a finger across Entries turns to Totals and back, one along them scrolls, however it bends on the way,
-// and the shelf of categories keeps the ones across for itself.
+// and the shelf of categories keeps the ones across for itself. Across the header it goes to another month.
 func TestE2ESwipe(t *testing.T) {
 	test.NewTempApp(t)
 	d := install(t, "Папа", family, "Русский")
@@ -2891,6 +2893,34 @@ func TestE2ESwipe(t *testing.T) {
 	if shelf.Offset.X != 180 || d.u.pages[0].Offset.Y != 150 {
 		t.Errorf("a finger up the shelf took it to %.0f and the page to %.0f, want 180 and 150", shelf.Offset.X, d.u.pages[0].Offset.Y)
 	}
+
+	swipe(d.u.hero, down, down)
+	if y := d.u.pages[0].Offset.Y; y != 230 {
+		t.Errorf("a finger up the balance took the page to %.0f, want 230", y)
+	}
+	month := func(when, want string) {
+		t.Helper()
+		if d.u.title.Text != want {
+			t.Errorf("%s: %s, want %s", when, d.u.title.Text, want)
+		}
+	}
+	d.showMonth("2026-04")
+	swipe(d.u.hero, left, left, left, left, left)
+	month("left on the balance", "Май 2026")
+	swipe(d.u.hero, left)
+	month("a finger that hardly moved on the balance", "Май 2026")
+	swipe(d.u.hero, left, left, fyne.NewDelta(15, 0), left) // a finger that trembles where it turns the month
+	swipe(d.u.hero, left, left)
+	month("left on the balance twice more", "Июль 2026")
+	swipe(d.u.bar, right, right)
+	month("right on the month's name", "Июнь 2026")
+	swipe(d.u.bar, down, down)
+	month("down the month's name", "Июнь 2026")
+	at("across the header", 0)
+	d.tap("Итоги")
+	swipe(d.u.bar, right, right)
+	month("right on the month's name over Totals", "Май 2026")
+	at("across the month's name over Totals", 1)
 }
 
 // TestE2EPickMonth: with the entries scrolled far down another month is still a tap or two away: the arrows, or the name
