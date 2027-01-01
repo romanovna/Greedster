@@ -59,7 +59,7 @@ func (u *ui) guide() (entries, totals, family []tip) {
 		{"", "", hamsterIcon(moodPlus), tr("Хомяк"), fmt.Sprintf(tr("Показывает, чем закончится месяц: грустит, если расходы превысят доходы, и доволен, если останется не меньше %d%% дохода. Эту цель можно сменить в настройках."), goal), "", list},
 	}
 	if Scan != nil {
-		entries = slices.Insert(entries, 1, tip{"", categoryColors[5], theme.MediaPhotoIcon(), tr("Записать по чеку"), tr("Нажмите в новой записи значок камеры и наведите её на чек: сумма и дата впишутся сами."), "", u.addFromDock})
+		entries = slices.Insert(entries, 1, tip{"", categoryColors[5], theme.MediaPhotoIcon(), tr("Записать по чеку"), tr("Нажмите в новой записи «Сканировать чек» и наведите камеру на чек: сумма и дата впишутся сами."), "", u.addFromDock})
 	}
 	totals = []tip{
 		{"overview", categoryColors[0], chartIcon, tr("Обзор"), tr("Доходы и расходы в сравнении с прошлым месяцем и с этим же месяцем год назад. Ниже видно, сколько осталось до обычных расходов."), "", section(sectionOverview)},

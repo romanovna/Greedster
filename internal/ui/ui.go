@@ -1301,7 +1301,7 @@ func (u *ui) edit(e ledger.Entry) {
 				hint("")
 			}
 		}
-		corner = widget.NewButtonWithIcon("", theme.MediaPhotoIcon(), func() {
+		corner = newFormButton(tr("Сканировать чек"), theme.MediaPhotoIcon(), func() {
 			u.scanReceipt(func(r ledger.Entry, check string) {
 				kind.SetSelected(kinds[0])
 				if r.Kind == ledger.Income {
