@@ -17,6 +17,7 @@ const (
 	moodNorm                // saved less than the family's goal: winks over a few coins
 	moodPlus                // reached the goal: fat, laughs over a heap of them
 	moodSleep               // nothing entered this month, or several currencies and an entry with no rate at all: asleep, no coins
+	moodWork                // a quarter not closed yet: does its books, glasses on
 	moodWorried             // sync stopped, or a device runs another version
 )
 
@@ -96,6 +97,14 @@ func bar(x0, y0, x1, y1, t float64, fill string) string {
 	return band(point{x0, y0}, point{(x0 + x1) / 2, (y0 + y1) / 2}, point{x1, y1}, t, fill)
 }
 
+// ring is a circle of radius out with a hole of radius in, whose outline runs the other way: Fyne knows no evenodd.
+func ring(x, y, out, in float64, fill string) string {
+	half := func(r float64, way int) string { // two arcs round, from the left
+		return fmt.Sprintf("M%.1f %.1fA%.1f %.1f 0 1 %d %.1f %.1fA%.1f %.1f 0 1 %d %.1f %.1fZ", x-r, y, r, r, way, x+r, y, r, r, way, x-r, y)
+	}
+	return fmt.Sprintf(`<path d="%s%s" fill="%s"/>`, half(out, 1), half(in, 0), fill)
+}
+
 func circle(x, y, r float64, fill string) string {
 	return fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>`, x, y, r, fill)
 }
@@ -107,9 +116,10 @@ func ellipse(x, y, rx, ry float64, fill string) string {
 // look is how the hamster is drawn.
 type look struct {
 	full, slim           float64 // how full its cheeks are and how wide its skull is
-	pose                 string  // lies, stands by its last coin, or behind coins: few, heap
+	pose                 string  // lies, stands by its last coin, behind coins: few, heap, or writes in its ledger
 	eyes, mouth          string  // eyes: dots, wink, other (the other eye winks), happy, big, gold, shut; mouth: smile, open, sad, oh, flat, still
 	brows, drop, zzz     bool
+	glasses              bool
 	tears, hearts, coins int // how far they have come, 1 or 2: a tear down the cheek, hearts and coins up beside the head; 0 without
 }
 
@@ -119,6 +129,7 @@ var looks = map[mood]look{
 	moodNorm:    {full: 0.8, slim: 1, pose: "few", eyes: "wink", mouth: "smile"},
 	moodPlus:    {full: 1.5, slim: 1, pose: "heap", eyes: "happy", mouth: "open"},
 	moodSleep:   {full: 0.8, slim: 1, pose: "lies", eyes: "shut", mouth: "still", zzz: true},
+	moodWork:    {full: 0.8, slim: 1, pose: "writes", eyes: "dots", mouth: "still", glasses: true},
 	moodWorried: {full: 0.8, slim: 0.9, eyes: "dots", mouth: "oh", brows: true, drop: true},
 }
 
@@ -163,7 +174,23 @@ func goldCoins(r float64, at ...[3]float64) string {
 	return b.String()
 }
 
-// hamster draws l, 400 by 300, in layers from the back: only the head moves when the hamster reacts.
+// ledgerBook is an open ledger, the third line of its right page still to be written, beside the coins counted already.
+func ledgerBook() string {
+	const cover, ink = "#5c7cfa", "#ced4da"
+	book := `<path d="M60 218C106 207 162 209 200 223C238 209 294 207 340 218L352 288C298 277 238 279 200 292C162 279 102 277 48 288Z" fill="` + cover + `"/>` +
+		`<path d="M73 220C112 211 162 213 198 227L198 283C158 271 108 269 63 279Z" fill="#fff"/><path d="M327 220C288 211 238 213 202 227L202 283C242 271 292 269 337 279Z" fill="#fff"/>`
+	for i := range 3 {
+		y := 231 + 13*float64(i)
+		book += band(point{84 - 3*float64(i), y}, point{130, y - 5}, point{182, y + 7}, 5, ink)
+		if i < 2 { // the third it writes now
+			book += band(point{218, y + 7}, point{268, y - 5}, point{314 + 3*float64(i), y}, 5, ink)
+		}
+	}
+	return book + goldCoins(21, [3]float64{28, 262, 0}, [3]float64{28, 248, 20}, [3]float64{28, 234, 40})
+}
+
+// hamster draws l, 400 by 300, in layers from the back: only the head moves when the hamster reacts, and the hand of one
+// that writes.
 func hamster(l look) (behind, head, before string) {
 	switch l.pose {
 	case "lies":
@@ -180,6 +207,11 @@ func hamster(l look) (behind, head, before string) {
 			[3]float64{98, 238, 10}, [3]float64{304, 240, -12}, [3]float64{148, 242, 6}, [3]float64{254, 238, -8}, [3]float64{202, 240, 14},
 			[3]float64{46, 264, -8}, [3]float64{354, 266, 12}, [3]float64{124, 266, -12}, [3]float64{280, 264, 8}, [3]float64{228, 267, -4}, [3]float64{176, 265, 6}, [3]float64{84, 267, 14}, [3]float64{322, 267, -14}) +
 			paw(118, 206, 8) + paw(282, 206, -8)
+	case "writes":
+		behind = ellipse(200, 210, 66, 50, hamShade) + ellipse(200, 210, 62, 46, hamFur) + ellipse(200, 216, 40, 36, hamCream) + ledgerBook() + paw(98, 222, 10)
+		head = placed(200, 112, 0.98, 0, face(l))
+		pencil := `<path d="M0 0L16 -6L16 6Z" fill="#f3d9b1"/><path d="M0 0L7 -2.6L7 2.6Z" fill="` + hamInk + `"/>` + bar(21, 0, 66, 0, 12, hamGold) + bar(68, 0, 74, 0, 12, hamNose)
+		before = placed(222, 263, 1, -58, pencil) + paw(241, 235, -20)
 	default:
 		behind = ellipse(200, 246, 62, 42, hamShade) + ellipse(200, 246, 58, 38, hamFur) + ellipse(200, 250, 36, 32, hamCream) + paw(168, 246, 20) + paw(232, 246, -20)
 		head = placed(200, 134, 1.06, 0, face(l))
@@ -262,6 +294,13 @@ func face(l look) string {
 	if l.drop {
 		add(drop(108, -112, 1.4))
 	}
+	if l.glasses {
+		const rim = "#5c7cfa"
+		for _, k := range sides {
+			add(ring(k*45*w, -9, 32, 26, rim), bar(k*(45*w+31), -14, k*(45*w+48), -20, 6, rim))
+		}
+		add(band(point{-14, -14}, point{0, -21}, point{14, -14}, 6, rim))
+	}
 
 	add(ellipse(0, 14, 10, 7.5, hamNose))
 	switch l.mouth {
@@ -298,6 +337,14 @@ func heart(x, y, r float64) string {
 // hamsterIcon is the head alone in mood m, to be told in a row of text.
 func hamsterIcon(m mood) fyne.Resource {
 	return hamsterSVG(fmt.Sprintf("hamster-%d", m), 264, 264, placed(132, 134, 1, 0, face(looks[m])))
+}
+
+// builderIcon is the head in a hard hat, for what it has built: a new version of the app.
+func builderIcon() fyne.Resource {
+	hat := fmt.Sprintf(`<path d="M-72 -56C-72 -112 -38 -140 0 -140C38 -140 72 -112 72 -56Z" fill="%s"/><path d="M-66 -60C-66 -106 -35 -133 0 -133C35 -133 66 -106 66 -60Z" fill="%s"/>`, hamRim, hamGold) +
+		bar(0, -134, 0, -72, 22, hamRim) + bar(0, -134, 0, -72, 15, hamShine) +
+		band(point{-86, -52}, point{0, -72}, point{86, -52}, 17, hamRim) + band(point{-84, -54}, point{0, -74}, point{84, -54}, 10, hamShine)
+	return hamsterSVG("hamster-builder", 264, 264, placed(132, 154, 0.98, 0, face(look{full: 0.8, slim: 1, eyes: "dots", mouth: "smile"})+hat))
 }
 
 // hamsterSVG is what is drawn on a sheet of width by height, as an SVG resource; Fyne caches its raster by name and size.

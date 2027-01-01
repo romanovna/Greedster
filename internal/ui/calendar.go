@@ -215,6 +215,7 @@ func (u *ui) showDay(date string) {
 		if !open {
 			return
 		}
+		u.from = time.Time{} // the day is in the month on screen
 		u.showPage(0)
 		u.scope = nil // a row tapped on Totals would hide the day's other entries
 		u.closeSearch()

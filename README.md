@@ -48,6 +48,7 @@ In order: you spend more than you earn, you save next to nothing, you save a lit
 
 - Entries in RUB, USD, EUR, CZK, THB and PHP, with totals in any one of them and in $.
 - This month against last month and the same month last year, a forecast for the end of the month, and trends over the years.
+- How each quarter closed: in the black or in the red, and whether you reached your savings goal.
 - Monthly entries, such as rent, that add themselves.
 - Categories of your own, and several families on one device.
 - Encryption: only a device with your family code can read what your devices send each other.

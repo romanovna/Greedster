@@ -2695,12 +2695,14 @@ func TestE2EDock(t *testing.T) {
 }
 
 // swipe draws a finger over page i in steps, as a phone reports it.
-func (d *device) swipe(i int, steps ...fyne.Delta) {
-	p := d.u.pages[i].Content.(*swiper)
+func (d *device) swipe(i int, steps ...fyne.Delta) { swipe(d.u.pages[i].Content, steps...) }
+
+func swipe(over fyne.CanvasObject, steps ...fyne.Delta) {
+	s := over.(*swiper)
 	for _, by := range steps {
-		p.drag(by)
+		s.drag(by)
 	}
-	p.dragEnd()
+	s.dragEnd()
 }
 
 // TestE2EBack: with nothing to close, Back on a phone goes over the pages seen, the last one first, and leaves the app only
@@ -2793,7 +2795,7 @@ func TestE2EHamsterReacts(t *testing.T) {
 }
 
 // TestE2ESwipe: a finger across Entries turns to Totals and back, one along them scrolls, however it bends on the way,
-// and the shelf of categories keeps the ones across for itself.
+// and the shelf of categories keeps the ones across for itself. Across the header it goes to another month.
 func TestE2ESwipe(t *testing.T) {
 	test.NewTempApp(t)
 	d := install(t, "Папа", family, "Русский")
@@ -2844,6 +2846,34 @@ func TestE2ESwipe(t *testing.T) {
 	if shelf.Offset.X != 180 || d.u.pages[0].Offset.Y != 150 {
 		t.Errorf("a finger up the shelf took it to %.0f and the page to %.0f, want 180 and 150", shelf.Offset.X, d.u.pages[0].Offset.Y)
 	}
+
+	swipe(d.u.hero, down, down)
+	if y := d.u.pages[0].Offset.Y; y != 230 {
+		t.Errorf("a finger up the balance took the page to %.0f, want 230", y)
+	}
+	month := func(when, want string) {
+		t.Helper()
+		if d.u.title.Text != want {
+			t.Errorf("%s: %s, want %s", when, d.u.title.Text, want)
+		}
+	}
+	d.showMonth("2026-04")
+	swipe(d.u.hero, left, left, left, left, left)
+	month("left on the balance", "Май 2026")
+	swipe(d.u.hero, left)
+	month("a finger that hardly moved on the balance", "Май 2026")
+	swipe(d.u.hero, left, left, fyne.NewDelta(15, 0), left) // a finger that trembles where it turns the month
+	swipe(d.u.hero, left, left)
+	month("left on the balance twice more", "Июль 2026")
+	swipe(d.u.bar, right, right)
+	month("right on the month's name", "Июнь 2026")
+	swipe(d.u.bar, down, down)
+	month("down the month's name", "Июнь 2026")
+	at("across the header", 0)
+	d.tap("Итоги")
+	swipe(d.u.bar, right, right)
+	month("right on the month's name over Totals", "Май 2026")
+	at("across the month's name over Totals", 1)
 }
 
 // TestE2EPickMonth: with the entries scrolled far down another month is still a tap or two away: the arrows, or the name
@@ -3922,18 +3952,18 @@ func TestE2EDynamics(t *testing.T) {
 	}
 
 	// What each of April 2025 to March 2026 kept back: June 2025 spent 10 000 with no income, the third month.
-	stash := find(papa.card("Хомячий запас"), func(c *fyne.Container) bool { p, ok := c.Layout.(*plot); return ok && p.w == 12 })
-	if stash == nil {
-		t.Fatal("no hamster's stash chart")
+	balance := find(papa.card("Баланс по месяцам"), func(c *fyne.Container) bool { p, ok := c.Layout.(*plot); return ok && p.w == 12 })
+	if balance == nil {
+		t.Fatal("no chart of the balance by month")
 	}
 	var saved []float32
-	for _, m := range stash.Layout.(*plot).marks {
+	for _, m := range balance.Layout.(*plot).marks {
 		if m.x1 > m.x0 && m.y0 == 0 && m.x1-m.x0 == 1 { // a month's bar, not a hairline across the plot
 			saved = append(saved, m.y1)
 		}
 	}
 	if want := []float32{0, 0, -10000, 0, 0, 0, 0, 0, 0, 0, 9000, 8500}; !slices.Equal(saved, want) {
-		t.Errorf("stash bars = %v, want %v", saved, want)
+		t.Errorf("the bars of the balance = %v, want %v", saved, want)
 	}
 	// March against the months before that spent anything, February only; Groceries against February's.
 	papa.want(texts(papa.card("Темп расходов")), "+50% к обычному месяцу", "Март 1 500,00 ₽", "Прошлые месяцы")

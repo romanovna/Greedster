@@ -43,8 +43,10 @@ func (t tip) chip() fyne.CanvasObject {
 // guide is every tip there is: about the entries, about each section of Totals in their order, about the family.
 func (u *ui) guide() (entries, totals, family []tip) {
 	remove, load := tr("Чтобы удалить, нажмите и удерживайте."), tr("Можно и так: нажмите и удерживайте «+» внизу.")
+	months := tr("Проведите пальцем по шапке влево или вправо либо нажмите стрелку. Чтобы выбрать любой другой месяц, нажмите на название.")
 	if !fyne.CurrentDevice().IsMobile() {
 		remove, load = tr("Чтобы удалить, щёлкните правой кнопкой мыши."), tr("Можно и так: щёлкните правой кнопкой по «+» внизу.")
+		months = tr("Стрелки вверху листают месяцы. Нажмите на название месяца, чтобы выбрать любой другой.")
 	}
 	list := func() { u.showPage(0) }
 	section := func(i int) func() { return func() { u.showPage(1); u.showSection(i) } }
@@ -54,7 +56,7 @@ func (u *ui) guide() (entries, totals, family []tip) {
 		{"statement", categoryColors[0], drawing("bank"), tr("Загрузить выписку банка"), tr("Операции из PDF станут записями. Известным магазинам приложение само поставит категорию, остальное попадёт в «Прочее».") + " " + load, tr("Загрузить"), u.importFile},
 		{"edit", categoryColors[0], theme.DocumentCreateIcon(), tr("Изменить или удалить запись"), tr("Нажмите на запись, чтобы изменить её.") + " " + remove, "", list},
 		{"find", categoryColors[2], theme.SearchIcon(), tr("Найти запись"), fmt.Sprintf(tr("Нажмите на категорию над списком, чтобы видеть только её записи. Поиск понимает магазины, суммы и даты: «бензин», «%s», «октябрь 2025»."), overBig()), "", list},
-		{"", categoryColors[2], theme.CalendarIcon(), tr("Другой месяц"), tr("Стрелки вверху листают месяцы. Нажмите на название месяца, чтобы выбрать любой другой."), "", list},
+		{"", categoryColors[2], theme.CalendarIcon(), tr("Другой месяц"), months, "", list},
 		{"", categoryColors[4], theme.HistoryIcon(), tr("Ежемесячные записи"), tr("Отметьте в записи «Повторять каждое…», и такая же будет появляться сама каждый месяц. Удобно для квартплаты, подписок и зарплаты."), "", u.addFromDock},
 		{"", "", hamsterIcon(moodPlus), tr("Хомяк"), fmt.Sprintf(tr("Показывает, чем закончится месяц: грустит, если расходы превысят доходы, и доволен, если останется не меньше %d%% дохода. Эту цель можно сменить в настройках."), goal), "", list},
 	}
@@ -65,7 +67,7 @@ func (u *ui) guide() (entries, totals, family []tip) {
 		{"overview", categoryColors[0], chartIcon, tr("Обзор"), tr("Доходы и расходы в сравнении с прошлым месяцем и с этим же месяцем год назад. Ниже видно, сколько осталось до обычных расходов."), "", section(sectionOverview)},
 		{"categories", categoryColors[4], drawing("basket"), tr("Категории"), tr("Нажмите на категорию, чтобы увидеть, в каких магазинах и сколько потрачено за месяц, за 12 месяцев или за всё время."), "", section(sectionCategories)},
 		{"", categoryColors[3], theme.CalendarIcon(), tr("По дням"), tr("Чем ярче цвет, тем больше потрачено за день. Нажмите на день, чтобы увидеть его записи."), "", section(sectionDays)}, // the calendar says so itself
-		{"trends", categoryColors[5], drawing("chart-line-up"), tr("Динамика"), tr("Что изменилось по сравнению с прошлым месяцем, кварталом или годом и в каких категориях. Ниже видно, сколько отложено и какие регулярные платежи подорожали."), "", section(sectionTrends)},
+		{"trends", categoryColors[5], drawing("chart-line-up"), tr("Динамика"), tr("Что изменилось по сравнению с прошлым месяцем, кварталом или годом и в каких категориях. Здесь же видно, сколько отложено и закрыт ли квартал в плюсе."), "", section(sectionTrends)},
 	}
 	family = []tip{
 		{"devices", categoryColors[5], drawing("device-mobile"), tr("Подключить другое устройство"), tr("На другом телефоне выберите «Войти по коду», нажмите «QR» и наведите камеру на код. На компьютере вставьте или впишите код: он в настройках семьи."), tr("Показать QR-код"), func() {
@@ -105,7 +107,8 @@ func (u *ui) guidePage() {
 }
 
 // showTips puts on Entries and on the section of Totals on screen the first tip about it not closed yet, once the month
-// has entries to try it on. Entries have several: after one is closed the next waits for another day or start.
+// has entries to try it on. Entries have several: after one is closed the next waits for another day or start. How a quarter
+// closed comes before them, and after a new version.
 func (u *ui) showTips() {
 	seen, _ := u.home.Get("tips") // on error they show once more
 	closed := strings.Fields(seen)
@@ -127,6 +130,12 @@ func (u *ui) showTips() {
 	for i, tips := range [][]tip{entries, section} {
 		u.tips[i].RemoveAll()
 		at := slices.IndexFunc(tips, func(t tip) bool { return t.key != "" && !slices.Contains(closed, t.key) })
+		if i == 0 && (at < 0 || tips[at].key != news.key) {
+			if card := u.quarterCard(); card != nil {
+				u.tips[i].Add(offEdges(card))
+				continue
+			}
+		}
 		if at < 0 || tips[at].key != news.key && (len(u.entries) == 0 || i == 0 && u.tipped) {
 			continue
 		}
@@ -162,7 +171,7 @@ func (u *ui) newRelease() tip {
 	if !fyne.CurrentDevice().IsMobile() { // a phone offers to update by itself, and a word of the old one only misleads
 		text += tr("Скачайте новую версию, закройте Greedster и установите её поверх старой: записи останутся.")
 	}
-	return tip{version, categoryColors[0], theme.DownloadIcon(), fmt.Sprintf(tr("Вышла версия %s"), version), text, tr("Скачать"), func() {
+	return tip{version, "", builderIcon(), fmt.Sprintf(tr("Вышла версия %s"), version), text, tr("Скачать"), func() {
 		u.browse(ledger.ReleaseFile(version, runtime.GOOS, runtime.GOARCH))
 	}}
 }

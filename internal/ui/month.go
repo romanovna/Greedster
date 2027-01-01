@@ -14,7 +14,7 @@ import (
 )
 
 // monthBar is the top of Entries and Totals: the month between its arrows, the family on screen if the device has
-// several, and on Totals their sections. It does not scroll, so another month is a tap away wherever the page is.
+// several, and on Totals their sections. It does not scroll, so another month is a tap or a swipe away wherever the page is.
 func (u *ui) monthBar() fyne.CanvasObject {
 	u.title = widget.NewLabelWithStyle("", fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
 	u.title.SizeName = theme.SizeNameSubHeadingText
@@ -33,7 +33,7 @@ func (u *ui) monthBar() fyne.CanvasObject {
 	u.barFlat, u.barEnd = canvas.NewRectangle(themeColor(colorNameHeroTop)), heroBackground()
 	white := container.NewThemeOverride(container.New(layout.NewCustomPaddedLayout(pad, 0, pad, pad), container.New(layout.NewCustomPaddedVBoxLayout(pad), row, u.headRow)), heroTheme{})
 	white.Refresh() // or the arrows stay black: Fyne lays an icon out, and keeps its drawing, before it takes the new theme
-	return container.NewStack(u.barFlat, u.barEnd, u.offSides(white))
+	return newTurner(container.NewStack(u.barFlat, u.barEnd, u.offSides(white)), u.turnMonth)
 }
 
 func (u *ui) shiftMonth(d int) { u.showMonth(u.month.AddDate(0, d, 0)) }
@@ -42,7 +42,7 @@ func (u *ui) shiftMonth(d int) { u.showMonth(u.month.AddDate(0, d, 0)) }
 // against another.
 func (u *ui) showMonth(month time.Time) {
 	u.newDay() // first, or reload would take the month that ended at midnight for the current one and move it on
-	u.month = month
+	u.month, u.from = month, time.Time{}
 	u.pages[0].ScrollToTop()
 	u.reload()
 	u.showUp()

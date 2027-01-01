@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -15,7 +16,7 @@ type pet struct {
 	widget.BaseWidget
 	mood           mood
 	size           fyne.Size
-	behind, before *picture        // what stays put: its body, its coins and paws
+	behind, before *picture        // its body, its coins and paws: they stay put, but for the paw that writes
 	heads          *fyne.Container // at rest first, then those of the reaction on its way, one shown: each is drawn once, before it starts
 	looks          []look          // of each of heads
 	acting         *fyne.Animation // that reaction, nil at rest
@@ -86,6 +87,9 @@ var reactions = func() map[mood][]beat {
 	woken := with(moodSleep, func(l *look) { l.eyes, l.mouth, l.zzz = "big", "oh", false })
 	drowsy := with(moodSleep, func(l *look) { l.zzz = false })
 
+	writes := with(moodWork, func(l *look) { l.mouth = "smile" })
+	nods := with(moodWork, func(l *look) { l.eyes = "shut" })
+
 	return map[mood][]beat{
 		moodMinus: { // shakes its head and sheds a tear
 			{cries, -0.05, 0, 90 * ms}, {cries, 0.05, 0, 140 * ms}, {cries, -0.05, 0, 140 * ms}, {cries, 0.05, 0, 140 * ms},
@@ -107,8 +111,23 @@ var reactions = func() map[mood][]beat {
 			{woken, 0, -0.1, 100 * ms}, {woken, 0, 0, 130 * ms}, {woken, 0, 0, 350 * ms}, {woken, -0.04, 0, 150 * ms},
 			{woken, -0.04, 0, 200 * ms}, {woken, 0.04, 0, 200 * ms}, {woken, 0.04, 0, 200 * ms}, {drowsy, 0, 0.03, 300 * ms}, {drowsy, 0, 0, 400 * ms},
 		},
+		moodWork: { // its eyes follow the pencil along three lines, see scribble, and blink between them
+			{writes, 0.03, 0.02, penLine * 9 / 10}, {nods, -0.01, 0, penLine / 10}, {writes, 0.03, 0.02, penLine * 9 / 10}, {nods, -0.01, 0, penLine / 10},
+			{writes, 0.03, 0.02, penLine * 9 / 10}, {nods, 0, 0, penLine / 10},
+		},
 	}
 }()
+
+// penLine is how long the hamster writes a line in its ledger.
+const penLine = 1200 * time.Millisecond
+
+// scribble is where the writing hand is after into the work: along the line, up and down, and quickly back; in parts of
+// the hamster's height.
+func scribble(after time.Duration) (x, y float32) {
+	done := math.Mod(float64(after)/float64(penLine), 1)
+	way := min(done/0.85, (1-done)/0.15)
+	return float32(0.3 * way), float32(-0.03*way + 0.012*math.Sin(50*done))
+}
 
 func (p *pet) Tapped(*fyne.PointEvent) {
 	if p.acting == nil && fyne.CurrentApp().Settings().ShowAnimations() {
@@ -143,6 +162,10 @@ func (p *pet) reaction() *fyne.Animation {
 
 // act shows the hamster as it is after into the reaction.
 func (p *pet) act(beats []beat, after time.Duration) {
+	if p.mood == moodWork {
+		x, y := scribble(after)
+		p.before.Move(fyne.NewPos(x*p.size.Height, y*p.size.Height))
+	}
 	var from fyne.Position
 	for _, b := range beats {
 		to := fyne.NewPos(b.x*p.size.Height, b.y*p.size.Height)
@@ -167,5 +190,6 @@ func (p *pet) rest() {
 	p.heads.Objects[0].Show()
 	p.heads.Objects, p.looks = p.heads.Objects[:1], p.looks[:1]
 	p.heads.Move(fyne.Position{})
+	p.before.Move(fyne.Position{})
 	p.heads.Refresh()
 }

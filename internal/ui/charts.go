@@ -396,21 +396,7 @@ func barChart(v []float32, names []string, hue fyne.ThemeColorName) *plot {
 		step = (len(v) + 3) / 4
 	}
 	for i, y := range v {
-		c := hue
-		if y < 0 {
-			c = colorNameExpenseMark
-		}
-		var fill color.Color = faded(c)
-		if i == last {
-			fill = themeColor(c)
-		}
-		bar := canvas.NewRectangle(fill)
-		if y >= 0 { // rounded at the data end, square on the baseline
-			bar.TopLeftCornerRadius, bar.TopRightCornerRadius = 4, 4
-		} else {
-			bar.BottomLeftCornerRadius, bar.BottomRightCornerRadius = 4, 4
-		}
-		p.add(bar, mark{x0: float32(i), x1: float32(i + 1), y1: y})
+		p.add(savedBar(y, hue, i == last), mark{x0: float32(i), x1: float32(i + 1), y1: y})
 		if (last-i)%step == 0 {
 			p.add(axisLabel(names[i], i == last), mark{x0: float32(i) + 0.5, axis: true})
 		}
@@ -584,6 +570,7 @@ func barColor(kind, category string) fyne.ThemeColorName {
 func bullet(v, was, top float64, hue fyne.ThemeColorName) fyne.CanvasObject {
 	track, bar := canvas.NewRectangle(themeColor(theme.ColorNameInputBackground)), canvas.NewRectangle(themeColor(hue))
 	track.CornerRadius, bar.CornerRadius = 4, 4
+	bar.Hidden = v == 0 // a screen shows one of no length as a hair
 	objs := []fyne.CanvasObject{track, bar}
 	if was > 0 {
 		objs = append(objs, canvas.NewRectangle(themeColor(theme.ColorNameForeground)))
