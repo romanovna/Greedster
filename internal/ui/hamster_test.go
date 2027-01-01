@@ -183,12 +183,12 @@ func TestPetKeepsItsMoods(t *testing.T) {
 // own mood at once.
 func TestPetReacts(t *testing.T) {
 	test.NewTempApp(t)
-	for _, m := range []mood{moodMinus, moodCalm, moodNorm, moodPlus, moodSleep} {
+	for _, m := range []mood{moodMinus, moodCalm, moodNorm, moodPlus, moodSleep, moodWork} {
 		p := newPet(112, 84)
 		p.setMood(m)
 		atRest := func(when string, m mood) {
 			t.Helper()
-			if p.shown() != looks[m] || len(p.heads.Objects) != 1 || p.heads.Position() != (fyne.Position{}) || p.acting != nil {
+			if p.shown() != looks[m] || len(p.heads.Objects) != 1 || p.heads.Position() != (fyne.Position{}) || p.before.Position() != (fyne.Position{}) || p.acting != nil {
 				t.Errorf("mood %d %s: looks %v, one of %d heads, at %v; want its own at rest", m, when, p.shown(), len(p.heads.Objects), p.heads.Position())
 			}
 		}
@@ -196,7 +196,7 @@ func TestPetReacts(t *testing.T) {
 
 		p.acting = p.reaction()
 		seen := map[look]bool{}
-		moved := false
+		moved, wrote := false, false
 		for i := range 100 {
 			p.acting.Tick(float32(i) / 100)
 			seen[p.shown()] = true
@@ -204,9 +204,10 @@ func TestPetReacts(t *testing.T) {
 				t.Fatalf("mood %d: no head at %d%% of the reaction", m, i)
 			}
 			moved = moved || p.heads.Position() != fyne.Position{}
+			wrote = wrote || p.before.Position() != fyne.Position{}
 		}
-		if seen[looks[m]] || len(seen) < 2 || !moved {
-			t.Errorf("mood %d: the reaction shows %d looks, moved %t; want two or more of its own, moving", m, len(seen), moved)
+		if seen[looks[m]] || len(seen) < 2 || !moved || wrote != (m == moodWork) {
+			t.Errorf("mood %d: the reaction shows %d looks, moved %t, its hand %t; want two or more of its own, moving, the hand of one at work alone", m, len(seen), moved, wrote)
 		}
 		p.acting.Tick(1)
 		atRest("after the reaction", m)

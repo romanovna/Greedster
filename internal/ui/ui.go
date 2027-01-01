@@ -71,6 +71,7 @@ type ui struct {
 	parsing   sync.WaitGroup // files and backups read or built off the UI goroutine; stop and tests wait on it
 	chip      *widget.Button // the family on screen, tapped to switch, shown with two families or more
 	month     time.Time
+	from      time.Time // the month the card of a closed quarter led away from, see leaveQuarter; zero otherwise
 	entries   []ledger.Entry
 	icons     map[string]string        // the icons chosen for the family's own categories, by category
 	bases     map[string]ledger.Totals // what the month on screen is set against, by month, see sameDays
@@ -110,6 +111,7 @@ type ui struct {
 	expense   *widget.RichText
 	missing   [2]*widget.RichText // over the entries and over the totals: how many entries the sums leave out
 	pet       *pet                // the header's hamster, in the month's mood
+	teller    *pet                // the hamster by the quarter on screen, see quarterReport
 	moodText  *widget.RichText    // what pet means, under it
 	headRow   fyne.CanvasObject   // the names of Totals' sections in the bar
 	headings  [4]*sectionName     // each of them
@@ -293,8 +295,10 @@ func (u *ui) newDay() bool {
 	if t.Format(time.DateOnly) == u.day.Format(time.DateOnly) {
 		return false
 	}
-	if u.month.Format("2006-01") == u.day.Format("2006-01") { // another month is there by choice
-		u.month = monthOf(t)
+	for _, m := range []*time.Time{&u.month, &u.from} {
+		if m.Format("2006-01") == u.day.Format("2006-01") { // another month is there by choice
+			*m = monthOf(t)
+		}
 	}
 	u.day, u.tipped = t, false
 	return true
@@ -366,7 +370,7 @@ func (u *ui) layout() fyne.CanvasObject {
 	}
 	u.status = widget.NewRichText()
 	u.status.Wrapping = fyne.TextWrapWord // filled by reload
-	u.pet = newPet(112, 84)
+	u.pet, u.teller = newPet(112, 84), newPet(96, 72)
 	u.moodText = widget.NewRichText()
 	u.worried = newPicture(hamsterIcon(moodWorried), 32, 32) // for a line of text
 
@@ -622,6 +626,9 @@ func (u *ui) showPage(i int) {
 	u.showUp()
 	u.edges[0].Refresh()
 	u.paintBars()
+	if i == 0 {
+		u.leaveQuarter()
+	}
 }
 
 // edgeColor is the colour of a strip along the screen's edge, which a phone keeps for itself: nothing until a dialog
@@ -772,9 +779,13 @@ func (u *ui) addEntry(category string) {
 	if u.newDay() {
 		u.reload()
 	}
+	month := u.month
+	if !u.from.IsZero() {
+		month = u.from // a closed quarter stays on screen, to see what the entry makes of it
+	}
 	date := now().Format(time.DateOnly)
-	if !strings.HasPrefix(date, u.month.Format("2006-01")) {
-		date = u.month.Format(time.DateOnly)
+	if !strings.HasPrefix(date, month.Format("2006-01")) {
+		date = month.Format(time.DateOnly)
 	}
 	currency, _ := u.store.Get("currency")
 	u.edit(ledger.Entry{Kind: ledger.Expense, Date: date, Category: category, Currency: cmp.Or(currency, mainCurrency)})

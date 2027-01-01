@@ -126,6 +126,10 @@ func TestScreens(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := store.Set("quarter", closedQuarter().Format("2006-01")); err != nil { // else its card stands in some months, by the day of the run
+		t.Fatal(err)
+	}
+
 	dir := os.Getenv("GREEDSTER_SHOTS")
 	for _, lang := range languages {
 		if err := home.Set("lang", lang.code); err != nil {
@@ -149,6 +153,9 @@ func TestScreens(t *testing.T) {
 		}
 	}
 }
+
+// closedQuarter is when the last quarter over by now started.
+func closedQuarter() time.Time { return spanStart(monthOf(time.Now()), 3).AddDate(0, -3, 0) }
 
 // closeTips closes every tip on the device, so none stands in the way of what a test is about.
 func closeTips(t *testing.T, home *ledger.Home) {
@@ -244,6 +251,23 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 					_ = u.home.Set("tips", "devices edit statement find overview categories trends")
 					u.reload()
 					closeTips(t, u.home)
+				}},
+				{"quarter", func(u *ui) {
+					defer func(f func() time.Time) { now = f }(now)
+					now = func() time.Time { return closedQuarter().AddDate(0, 3, settling) }
+					_ = u.store.Set("quarter", "")
+					u.reload()
+					_ = u.store.Set("quarter", closedQuarter().Format("2006-01"))
+				}},
+				{"trends-quarter-closed", func(u *ui) {
+					defer func(f func() time.Time) { now = f }(now)
+					now = func() time.Time { return closedQuarter().AddDate(0, 3, settling) }
+					u.openQuarter(closedQuarter())
+				}},
+				{"trends-quarter-settling", func(u *ui) {
+					defer func(f func() time.Time) { now = f }(now)
+					now = func() time.Time { return closedQuarter().AddDate(0, 3, 0) }
+					u.openQuarter(closedQuarter())
 				}},
 				{"new-release", func(u *ui) { packaged(u, "0.4.0", u.reload) }},
 				{"news", func(u *ui) { packaged(u, "0.4.0", func() { u.reload(); u.showNews(u.newRelease(), u.moreNews()) }) }},

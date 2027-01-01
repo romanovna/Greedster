@@ -65,7 +65,7 @@ func (u *ui) guide() (entries, totals, family []tip) {
 		{"overview", categoryColors[0], chartIcon, tr("Обзор"), tr("Доходы и расходы в сравнении с прошлым месяцем и с этим же месяцем год назад. Ниже видно, сколько осталось до обычных расходов."), "", section(sectionOverview)},
 		{"categories", categoryColors[4], drawing("basket"), tr("Категории"), tr("Нажмите на категорию, чтобы увидеть, в каких магазинах и сколько потрачено за месяц, за 12 месяцев или за всё время."), "", section(sectionCategories)},
 		{"", categoryColors[3], theme.CalendarIcon(), tr("По дням"), tr("Чем ярче цвет, тем больше потрачено за день. Нажмите на день, чтобы увидеть его записи."), "", section(sectionDays)}, // the calendar says so itself
-		{"trends", categoryColors[5], drawing("chart-line-up"), tr("Динамика"), tr("Что изменилось по сравнению с прошлым месяцем, кварталом или годом и в каких категориях. Ниже видно, сколько отложено и какие регулярные платежи подорожали."), "", section(sectionTrends)},
+		{"trends", categoryColors[5], drawing("chart-line-up"), tr("Динамика"), tr("Что изменилось по сравнению с прошлым месяцем, кварталом или годом и в каких категориях. Здесь же видно, сколько отложено и закрыт ли квартал в плюсе."), "", section(sectionTrends)},
 	}
 	family = []tip{
 		{"devices", categoryColors[5], drawing("device-mobile"), tr("Подключить другое устройство"), tr("На другом телефоне выберите «Войти по коду», нажмите «QR» и наведите камеру на код. На компьютере вставьте или впишите код: он в настройках семьи."), tr("Показать QR-код"), func() {
@@ -105,7 +105,8 @@ func (u *ui) guidePage() {
 }
 
 // showTips puts on Entries and on the section of Totals on screen the first tip about it not closed yet, once the month
-// has entries to try it on. Entries have several: after one is closed the next waits for another day or start.
+// has entries to try it on. Entries have several: after one is closed the next waits for another day or start. How a quarter
+// closed comes before them, and after a new version.
 func (u *ui) showTips() {
 	seen, _ := u.home.Get("tips") // on error they show once more
 	closed := strings.Fields(seen)
@@ -127,6 +128,12 @@ func (u *ui) showTips() {
 	for i, tips := range [][]tip{entries, section} {
 		u.tips[i].RemoveAll()
 		at := slices.IndexFunc(tips, func(t tip) bool { return t.key != "" && !slices.Contains(closed, t.key) })
+		if i == 0 && (at < 0 || tips[at].key != news.key) {
+			if card := u.quarterCard(); card != nil {
+				u.tips[i].Add(offEdges(card))
+				continue
+			}
+		}
 		if at < 0 || tips[at].key != news.key && (len(u.entries) == 0 || i == 0 && u.tipped) {
 			continue
 		}

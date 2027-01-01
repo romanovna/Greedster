@@ -42,7 +42,7 @@ func (u *ui) shiftMonth(d int) { u.showMonth(u.month.AddDate(0, d, 0)) }
 // against another.
 func (u *ui) showMonth(month time.Time) {
 	u.newDay() // first, or reload would take the month that ended at midnight for the current one and move it on
-	u.month = month
+	u.month, u.from = month, time.Time{}
 	u.pages[0].ScrollToTop()
 	u.reload()
 	u.showUp()

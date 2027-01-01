@@ -68,6 +68,7 @@ func (u *ui) showSection(i int) {
 	}
 	u.toTop(1)
 	u.pages[1].Refresh() // the sections differ in height
+	u.work()
 }
 
 // fillSection puts cards on section i, each on a panel of its own, or nothing if there is nothing to show.
@@ -555,6 +556,7 @@ func (u *ui) byNoteOver(kind, category string, p period) {
 	var d dialog.Dialog
 	tap := func(note string) {
 		d.Hide()
+		u.from = time.Time{} // p counts from the month on screen
 		u.showPage(0)
 		u.over = p
 		u.setScope(kind, category, note)

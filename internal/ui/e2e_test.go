@@ -3969,18 +3969,18 @@ func TestE2EDynamics(t *testing.T) {
 	}
 
 	// What each of April 2025 to March 2026 kept back: June 2025 spent 10 000 with no income, the third month.
-	stash := find(papa.card("Хомячий запас"), func(c *fyne.Container) bool { p, ok := c.Layout.(*plot); return ok && p.w == 12 })
-	if stash == nil {
-		t.Fatal("no hamster's stash chart")
+	balance := find(papa.card("Баланс по месяцам"), func(c *fyne.Container) bool { p, ok := c.Layout.(*plot); return ok && p.w == 12 })
+	if balance == nil {
+		t.Fatal("no chart of the balance by month")
 	}
 	var saved []float32
-	for _, m := range stash.Layout.(*plot).marks {
+	for _, m := range balance.Layout.(*plot).marks {
 		if m.x1 > m.x0 && m.y0 == 0 && m.x1-m.x0 == 1 { // a month's bar, not a hairline across the plot
 			saved = append(saved, m.y1)
 		}
 	}
 	if want := []float32{0, 0, -10000, 0, 0, 0, 0, 0, 0, 0, 9000, 8500}; !slices.Equal(saved, want) {
-		t.Errorf("stash bars = %v, want %v", saved, want)
+		t.Errorf("the bars of the balance = %v, want %v", saved, want)
 	}
 	// March against the months before that spent anything, February only; Groceries against February's.
 	papa.want(texts(papa.card("Темп расходов")), "+50% к обычному месяцу", "Март 1 500,00 ₽", "Прошлые месяцы")
