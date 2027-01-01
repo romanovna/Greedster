@@ -16,7 +16,7 @@ import (
 type swiper struct {
 	widget.BaseWidget
 	content  fyne.CanvasObject
-	page     *container.Scroll
+	page     *container.Scroll      // nil for none
 	lean     float32                // how many times further across than along the first step of a finger across goes
 	across   func(by, gone float32) // a step of the finger, and how far across it is with it
 	dragging bool
@@ -31,6 +31,9 @@ func (s *swiper) drag(by fyne.Delta) {
 		s.dragging, s.aside, s.gone = true, abs(by.DX) > s.lean*abs(by.DY), 0
 	}
 	if !s.aside {
+		if s.page == nil {
+			return
+		}
 		s.page.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(0, by.DY)})
 		return
 	}
@@ -44,10 +47,32 @@ func abs(x float32) float32 { return float32(math.Abs(float64(x))) }
 
 // newPage is a page that scrolls, and that a finger across it turns.
 func (u *ui) newPage(content fyne.CanvasObject) *container.Scroll {
-	s := &swiper{content: content, lean: 1.5, across: u.swiped} // a thumb scrolls in an arc: across is well off the vertical
-	s.ExtendBaseWidget(s)
+	s := newTurner(content, u.turnPage)
 	s.page = container.NewVScroll(s)
 	return s.page
+}
+
+// newTurner is content that a finger across it turns, on (by 1) or back (-1), once it has gone swipeFar: at once, not at
+// the end of the drag, which comes only after the flick has run out. A finger turns once, however it trembles there.
+func newTurner(content fyne.CanvasObject, turn func(by int)) *swiper {
+	turned := false
+	s := &swiper{content: content, lean: 1.5} // a thumb scrolls in an arc: across is well off the vertical
+	s.across = func(by, gone float32) {
+		if gone == by { // the finger's first step
+			turned = false
+		}
+		if turned || abs(gone) <= swipeFar {
+			return
+		}
+		turned = true
+		if gone < 0 {
+			turn(1)
+		} else {
+			turn(-1)
+		}
+	}
+	s.ExtendBaseWidget(s)
+	return s
 }
 
 // newShelfRow is the shelf, holding content: it scrolls sideways, and leaves a finger that goes up or down to the page it
@@ -64,20 +89,8 @@ func newShelfRow(content fyne.CanvasObject) (*container.Scroll, *swiper) {
 	return row, s
 }
 
-// swipeFar is how far a finger goes across a page to turn it.
+// swipeFar is how far a finger goes across a page to turn it, or across the header to another month.
 const swipeFar = 48
-
-// swiped turns the page once a finger has gone swipeFar across it: at once, not at the end of the drag, which comes only
-// after the flick has run out.
-func (u *ui) swiped(by, gone float32) {
-	switch {
-	case abs(gone-by) > swipeFar:
-	case gone < -swipeFar:
-		u.turnPage(1)
-	case gone > swipeFar:
-		u.turnPage(-1)
-	}
-}
 
 // turnPage goes from Entries to Totals (by 1) or back (-1), the new page sliding in from its side.
 func (u *ui) turnPage(by int) {
@@ -86,7 +99,18 @@ func (u *ui) turnPage(by int) {
 		return
 	}
 	u.showPage(i)
-	if p := u.pages[i]; fyne.CurrentApp().Settings().ShowAnimations() {
+	u.slideIn(by)
+}
+
+// turnMonth goes to the month after (by 1) or before (-1), sliding in from its side.
+func (u *ui) turnMonth(by int) {
+	u.shiftMonth(by)
+	u.slideIn(by)
+}
+
+// slideIn has the page on screen come in from the right (by 1) or the left (-1).
+func (u *ui) slideIn(by int) {
+	if p := u.pages[u.page]; fyne.CurrentApp().Settings().ShowAnimations() {
 		canvas.NewPositionAnimation(fyne.NewPos(float32(by)*u.w.Canvas().Size().Width/3, 0), fyne.Position{}, canvas.DurationShort, p.Move).Start()
 	}
 }

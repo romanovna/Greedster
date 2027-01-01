@@ -43,8 +43,10 @@ func (t tip) chip() fyne.CanvasObject {
 // guide is every tip there is: about the entries, about each section of Totals in their order, about the family.
 func (u *ui) guide() (entries, totals, family []tip) {
 	remove, load := tr("Чтобы удалить, нажмите и удерживайте."), tr("Можно и так: нажмите и удерживайте «+» внизу.")
+	months := tr("Проведите пальцем по шапке влево или вправо либо нажмите стрелку. Чтобы выбрать любой другой месяц, нажмите на название.")
 	if !fyne.CurrentDevice().IsMobile() {
 		remove, load = tr("Чтобы удалить, щёлкните правой кнопкой мыши."), tr("Можно и так: щёлкните правой кнопкой по «+» внизу.")
+		months = tr("Стрелки вверху листают месяцы. Нажмите на название месяца, чтобы выбрать любой другой.")
 	}
 	list := func() { u.showPage(0) }
 	section := func(i int) func() { return func() { u.showPage(1); u.showSection(i) } }
@@ -54,7 +56,7 @@ func (u *ui) guide() (entries, totals, family []tip) {
 		{"statement", categoryColors[0], drawing("bank"), tr("Загрузить выписку банка"), tr("Операции из PDF станут записями. Известным магазинам приложение само поставит категорию, остальное попадёт в «Прочее».") + " " + load, tr("Загрузить"), u.importFile},
 		{"edit", categoryColors[0], theme.DocumentCreateIcon(), tr("Изменить или удалить запись"), tr("Нажмите на запись, чтобы изменить её.") + " " + remove, "", list},
 		{"find", categoryColors[2], theme.SearchIcon(), tr("Найти запись"), fmt.Sprintf(tr("Нажмите на категорию над списком, чтобы видеть только её записи. Поиск понимает магазины, суммы и даты: «бензин», «%s», «октябрь 2025»."), overBig()), "", list},
-		{"", categoryColors[2], theme.CalendarIcon(), tr("Другой месяц"), tr("Стрелки вверху листают месяцы. Нажмите на название месяца, чтобы выбрать любой другой."), "", list},
+		{"", categoryColors[2], theme.CalendarIcon(), tr("Другой месяц"), months, "", list},
 		{"", categoryColors[4], theme.HistoryIcon(), tr("Ежемесячные записи"), tr("Отметьте в записи «Повторять каждое…», и такая же будет появляться сама каждый месяц. Удобно для квартплаты, подписок и зарплаты."), "", u.addFromDock},
 		{"", "", hamsterIcon(moodPlus), tr("Хомяк"), fmt.Sprintf(tr("Показывает, чем закончится месяц: грустит, если расходы превысят доходы, и доволен, если останется не меньше %d%% дохода. Эту цель можно сменить в настройках."), goal), "", list},
 	}

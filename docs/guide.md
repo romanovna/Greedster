@@ -46,6 +46,7 @@ Then open Greedster on both devices on the same home network, and the entries ap
 ## Everyday use
 
 - **Receipts.** On an Android phone, tap "Scan receipt" in a new entry and point the camera at the receipt. The amount and date fill in from its QR code or printed text. Check them before you save.
+- **Another month.** On a phone, swipe left or right across the header with the balance. The arrows beside the month's name do the same, and a tap on the name opens the whole year.
 - **Search.** It understands shops, amounts and dates: "fuel", "over 10,000", "October 2025".
 - **Monthly entries.** Tick "Repeat monthly on the 16th" in an entry's form, and the app adds the same entry every month. Untick it, and the repeat stops on every device. If you delete one of these entries, only its month is skipped.
 - **Currencies.** Totals are in the main currency and in $ at the rate on each entry's date. The main currency is ₽ until you choose another in "Settings" → "Main currency". It is the same for the whole family. A rate comes out a day or two later. Until then the totals that need it leave the entry out, and a line under the header says how many entries are waiting. There are no rates before 6 March 2024: totals leave out older entries in other currencies.
