@@ -1313,7 +1313,7 @@ func (u *ui) edit(e ledger.Entry) {
 				hint("")
 			}
 		}
-		corner = newFormButton(tr("Сканировать чек"), theme.MediaPhotoIcon(), func() {
+		corner = widget.NewButtonWithIcon(tr("Сканировать чек"), theme.MediaPhotoIcon(), func() {
 			u.scanReceipt(func(r ledger.Entry, check string) {
 				kind.SetSelected(kinds[0])
 				if r.Kind == ledger.Income {
@@ -1336,14 +1336,14 @@ func (u *ui) edit(e ledger.Entry) {
 			title += " · " + tr("сверено с выпиской") // a line of its own would push Save off a phone's screen
 		}
 		// Copies the entry as saved, not unsaved edits in this form, dated today: the next rent, the same groceries.
-		dup := newFormButton(tr("Дублировать"), nil, func() { // no icon: beside "Повторять каждое 23-е" a phone has no room for it
+		dup := widget.NewButton(tr("Дублировать"), func() { // no icon: beside "Повторять каждое 23-е" a phone has no room for it
 			d.Hide()
 			c := shown
 			c.ID, c.Author, c.Date, c.Series, c.Checked, c.Statement, c.Bank = "", "", time.Now().Format(time.DateOnly), "", "", "", ""
 			u.edit(c)
 		})
 		last = container.NewBorder(nil, nil, repeat, dup)
-		corner = newFormButton("", theme.NewColoredResource(theme.DeleteIcon(), colorNameExpense), func() {
+		corner = widget.NewButtonWithIcon("", theme.NewColoredResource(theme.DeleteIcon(), colorNameExpense), func() {
 			u.confirmDelete(tr("Удалить запись?"), shown, func() { d.Hide() }) // a "No" keeps the form, unsaved edits and all
 		})
 	}
@@ -1879,35 +1879,6 @@ func (v *formView) Layout(_ []fyne.CanvasObject, size fyne.Size) {
 	}
 }
 
-// formButton takes a long press for a tap, as a phone's own buttons do; Fyne drops it.
-type formButton struct {
-	widget.Button
-	waiting bool // a long press waits for its turn, and the form is still open: one more tap would save it twice
-}
-
-func newFormButton(text string, icon fyne.Resource, onTap func()) *formButton {
-	b := &formButton{Button: widget.Button{Text: text, Icon: icon}}
-	b.OnTapped = func() {
-		if !b.waiting {
-			onTap()
-		}
-	}
-	b.ExtendBaseWidget(b)
-	return b
-}
-
-// TappedSecondary waits a turn: Fyne hands a long press that closed the form on to the field under it.
-func (b *formButton) TappedSecondary(e *fyne.PointEvent) {
-	if b.waiting {
-		return
-	}
-	b.waiting = true
-	nextTurn(func() {
-		b.waiting = false
-		b.Tapped(e)
-	})
-}
-
 // nextTurn runs f once the event loop is done with what it handles now. Under the test driver, which has no loop, that
 // is at once; a test swaps it to do something in between.
 var nextTurn = fyne.Do
@@ -1930,7 +1901,7 @@ func (u *ui) showForm(title, submit, cancel string, corner fyne.CanvasObject, it
 	if cancel == "" {
 		dismiss = nil
 	}
-	save := newFormButton(submit, theme.ConfirmIcon(), func() {
+	save := widget.NewButtonWithIcon(submit, theme.ConfirmIcon(), func() {
 		d.Hide() // first: hidden later, it would take along the dialogs onSubmit opens over it
 		if err := onSubmit(); err != nil {
 			u.showDialog(d, dismiss)
@@ -1940,7 +1911,7 @@ func (u *ui) showForm(title, submit, cancel string, corner fyne.CanvasObject, it
 	save.Importance = widget.HighImportance
 	buttons := []fyne.CanvasObject{save}
 	if cancel != "" {
-		buttons = []fyne.CanvasObject{newFormButton(cancel, theme.CancelIcon(), d.Hide), save}
+		buttons = []fyne.CanvasObject{widget.NewButtonWithIcon(cancel, theme.CancelIcon(), d.Hide), save}
 	}
 	d.SetButtons(buttons)
 	view.frame = d.MinSize().Height - body.MinSize().Height

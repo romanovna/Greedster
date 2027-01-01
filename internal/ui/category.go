@@ -206,9 +206,6 @@ func (f *categoryField) Validate() error {
 
 func (f *categoryField) SetOnValidationChanged(changed func(error)) { f.onValid = changed }
 
-// TappedSecondary takes a long press for a tap, as a tile does.
-func (f *categoryField) TappedSecondary(*fyne.PointEvent) { nextTurn(func() { f.open("") }) }
-
 func (f *categoryField) TypedRune(r rune) {
 	if r != ' ' { // its key opens the window
 		f.open(string(r))
@@ -279,7 +276,7 @@ func (f *categoryField) open(q string) {
 		if !named {
 			name := categoryKey(q, all)
 			const width = 140 // of a 320 px phone, beside the rest of the button
-			b := newFormButton(fmt.Sprintf(tr("Создать «%s»"), shorten(categoryName(name), width, buttonText)), theme.ContentAddIcon(), func() { pick(name) })
+			b := widget.NewButtonWithIcon(fmt.Sprintf(tr("Создать «%s»"), shorten(categoryName(name), width, buttonText)), theme.ContentAddIcon(), func() { pick(name) })
 			b.Alignment = widget.ButtonAlignLeading
 			list.Add(b)
 		}

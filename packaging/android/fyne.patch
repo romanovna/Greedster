@@ -133,7 +133,7 @@ index 604e9f5..46fdee9 100644
  		}
  	default:
 diff --git a/internal/driver/mobile/canvas.go b/internal/driver/mobile/canvas.go
-index 3de8256..7df3ce9 100644
+index 3de8256..26645df 100644
 --- a/internal/driver/mobile/canvas.go
 +++ b/internal/driver/mobile/canvas.go
 @@ -25,7 +25,17 @@ type tapCapture struct {
@@ -266,7 +266,7 @@ index 3de8256..7df3ce9 100644
  		if target, isObj := wid.(fyne.CanvasObject); isObj && c.tapTargetActive(target) {
  			touchEv := &mobile.TouchEvent{}
  			touchEv.ID = tapID
-@@ -480,7 +488,7 @@ func (c *canvas) tapUp(pos fyne.Position, tapID int,
+@@ -480,10 +488,11 @@ func (c *canvas) tapUp(pos fyne.Position, tapID int,
  		Position:         objPos,
  		AbsolutePosition: pos,
  	}
@@ -274,7 +274,12 @@ index 3de8256..7df3ce9 100644
 +	duration := c.eventTime().Sub(downTime)
  	c.clearCapturedTap(tapID)
  
- 	if duration < tapSecondaryDelay {
+-	if duration < tapSecondaryDelay {
++	// A widget with nothing of its own for a long press takes it for a tap, as Android's buttons do: a slow finger is no mistake.
++	if _, long := co.(fyne.SecondaryTappable); duration < tapSecondaryDelay || !long {
+ 		_, doubleTap := co.(fyne.DoubleTappable)
+ 		if doubleTap {
+ 			c.touchCancelLock.Lock()
 diff --git a/internal/driver/mobile/canvas_dragged_test.go b/internal/driver/mobile/canvas_dragged_test.go
 index e1cbfe1..a10b6ba 100644
 --- a/internal/driver/mobile/canvas_dragged_test.go
@@ -307,7 +312,7 @@ index e1cbfe1..a10b6ba 100644
  		wid.Dragged(ev)
  		dragged = true
 diff --git a/internal/driver/mobile/canvas_test.go b/internal/driver/mobile/canvas_test.go
-index 663830d..54eb555 100644
+index 663830d..adbdf49 100644
 --- a/internal/driver/mobile/canvas_test.go
 +++ b/internal/driver/mobile/canvas_test.go
 @@ -51,6 +51,36 @@ func TestMain(m *testing.M) {
@@ -365,7 +370,7 @@ index 663830d..54eb555 100644
  	c.tapUp(tapPos, 0, func(wid fyne.Tappable, ev *fyne.PointEvent) {
  		obj.tap = true
  		wid.Tapped(ev)
-@@ -484,6 +514,30 @@ func Test_canvas_TappedSecondary(t *testing.T) {
+@@ -484,6 +514,52 @@ func Test_canvas_TappedSecondary(t *testing.T) {
  	}
  }
  
@@ -393,10 +398,32 @@ index 663830d..54eb555 100644
 +	assert.True(t, long)
 +}
 +
++func Test_canvas_SlowTap(t *testing.T) {
++	taps := 0
++	button := widget.NewButton("Save", func() { taps++ })
++	c := newCanvas(fyne.CurrentDevice()).(*canvas)
++	c.SetContent(button)
++	c.Resize(fyne.NewSize(100, 50))
++	press := func(to fyne.Position) {
++		c.touchTime = time.Unix(100, 0)
++		c.tapDown(fyne.NewPos(20, 20), 0)
++		c.touchTime = c.touchTime.Add(2 * tapSecondaryDelay)
++		dispatchTap(c, to, 0)
++	}
++
++	press(fyne.NewPos(20, 20))
++	assert.Equal(t, 1, taps, "a button has nothing of its own for a long press")
++	press(fyne.NewPos(20, 90))
++	assert.Equal(t, 1, taps, "a finger that left the button presses nothing")
++	button.Disable()
++	press(fyne.NewPos(20, 20))
++	assert.Equal(t, 1, taps, "a disabled button stays so")
++}
++
  func Test_canvas_TapSurvivesDialogRelayout(t *testing.T) {
  	t.Run("growth keeps the pressed button", func(t *testing.T) {
  		var topTaps, bottomTaps int
-@@ -587,6 +641,69 @@ func Test_canvas_TapSurvivesDialogRelayout(t *testing.T) {
+@@ -587,6 +663,69 @@ func Test_canvas_TapSurvivesDialogRelayout(t *testing.T) {
  	})
  }
  
@@ -466,7 +493,7 @@ index 663830d..54eb555 100644
  func Test_canvas_TapCaptureDoesNotRetarget(t *testing.T) {
  	t.Run("move away then tap again", func(t *testing.T) {
  		var aTaps, bTaps int
-@@ -608,9 +725,9 @@ func Test_canvas_TapCaptureDoesNotRetarget(t *testing.T) {
+@@ -608,9 +747,9 @@ func Test_canvas_TapCaptureDoesNotRetarget(t *testing.T) {
  			wid.Dragged(ev)
  		})
  		got, _ := dispatchTap(c, tapB, 0)
