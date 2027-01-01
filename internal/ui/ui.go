@@ -1336,14 +1336,14 @@ func (u *ui) edit(e ledger.Entry) {
 			title += " · " + tr("сверено с выпиской") // a line of its own would push Save off a phone's screen
 		}
 		// Copies the entry as saved, not unsaved edits in this form, dated today: the next rent, the same groceries.
-		dup := widget.NewButton(tr("Дублировать"), func() { // no icon: beside "Повторять каждое 23-е" a phone has no room for it
+		dup := newFormButton(tr("Дублировать"), nil, func() { // no icon: beside "Повторять каждое 23-е" a phone has no room for it
 			d.Hide()
 			c := shown
 			c.ID, c.Author, c.Date, c.Series, c.Checked, c.Statement, c.Bank = "", "", time.Now().Format(time.DateOnly), "", "", "", ""
 			u.edit(c)
 		})
 		last = container.NewBorder(nil, nil, repeat, dup)
-		corner = widget.NewButtonWithIcon("", theme.NewColoredResource(theme.DeleteIcon(), colorNameExpense), func() {
+		corner = newFormButton("", theme.NewColoredResource(theme.DeleteIcon(), colorNameExpense), func() {
 			u.confirmDelete(tr("Удалить запись?"), shown, func() { d.Hide() }) // a "No" keeps the form, unsaved edits and all
 		})
 	}
