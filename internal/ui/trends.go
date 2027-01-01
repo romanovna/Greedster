@@ -63,16 +63,15 @@ func spanName(start time.Time, months int, short bool) string {
 	return daysName(start, start.AddDate(0, months, -1))
 }
 
-// spans are the last ones up to that of the month on screen, the oldest first. Quarters and years before the family's
-// first entry are left out; months stay 12.
-func (u *ui) spans(months map[string]ledger.Totals) []span {
-	s := scales[u.scale]
-	out := make([]span, 0, s.bars)
-	for i := range s.bars {
-		start := u.firstSpan().AddDate(0, i*s.months, 0)
-		sp := span{start: start, name: spanName(start, s.months, true)}
-		some := s.months == 1
-		for m := range s.months {
+// spansTo are the last count spans, each so many months long, up to that of month, the oldest first. Quarters and years
+// before the family's first entry are left out; months are not.
+func spansTo(months map[string]ledger.Totals, month time.Time, long, count int) []span {
+	out := make([]span, 0, count)
+	for i := range count {
+		start := spanStart(month, long).AddDate(0, (i+1-count)*long, 0)
+		sp := span{start: start, name: spanName(start, long, true)}
+		some := long == 1
+		for m := range long {
 			t, ok := months[start.AddDate(0, m, 0).Format("2006-01")]
 			sp.Add(t)
 			some = some || ok
@@ -86,11 +85,18 @@ func (u *ui) spans(months map[string]ledger.Totals) []span {
 
 // showTrends fills the trends: how the family's money goes from month to month, quarter to quarter or year to year.
 func (u *ui) showTrends(months map[string]ledger.Totals) {
-	spans := u.spans(months)
-	u.fillSection(sectionTrends, tr("Нет данных"), u.changes(months), u.savingsChart(spans), u.heatTable(spans), u.sinceJanuary(months), u.dearer())
+	spans := spansTo(months, u.month, scales[u.scale].months, scales[u.scale].bars)
+	var cards []fyne.CanvasObject
+	if u.scale == 1 {
+		cards = []fyne.CanvasObject{u.quarterReport(spans, months), quarterBalance(spans), u.changes(months), u.heatTable(spans)}
+	} else {
+		cards = []fyne.CanvasObject{u.changes(months), u.savingsChart(spans), u.heatTable(spans), u.sinceJanuary(months), u.dearer()}
+	}
+	u.fillSection(sectionTrends, tr("Нет данных"), cards...)
 	row, tabs := newPills(scaleNames(), func(i int) {
 		u.scale = i
 		u.reload()
+		u.work()
 	})
 	tabs[u.scale].setActive(true)
 	s := u.sections[sectionTrends]
@@ -153,14 +159,14 @@ func (u *ui) changes(months map[string]ledger.Totals) fyne.CanvasObject {
 	})
 	cats = cats[:min(len(cats), 5)]
 	row := func(name string, a, b float64, bar fyne.CanvasObject) fyne.CanvasObject {
-		sum, color := "+"+money(a-b), colorNameExpense
+		color := colorNameExpense
 		switch d := kopecks(a - b); {
 		case d < 0:
-			sum, color = "−"+money(-d), colorNameIncome
+			color = colorNameIncome
 		case d == 0:
-			sum, color = money(0), theme.ColorNameForeground
+			color = theme.ColorNameForeground
 		}
-		return statRow(widget.NewRichText(line(name, "", "", false)), sum, "", color, facts([]widget.RichTextSegment{caption(fmt.Sprintf(tr("было %s, стало %s"), money(b), money(a)))}), bar)
+		return statRow(widget.NewRichText(line(name, "", "", false)), signed(a-b), "", color, facts([]widget.RichTextSegment{caption(fmt.Sprintf(tr("было %s, стало %s"), money(b), money(a)))}), bar)
 	}
 	against := []rune(fmt.Sprintf(tr("%s против %s"), spanName(start, n, false), spanName(before, n, false)))
 	against[0] = unicode.ToUpper(against[0])
@@ -185,8 +191,8 @@ func (u *ui) changes(months map[string]ledger.Totals) fyne.CanvasObject {
 	return rows
 }
 
-// savingsChart is the hamster's stash: what each span kept back, income less spending, up in gold and down in pink, the
-// last one solid; nil when they are empty.
+// savingsChart is the balance of each span, what it kept back: income less spending, up in gold and down in pink, the last
+// one solid; nil when they are empty. Quarters have their own, see quarterBalance.
 func (u *ui) savingsChart(spans []span) fyne.CanvasObject {
 	var saved []float32
 	var names []string
@@ -213,7 +219,7 @@ func (u *ui) savingsChart(spans []span) fyne.CanvasObject {
 	}
 	said := widget.NewRichText(caption(total))
 	said.Wrapping = fyne.TextWrapWord
-	return container.NewVBox(chartTitle(tr("Хомячий запас")), said, barChart(saved, names, colorNameIncomeMark).container())
+	return container.NewVBox(chartTitle(balanceTitle(u.scale)), said, barChart(saved, names, colorNameIncomeMark).container())
 }
 
 // heatTable shades the last spans of all income, all spending and each spending category, darker for more within its own

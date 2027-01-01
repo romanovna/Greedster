@@ -110,6 +110,7 @@ type ui struct {
 	expense   *widget.RichText
 	missing   [2]*widget.RichText // over the entries and over the totals: how many entries the sums leave out
 	pet       *pet                // the header's hamster, in the month's mood
+	teller    *pet                // the hamster by the quarter on screen, see quarterReport
 	moodText  *widget.RichText    // what pet means, under it
 	headRow   fyne.CanvasObject   // the names of Totals' sections in the bar
 	headings  [4]*sectionName     // each of them
@@ -366,7 +367,7 @@ func (u *ui) layout() fyne.CanvasObject {
 	}
 	u.status = widget.NewRichText()
 	u.status.Wrapping = fyne.TextWrapWord // filled by reload
-	u.pet = newPet(112, 84)
+	u.pet, u.teller = newPet(112, 84), newPet(96, 72)
 	u.moodText = widget.NewRichText()
 	u.worried = newPicture(hamsterIcon(moodWorried), 32, 32) // for a line of text
 

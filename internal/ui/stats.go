@@ -68,6 +68,7 @@ func (u *ui) showSection(i int) {
 	}
 	u.toTop(1)
 	u.pages[1].Refresh() // the sections differ in height
+	u.work()
 }
 
 // fillSection puts cards on section i, each on a panel of its own, or nothing if there is nothing to show.

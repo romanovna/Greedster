@@ -105,7 +105,8 @@ func (u *ui) guidePage() {
 }
 
 // showTips puts on Entries and on the section of Totals on screen the first tip about it not closed yet, once the month
-// has entries to try it on. Entries have several: after one is closed the next waits for another day or start.
+// has entries to try it on. Entries have several: after one is closed the next waits for another day or start. How a quarter
+// closed comes before them, and after a new version.
 func (u *ui) showTips() {
 	seen, _ := u.home.Get("tips") // on error they show once more
 	closed := strings.Fields(seen)
@@ -127,6 +128,12 @@ func (u *ui) showTips() {
 	for i, tips := range [][]tip{entries, section} {
 		u.tips[i].RemoveAll()
 		at := slices.IndexFunc(tips, func(t tip) bool { return t.key != "" && !slices.Contains(closed, t.key) })
+		if i == 0 && (at < 0 || tips[at].key != news.key) {
+			if card := u.quarterCard(); card != nil {
+				u.tips[i].Add(offEdges(card))
+				continue
+			}
+		}
 		if at < 0 || tips[at].key != news.key && (len(u.entries) == 0 || i == 0 && u.tipped) {
 			continue
 		}

@@ -396,21 +396,7 @@ func barChart(v []float32, names []string, hue fyne.ThemeColorName) *plot {
 		step = (len(v) + 3) / 4
 	}
 	for i, y := range v {
-		c := hue
-		if y < 0 {
-			c = colorNameExpenseMark
-		}
-		var fill color.Color = faded(c)
-		if i == last {
-			fill = themeColor(c)
-		}
-		bar := canvas.NewRectangle(fill)
-		if y >= 0 { // rounded at the data end, square on the baseline
-			bar.TopLeftCornerRadius, bar.TopRightCornerRadius = 4, 4
-		} else {
-			bar.BottomLeftCornerRadius, bar.BottomRightCornerRadius = 4, 4
-		}
-		p.add(bar, mark{x0: float32(i), x1: float32(i + 1), y1: y})
+		p.add(savedBar(y, hue, i == last), mark{x0: float32(i), x1: float32(i + 1), y1: y})
 		if (last-i)%step == 0 {
 			p.add(axisLabel(names[i], i == last), mark{x0: float32(i) + 0.5, axis: true})
 		}
