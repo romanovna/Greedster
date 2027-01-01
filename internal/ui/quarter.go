@@ -317,6 +317,17 @@ func (u *ui) work() {
 func (u *ui) openQuarter(start time.Time) {
 	u.scale, u.section = 1, sectionTrends // before the month, which fills them
 	u.showPage(1)
+	from := u.month
 	u.showMonth(start.AddDate(0, 2, 0))
+	u.from = from
 	u.showSection(sectionTrends)
+}
+
+// leaveQuarter brings back the month openQuarter led away from, unless another was picked since: a month changed unseen
+// would date new entries in the quarter just closed.
+func (u *ui) leaveQuarter() {
+	if !u.from.IsZero() {
+		u.newDay() // first: a month that ended meanwhile moves it on
+		u.showMonth(u.from)
+	}
 }

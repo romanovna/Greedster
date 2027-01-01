@@ -570,6 +570,7 @@ func barColor(kind, category string) fyne.ThemeColorName {
 func bullet(v, was, top float64, hue fyne.ThemeColorName) fyne.CanvasObject {
 	track, bar := canvas.NewRectangle(themeColor(theme.ColorNameInputBackground)), canvas.NewRectangle(themeColor(hue))
 	track.CornerRadius, bar.CornerRadius = 4, 4
+	bar.Hidden = v == 0 // a screen shows one of no length as a hair
 	objs := []fyne.CanvasObject{track, bar}
 	if was > 0 {
 		objs = append(objs, canvas.NewRectangle(themeColor(theme.ColorNameForeground)))

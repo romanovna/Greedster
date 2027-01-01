@@ -556,6 +556,7 @@ func (u *ui) byNoteOver(kind, category string, p period) {
 	var d dialog.Dialog
 	tap := func(note string) {
 		d.Hide()
+		u.from = time.Time{} // p counts from the month on screen
 		u.showPage(0)
 		u.over = p
 		u.setScope(kind, category, note)

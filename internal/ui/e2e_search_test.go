@@ -375,7 +375,7 @@ func TestE2EQuarterVerdict(t *testing.T) {
 		"2026-08-10|Зарплата|+800000", "2026-08-10|Продукты|800000",
 		"2026-10-10|Зарплата|+900000", "2026-12-31|Продукты|738000.50")
 	d.wantTip(0, "4 кв. 2026 закрыт в плюсе | [] | +161 999,50 ₽ | Отложено 17%, цель 20%Весь год: +299,50 ₽ | Итоги квартала")
-	d.file("2026-12-20|Техника|200000") // a statement loaded late
+	d.file("2026-12-20|Техника|200000||Телевизор") // a statement loaded late
 	d.wantTip(0, "4 кв. 2026 закрыт в минусе | [] | −38 000,50 ₽ | Расходы больше доходовВесь год: −199 700,50 ₽")
 	d.file("2026-12-21|Премия|+218000.50")
 	d.wantTip(0, "+180 000,00 ₽ | Отложено 16%, цель 20%")
@@ -436,6 +436,43 @@ func TestE2EQuarterVerdict(t *testing.T) {
 	}
 
 	d.tap("Записи")
+	d.showMonth("2027-01")
+	dated := func(way, month, date string) { // a month left unseen in December would date new entries then
+		t.Helper()
+		if d.u.title.Text != month {
+			t.Errorf("%s from a closed quarter leads to %s, want %s", way, d.u.title.Text, month)
+		}
+		if way != "the coin" {
+			d.tap("Добавить")
+		}
+		if got := d.item("Дата").(*dateField).date; got != date {
+			t.Errorf("%s from a closed quarter dates a new entry %s, want %s", way, got, date)
+		}
+		d.tap("Отмена")
+		d.tap("Записи")
+		d.showMonth("2027-01")
+	}
+	for _, way := range []struct {
+		name, month, date string
+		leave             func()
+	}{
+		{"the dock", "Январь 2027", "2027-01-01", func() { d.tap("Записи") }},
+		{"Back", "Январь 2027", "2027-01-01", func() { d.u.goBack() }},
+		{"a finger", "Январь 2027", "2027-01-01", func() { d.u.turnPage(-1) }},
+		{"the coin", "Январь 2027", "2027-01-01", func() { d.tap("Добавить") }},
+		{"settings", "Январь 2027", "2027-01-01", func() { d.tap("Настройки"); d.tap("Записи") }},
+		{"an arrow", "Ноябрь 2026", "2026-11-01", func() { d.showMonth("2026-11"); d.tap("Записи") }},
+		{"a day", "Декабрь 2026", "2026-12-01", func() { d.u.showDay("2026-12-21"); d.tap("Открыть в записях") }},
+		{"a note", "Декабрь 2026", "2026-12-01", func() {
+			d.u.byNote(ledger.Expense, "Техника")
+			test.Tap(find(d.screen(), func(a *tapArea) bool { return strings.HasPrefix(texts(a), "Телевизор") }))
+		}},
+	} {
+		test.Tap(find[*tapArea](d.u.tips[0], nil))
+		way.leave()
+		dated(way.name, way.month, way.date)
+	}
+
 	d.at("2027-01-31")
 	d.add(field{"Дата", "2026-12-31"}, field{"Категория", "Продукты"}, field{"Сумма", "10"}, field{"Валюта", "THB"})
 	d.wantTip(0, "") // its rate is not out yet
@@ -445,6 +482,11 @@ func TestE2EQuarterVerdict(t *testing.T) {
 	d.fetchRates("2026-12-31")
 	d.u.reload()
 	d.wantTip(0, "4 кв. 2026 закрыт в плюсе")
+	d.showMonth("2027-01")
+	test.Tap(find[*tapArea](d.u.tips[0], nil))
+	clock(t, "2027-02-01")
+	d.tap("Записи")
+	dated("midnight", "Февраль 2027", "2027-02-01")
 	d.at("2027-02-01")
 	d.wantTip(0, "") // the news are a month old
 	d.at("2027-04-01")
