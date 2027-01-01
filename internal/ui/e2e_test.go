@@ -1826,12 +1826,12 @@ func TestE2EReceipt(t *testing.T) {
 	d.set(d.item("Категория"), "Кафе")
 	d.set(d.item("Валюта"), "USD")
 	d.set(d.item("Заметка"), "с бабушкой")
-	d.tapIcon(theme.MediaPhotoIcon())
+	d.tap("Сканировать чек")
 	failed()
 	d.want(strings.Join(d.screenTexts(), " "), "Камера недоступна. Разрешите её для Greedster в настройках телефона или введите сумму вручную")
 	d.tap(fynelang.L("OK"))
 
-	d.tapIcon(theme.MediaPhotoIcon())
+	d.tap("Сканировать чек")
 	for tries, want := range map[int]string{0: "Наведите камеру", 1: "Не двигайте телефон", 5: "Не двигайте телефон", 6: "Поднесите камеру ближе", 20: "Поднесите камеру ближе"} {
 		if got := tell(tries); !strings.Contains(got, want) {
 			t.Errorf("after %d tries the scanner says %q, want %q", tries, got, want)
@@ -1846,7 +1846,7 @@ func TestE2EReceipt(t *testing.T) {
 	d.set(d.item("Сумма"), "85")
 	filled("85", "USD", "2026-12-19", false)
 
-	d.tapIcon(theme.MediaPhotoIcon())
+	d.tap("Сканировать чек")
 	printed(ledger.Entry{Kind: ledger.Income, Date: "2026-12-17", Amount: 8430, Currency: "THB"})
 	filled("84,30", "THB", "2026-12-17", true)
 	if k := d.item("Тип").(*kindToggle).Selected; k != "Доход" {
@@ -1854,7 +1854,7 @@ func TestE2EReceipt(t *testing.T) {
 	}
 
 	// By a QR code all is exact, so nothing is left to check.
-	d.tapIcon(theme.MediaPhotoIcon())
+	d.tap("Сканировать чек")
 	const code = "t=20261218T1830&s=1234.50&fn=9960440300000000&i=12345&fp=1234567890&n="
 	if !read(code + "2") {
 		t.Fatal("the QR code of a receipt is not taken")
@@ -1863,7 +1863,7 @@ func TestE2EReceipt(t *testing.T) {
 	if k := d.item("Категория").(*categoryField).kind; d.item("Тип").(*kindToggle).Selected != "Доход" || k != ledger.Income {
 		t.Errorf("goods returned are %s, with categories of %s", d.item("Тип").(*kindToggle).Selected, k)
 	}
-	d.tapIcon(theme.MediaPhotoIcon())
+	d.tap("Сканировать чек")
 	read(code + "1")
 	d.form()
 	d.wantRow("Кафе", "Папа", "с бабушкой", "1 234,50 RUB")
