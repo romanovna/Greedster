@@ -169,7 +169,7 @@ func (u *ui) newRelease() tip {
 	if !fyne.CurrentDevice().IsMobile() { // a phone offers to update by itself, and a word of the old one only misleads
 		text += tr("Скачайте новую версию, закройте Greedster и установите её поверх старой: записи останутся.")
 	}
-	return tip{version, categoryColors[0], theme.DownloadIcon(), fmt.Sprintf(tr("Вышла версия %s"), version), text, tr("Скачать"), func() {
+	return tip{version, "", builderIcon(), fmt.Sprintf(tr("Вышла версия %s"), version), text, tr("Скачать"), func() {
 		u.browse(ledger.ReleaseFile(version, runtime.GOOS, runtime.GOARCH))
 	}}
 }

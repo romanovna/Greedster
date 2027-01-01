@@ -339,6 +339,14 @@ func hamsterIcon(m mood) fyne.Resource {
 	return hamsterSVG(fmt.Sprintf("hamster-%d", m), 264, 264, placed(132, 134, 1, 0, face(looks[m])))
 }
 
+// builderIcon is the head in a hard hat, for what it has built: a new version of the app.
+func builderIcon() fyne.Resource {
+	hat := fmt.Sprintf(`<path d="M-72 -56C-72 -112 -38 -140 0 -140C38 -140 72 -112 72 -56Z" fill="%s"/><path d="M-66 -60C-66 -106 -35 -133 0 -133C35 -133 66 -106 66 -60Z" fill="%s"/>`, hamRim, hamGold) +
+		bar(0, -134, 0, -72, 22, hamRim) + bar(0, -134, 0, -72, 15, hamShine) +
+		band(point{-86, -52}, point{0, -72}, point{86, -52}, 17, hamRim) + band(point{-84, -54}, point{0, -74}, point{84, -54}, 10, hamShine)
+	return hamsterSVG("hamster-builder", 264, 264, placed(132, 154, 0.98, 0, face(look{full: 0.8, slim: 1, eyes: "dots", mouth: "smile"})+hat))
+}
+
 // hamsterSVG is what is drawn on a sheet of width by height, as an SVG resource; Fyne caches its raster by name and size.
 func hamsterSVG(name string, width, height int, shapes string) fyne.Resource {
 	return fyne.NewStaticResource(name+".svg", fmt.Appendf(nil, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">%s</svg>`, width, height, width, height, shapes))

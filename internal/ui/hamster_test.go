@@ -74,7 +74,7 @@ func TestMoodSums(t *testing.T) {
 // viewBox go wrong, and wants each to cover a good part of its box.
 func TestHamsterDraws(t *testing.T) {
 	test.NewTempApp(t)
-	var icons []fyne.Resource
+	icons := []fyne.Resource{builderIcon()}
 	for m := range looks {
 		icons = append(icons, hamsterIcon(m))
 		for _, b := range append(reactions[m], beat{look: looks[m]}) {
