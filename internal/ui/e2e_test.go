@@ -1846,7 +1846,11 @@ func TestE2EReceipt(t *testing.T) {
 	d.set(d.item("Сумма"), "85")
 	filled("85", "USD", "2026-12-19", false)
 
-	d.tap("Сканировать чек")
+	printed = nil
+	test.TapSecondary(find(d.screen(), func(b *formButton) bool { return b.Text == "Сканировать чек" }))
+	if printed == nil {
+		t.Fatal("a slow finger on the button does not open the camera")
+	}
 	printed(ledger.Entry{Kind: ledger.Income, Date: "2026-12-17", Amount: 8430, Currency: "THB"})
 	filled("84,30", "THB", "2026-12-17", true)
 	if k := d.item("Тип").(*kindToggle).Selected; k != "Доход" {
