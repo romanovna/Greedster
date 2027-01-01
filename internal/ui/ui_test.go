@@ -254,12 +254,21 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 				}},
 				{"quarter", func(u *ui) {
 					defer func(f func() time.Time) { now = f }(now)
-					now = func() time.Time { return closedQuarter().AddDate(0, 3, 2) }
+					now = func() time.Time { return closedQuarter().AddDate(0, 3, settling) }
 					_ = u.store.Set("quarter", "")
 					u.reload()
 					_ = u.store.Set("quarter", closedQuarter().Format("2006-01"))
 				}},
-				{"trends-quarter-closed", func(u *ui) { u.openQuarter(closedQuarter()) }},
+				{"trends-quarter-closed", func(u *ui) {
+					defer func(f func() time.Time) { now = f }(now)
+					now = func() time.Time { return closedQuarter().AddDate(0, 3, settling) }
+					u.openQuarter(closedQuarter())
+				}},
+				{"trends-quarter-settling", func(u *ui) {
+					defer func(f func() time.Time) { now = f }(now)
+					now = func() time.Time { return closedQuarter().AddDate(0, 3, 0) }
+					u.openQuarter(closedQuarter())
+				}},
 				{"new-release", func(u *ui) { packaged(u, "0.4.0", u.reload) }},
 				{"news", func(u *ui) { packaged(u, "0.4.0", func() { u.reload(); u.showNews(u.newRelease(), u.moreNews()) }) }},
 				{"settings-new-release", func(u *ui) { packaged(u, "0.4.0", func() { u.showPage(2) }) }},

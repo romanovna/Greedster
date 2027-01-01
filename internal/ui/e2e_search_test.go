@@ -362,18 +362,51 @@ func TestE2EFirstSpans(t *testing.T) {
 	}
 }
 
-// TestE2EQuarterVerdict: all through the month after a quarter the entries tell how it closed, by the sums as they are now,
-// until the cross; a tap opens it among the trends. There a quarter over is in plus or in minus and one still running
-// only under way. Nothing is judged without a rate or for a family that enters no income.
+// TestE2EQuarterVerdict: a quarter closes two weeks after its end, as statements come late. For a month from then on the
+// entries tell how it closed, by the sums as they are now, until the cross; a tap opens it among the trends. There a
+// quarter closed is in plus or in minus and one before that only under way. Nothing is judged without a rate or for a
+// family that enters no income, and no card tells of a quarter entered in part.
 func TestE2EQuarterVerdict(t *testing.T) {
 	test.NewTempApp(t)
 	d := install(t, "Папа", family, "Русский")
-	d.at("2027-01-01") // a month without an entry yet
-	d.wantTip(0, "")
+	d.at("2027-01-14") // a month without an entry yet
 	d.file("2025-11-10|Зарплата|+500000", "2025-11-10|Продукты|400000",
 		"2026-05-10|Зарплата|+800000", "2026-05-10|Продукты|961700",
 		"2026-08-10|Зарплата|+800000", "2026-08-10|Продукты|800000",
 		"2026-10-10|Зарплата|+900000", "2026-12-31|Продукты|738000.50")
+
+	report := func(title string, want ...string) {
+		t.Helper()
+		d.want(texts(d.card(title)), want...)
+	}
+	labels := func(o fyne.CanvasObject) (out []string) { // of bars, which texts passes over
+		walk(o, func(o fyne.CanvasObject) bool {
+			if l, ok := o.(*colorText); ok {
+				out = append(out, l.Text)
+			}
+			return false
+		})
+		return out
+	}
+	looks := func(title string, m mood, ink fyne.ThemeColorName) {
+		t.Helper()
+		sum := find(d.card(title), func(r *widget.RichText) bool { return strings.Contains(r.String(), "₽") })
+		if got := sum.Segments[0].(*widget.TextSegment).Style.ColorName; d.u.teller.mood != m || got != ink {
+			t.Errorf("%s: the hamster's mood is %d and the sum %q, want %d and %q", title, d.u.teller.mood, got, m, ink)
+		}
+	}
+	d.wantTip(0, "")
+	d.tap("Итоги")
+	d.pill("Динамика")
+	d.pill("Кварталы")
+	d.showMonth("2026-12")
+	report("4 кв. 2026: подводим итоги", "+161 999,50 ₽", "Закроется 15 янв. Добавьте записи, которых не хватает")
+	looks("4 кв. 2026: подводим итоги", moodWork, "")
+	if s := texts(d.card("4 кв. 2026: подводим итоги")); strings.Contains(s, "за квартал") || strings.Contains(s, "цель") || strings.Contains(s, "Весь") || len(labels(d.card("4 кв. 2026: подводим итоги"))) > 0 {
+		t.Errorf("a quarter not closed yet says %s", s)
+	}
+	d.tap("Записи")
+	d.at("2027-01-15")
 	d.wantTip(0, "4 кв. 2026 закрыт в плюсе | [] | +161 999,50 ₽ | Отложено 17%, цель 20%Весь год: +299,50 ₽ | Итоги квартала")
 	d.file("2026-12-20|Техника|200000||Телевизор") // a statement loaded late
 	d.wantTip(0, "4 кв. 2026 закрыт в минусе | [] | −38 000,50 ₽ | Расходы больше доходовВесь год: −199 700,50 ₽")
@@ -391,25 +424,16 @@ func TestE2EQuarterVerdict(t *testing.T) {
 		d.wantTip(0, goal.want)
 	}
 
-	report := func(title string, want ...string) {
-		t.Helper()
-		d.want(texts(d.card(title)), want...)
-	}
 	test.Tap(find[*tapArea](d.u.tips[0], nil))
 	if d.u.page != 1 || d.u.title.Text != "Декабрь 2026" || d.card("С января") != nil || d.card("Подорожали регулярные платежи") != nil {
 		t.Errorf("the card opens page %d, %s: %s", d.u.page, d.u.title.Text, texts(d.u.sections[sectionTrends]))
 	}
 	report("4 кв. 2026 закрыт в плюсе", "+180 000,00 ₽", "Отложено 16%, цель 20%",
 		"Доходы | 1 118 000,50 ₽ | за квартал +40% | Расходы | 938 000,50 ₽ | за квартал +17% | Весь 2026 год | +18 300,00 ₽") // of 2025 there is a part of its quarter
+	looks("4 кв. 2026 закрыт в плюсе", moodNorm, colorNameIncome)
 	d.file("2025-10-01|Такси|100")
 	report("4 кв. 2026 закрыт в плюсе", "за квартал +40% · за год +124%", "за квартал +17% · за год +134%")
-	var sums []string
-	walk(d.card("Баланс по кварталам"), func(o fyne.CanvasObject) bool {
-		if l, ok := o.(*colorText); ok {
-			sums = append(sums, l.Text)
-		}
-		return false
-	})
+	sums := labels(d.card("Баланс по кварталам"))
 	if want := []string{"4 кв", "+99,9к", "1 кв", "0", "2 кв", "−162к", "3 кв", "0", "4 кв", "+180к", "2025", "2026"}; !slices.Equal(sums, want) {
 		t.Errorf("the balance by quarter says %q, want %q", sums, want)
 	}
@@ -420,16 +444,18 @@ func TestE2EQuarterVerdict(t *testing.T) {
 	}
 	d.showMonth("2026-04")
 	report("2 кв. 2026 закрыт в минусе", "−161 700,00 ₽", "Расходы больше доходов")
+	looks("2 кв. 2026 закрыт в минусе", moodMinus, colorNameExpense)
 	d.showMonth("2026-02")
 	if s := texts(d.u.sections[sectionTrends]); strings.Contains(s, "1 кв. 2026") {
 		t.Errorf("a quarter without an entry is judged: %s", s)
 	}
 	d.showMonth("2027-02")
-	report("1 кв. 2027 ещё идёт", "Осталось дней: 90", "Доходы | 0,00 ₽")
+	report("1 кв. 2027 ещё идёт", "Осталось дней: 76", "Доходы | 0,00 ₽")
 	d.file("2027-01-01|Зарплата|+1000")
 	if s := texts(d.card("1 кв. 2027 ещё идёт")); !strings.Contains(s, "+1 000,00 ₽") || strings.Contains(s, "за квартал") || strings.Contains(s, "цель") {
 		t.Errorf("a quarter still running says %s", s)
 	}
+	looks("1 кв. 2027 ещё идёт", moodWork, "")
 	d.showMonth("2027-05")
 	if s := texts(d.u.sections[sectionTrends]); strings.Contains(s, "2 кв. 2027 ") {
 		t.Errorf("a quarter to come is judged: %s", s)
@@ -456,11 +482,11 @@ func TestE2EQuarterVerdict(t *testing.T) {
 		name, month, date string
 		leave             func()
 	}{
-		{"the dock", "Январь 2027", "2027-01-01", func() { d.tap("Записи") }},
-		{"Back", "Январь 2027", "2027-01-01", func() { d.u.goBack() }},
-		{"a finger", "Январь 2027", "2027-01-01", func() { d.u.turnPage(-1) }},
-		{"the coin", "Январь 2027", "2027-01-01", func() { d.tap("Добавить") }},
-		{"settings", "Январь 2027", "2027-01-01", func() { d.tap("Настройки"); d.tap("Записи") }},
+		{"the dock", "Январь 2027", "2027-01-15", func() { d.tap("Записи") }},
+		{"Back", "Январь 2027", "2027-01-15", func() { d.u.goBack() }},
+		{"a finger", "Январь 2027", "2027-01-15", func() { d.u.turnPage(-1) }},
+		{"the coin", "Декабрь 2026", "2027-01-15", func() { d.tap("Добавить") }}, // it stays, to see what the entry makes of it
+		{"settings", "Январь 2027", "2027-01-15", func() { d.tap("Настройки"); d.tap("Записи") }},
 		{"an arrow", "Ноябрь 2026", "2026-11-01", func() { d.showMonth("2026-11"); d.tap("Записи") }},
 		{"a day", "Декабрь 2026", "2026-12-01", func() { d.u.showDay("2026-12-21"); d.tap("Открыть в записях") }},
 		{"a note", "Декабрь 2026", "2026-12-01", func() {
@@ -482,28 +508,53 @@ func TestE2EQuarterVerdict(t *testing.T) {
 	d.fetchRates("2026-12-31")
 	d.u.reload()
 	d.wantTip(0, "4 кв. 2026 закрыт в плюсе")
-	d.showMonth("2027-01")
-	test.Tap(find[*tapArea](d.u.tips[0], nil))
-	clock(t, "2027-02-01")
-	d.tap("Записи")
-	dated("midnight", "Февраль 2027", "2027-02-01")
-	d.at("2027-02-01")
+	for _, late := range []bool{false, true} { // a month that ends before the card is tapped, or after
+		d.at("2027-01-31")
+		d.u.reload()
+		if late {
+			clock(t, "2027-02-01")
+		}
+		test.Tap(find[*tapArea](d.u.tips[0], nil))
+		clock(t, "2027-02-01")
+		d.tap("Записи")
+		dated("midnight", "Февраль 2027", "2027-02-01")
+	}
+	d.at("2027-02-14")
+	d.wantTip(0, "4 кв. 2026 закрыт в плюсе")
+	d.at("2027-02-15")
+	d.u.reload()
 	d.wantTip(0, "") // the news are a month old
-	d.at("2027-04-01")
+	d.at("2027-04-14")
+	d.wantTip(0, "")
+	d.at("2027-04-15")
+	d.u.reload()
 	d.wantTip(0, "1 кв. 2027 закрыт в плюсе | [] | +1 000,00 ₽ | Отложено 100%, цель 50% | Итоги квартала")
+	if got, want := labels(d.u.tips[0]), []string{"2", "3", "4", "1"}; !slices.Equal(got, want) {
+		t.Errorf("the card has the bars of quarters %q, want %q", got, want)
+	}
 	d.closeTip(0)
 	d.restart()
 	d.wantTip(0, "")
 	d.file("2027-05-10|Зарплата|+1000")
-	d.at("2027-07-01")
+	d.at("2027-07-15")
 	d.wantTip(0, "2 кв. 2027 закрыт в плюсе") // the cross was for the one before
 
 	mama := install(t, "Мама", "", "Русский")
-	mama.at("2027-01-10")
-	mama.file("2026-11-10|Продукты|20000", "2027-01-05|Продукты|1000")
+	mama.at("2027-01-20")
+	mama.file("2026-10-10|Продукты|20000", "2027-01-05|Продукты|1000")
 	mama.wantTip(0, "")
 	mama.u.openQuarter(time.Date(2026, 10, 1, 0, 0, 0, 0, time.Local))
 	if s := texts(mama.u.sections[sectionTrends]); strings.Contains(s, "закрыт") || !strings.Contains(s, "Баланс по кварталам") {
 		t.Errorf("a family that enters no income is judged: %s", s)
+	}
+
+	son := install(t, "Сын", "", "Русский") // came in the middle of a quarter
+	son.at("2027-01-20")
+	son.file("2026-11-10|Зарплата|+50000", "2026-12-10|Продукты|20000")
+	son.wantTip(0, "")
+	son.file("2026-08-10|Продукты|1000")
+	son.wantTip(0, "4 кв. 2026 закрыт в плюсе")
+	if s := son.tip(0); strings.Contains(s, "Весь год") {
+		t.Errorf("half a year is summed up as a whole one: %s", s)
 	}
 }

@@ -779,10 +779,13 @@ func (u *ui) addEntry(category string) {
 	if u.newDay() {
 		u.reload()
 	}
-	u.leaveQuarter()
+	month := u.month
+	if !u.from.IsZero() {
+		month = u.from // a closed quarter stays on screen, to see what the entry makes of it
+	}
 	date := now().Format(time.DateOnly)
-	if !strings.HasPrefix(date, u.month.Format("2006-01")) {
-		date = u.month.Format(time.DateOnly)
+	if !strings.HasPrefix(date, month.Format("2006-01")) {
+		date = month.Format(time.DateOnly)
 	}
 	currency, _ := u.store.Get("currency")
 	u.edit(ledger.Entry{Kind: ledger.Expense, Date: date, Category: category, Currency: cmp.Or(currency, mainCurrency)})

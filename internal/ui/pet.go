@@ -16,7 +16,7 @@ type pet struct {
 	widget.BaseWidget
 	mood           mood
 	size           fyne.Size
-	behind, before *picture        // what stays put: its body, its coins and paws
+	behind, before *picture        // its body, its coins and paws: they stay put, but for the paw that writes
 	heads          *fyne.Container // at rest first, then those of the reaction on its way, one shown: each is drawn once, before it starts
 	looks          []look          // of each of heads
 	acting         *fyne.Animation // that reaction, nil at rest

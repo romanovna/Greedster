@@ -17,7 +17,7 @@ const (
 	moodNorm                // saved less than the family's goal: winks over a few coins
 	moodPlus                // reached the goal: fat, laughs over a heap of them
 	moodSleep               // nothing entered this month, or several currencies and an entry with no rate at all: asleep, no coins
-	moodWork                // a quarter still running: does its books, glasses on
+	moodWork                // a quarter not closed yet: does its books, glasses on
 	moodWorried             // sync stopped, or a device runs another version
 )
 

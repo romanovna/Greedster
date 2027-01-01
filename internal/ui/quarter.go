@@ -19,10 +19,13 @@ import (
 	"greedster/internal/ledger"
 )
 
-// verdict is how a quarter stands, as a company closes its own: in plus, in minus, or still running.
+// settling is how many days after its end a quarter closes: statements come weeks late.
+const settling = 14
+
+// verdict is how a quarter stands, as a company closes its own: in plus, in minus, or not closed yet.
 type verdict struct {
 	span
-	mood        mood // moodWork while it runs, moodSleep if it cannot be judged for want of a rate
+	mood        mood // moodWork until it closes, moodSleep if it cannot be judged for want of a rate
 	title, text string
 	saved       float64             // income less expense
 	ink         fyne.ThemeColorName // of saved, none until it is final
@@ -30,8 +33,8 @@ type verdict struct {
 }
 
 // verdict judges the last of quarters; ok is false for one with nothing to say of: still to come, over without an entry,
-// or of a family that enters no income, whose every quarter would close in minus. A quarter over is worked out anew each
-// time, as statements come weeks late.
+// or of a family that enters no income, whose every quarter would close in minus. A quarter closed is worked out anew each
+// time, as entries still come.
 func (u *ui) verdict(quarters []span) (v verdict, ok bool) {
 	if !slices.ContainsFunc(quarters, func(s span) bool { return s.Income.Main > 0 }) {
 		return v, false
@@ -51,13 +54,13 @@ func (u *ui) verdict(quarters []span) (v verdict, ok bool) {
 			left++
 		}
 		v.mood, title, v.text = moodWork, tr("%s ещё идёт"), fmt.Sprintf(tr("Осталось дней: %d"), left)
-		if v.Missing > 0 {
-			v.text += " · " + leftOut(v.Missing, v.Missing)
-		}
+	case in == 0 && out == 0 && v.Missing == 0:
+		return v, false
+	case end.AddDate(0, 0, settling).After(now()):
+		v.mood, title = moodWork, tr("%s: подводим итоги")
+		v.text = fmt.Sprintf(tr("Закроется %s. Добавьте записи, которых не хватает"), shortDate(end.AddDate(0, 0, settling).Format(time.DateOnly)))
 	case v.Missing > 0:
 		v.mood, title, v.text = moodSleep, tr("%s закрыт"), missingText(v.Missing, v.Missing, v.start.Format(time.DateOnly))
-	case in == 0 && out == 0:
-		return v, false
 	case in < out:
 		v.mood, title, v.text, v.ink = moodMinus, tr("%s закрыт в минусе"), tr("Расходы больше доходов"), savedInk(v.saved)
 	default:
@@ -66,6 +69,9 @@ func (u *ui) verdict(quarters []span) (v verdict, ok bool) {
 			title = tr("%s закрыт в ноль")
 		}
 		v.text = fmt.Sprintf(tr("Отложено %.0f%%, цель %d%%"), math.Floor(100*(in-out)/in), v.goal)
+	}
+	if v.mood == moodWork && v.Missing > 0 {
+		v.text += " · " + leftOut(v.Missing, v.Missing)
 	}
 	v.title = fmt.Sprintf(title, spanName(v.start, 3, false))
 	return v, true
@@ -82,26 +88,29 @@ func signed(x float64) string {
 	return money(0)
 }
 
+// known reports whether the family had entries by the month of start; if not, it entered only a part of what starts there.
+func known(months map[string]ledger.Totals, start time.Time) bool {
+	return slices.Min(slices.Collect(maps.Keys(months))) <= start.Format("2006-01")
+}
+
 // wholeYear is what the year of the last of quarters came to, its fourth; ok is false for an earlier one, for a year
-// that is no more than that quarter and for one that waits for a rate.
-func wholeYear(quarters []span) (saved float64, ok bool) {
+// entered only in part and for one that waits for a rate.
+func wholeYear(quarters []span, months map[string]ledger.Totals) (saved float64, ok bool) {
 	last := quarters[len(quarters)-1].start
-	n := 0
 	for _, q := range quarters {
 		if q.start.Year() == last.Year() {
 			saved += q.Income.Main - q.Expense.Main
-			n++
 			if q.Missing > 0 {
 				return 0, false
 			}
 		}
 	}
-	return saved, last.Month() == time.October && n > 1
+	return saved, last.Month() == time.October && known(months, last.AddDate(0, -9, 0))
 }
 
 // quarterReport opens the trends by quarter: how the one on screen closed, its income and spending against the quarter
 // before and the same one a year ago, and after the fourth the whole year. One still running has its time in place of the
-// goal. nil with nothing to say.
+// goal, one not closed yet neither. nil with nothing to say.
 func (u *ui) quarterReport(quarters []span, months map[string]ledger.Totals) fyne.CanvasObject {
 	v, ok := u.verdict(quarters)
 	if !ok {
@@ -119,7 +128,7 @@ func (u *ui) quarterReport(quarters []span, months map[string]ledger.Totals) fyn
 	rows := container.NewVBox(container.NewBorder(nil, nil, container.NewCenter(u.teller), nil, container.New(middle{}, lines)))
 	final := v.mood != moodWork && v.mood != moodSleep
 	switch {
-	case v.mood == moodWork:
+	case v.start.AddDate(0, 3, 0).After(now()):
 		rows.Add(timeBar(v.start))
 	case final && v.saved > 0:
 		goal := v.Income.Main * float64(v.goal) / 100
@@ -127,7 +136,7 @@ func (u *ui) quarterReport(quarters []span, months map[string]ledger.Totals) fyn
 	}
 	base := func(back int, kind string) float64 { // 0 without one, or with a part of one
 		at := len(quarters) - 1 - back
-		if !final || at < 0 || quarters[at].start.Format("2006-01") < slices.Min(slices.Collect(maps.Keys(months))) {
+		if !final || at < 0 || !known(months, quarters[at].start) {
 			return 0
 		}
 		m, _ := whole(quarters[at].Totals).Of(kind)
@@ -139,7 +148,7 @@ func (u *ui) quarterReport(quarters []span, months map[string]ledger.Totals) fyn
 		rows.Add(statRow(widget.NewRichText(line(title, "", "", false)), money(m.Main), "", color,
 			facts(trend(tr("за квартал"), m.Main, base(1, kind), kind), trend(tr("за год"), m.Main, base(4, kind), kind)), nil))
 	}
-	if year, ok := wholeYear(quarters); ok && final {
+	if year, ok := wholeYear(quarters, months); ok && final {
 		rows.Add(statRow(widget.NewRichText(line(fmt.Sprintf(tr("Весь %d год"), v.start.Year()), "", "", false)), signed(year), "", savedInk(year), facts(), nil))
 	}
 	return rows
@@ -252,19 +261,21 @@ func balanceTitle(scale int) string {
 	return [...]string{tr("Баланс по месяцам"), tr("Баланс по кварталам"), tr("Баланс по годам")}[scale]
 }
 
-// quarterCard tells on the entries how the last quarter closed, all through the month after it, until the cross closes it
-// on this device. A tap opens the quarter. nil when there is nothing to tell or a rate is still to come.
+// quarterCard tells on the entries how the last quarter closed, for a month from that day on, so it meets even those who
+// only come to load a statement, until the cross closes it on this device. A tap opens the quarter. nil when there is
+// nothing to tell, a rate is still to come or the family has entered only a part of the quarter.
 func (u *ui) quarterCard() fyne.CanvasObject {
-	if now().Month()%3 != 1 {
+	day := now().AddDate(0, 0, -settling)
+	if day.Month()%3 != 1 {
 		return nil
 	}
-	start := monthOf(now()).AddDate(0, -3, 0)
+	start := monthOf(day).AddDate(0, -3, 0)
 	key := start.Format("2006-01")
 	if shut, _ := u.store.Get("quarter"); shut == key { // on error it shows once more
 		return nil
 	}
 	months := map[string]ledger.Totals{}
-	for _, year := range []int{start.Year() - 1, start.Year()} {
+	for _, year := range []int{start.Year() - 1, start.Year()} { // the one before has bars too, and tells a year entered in part
 		m, err := u.store.Months(strconv.Itoa(year))
 		if err != nil {
 			return nil // the entries stand without it
@@ -273,12 +284,12 @@ func (u *ui) quarterCard() fyne.CanvasObject {
 	}
 	quarters := spansTo(months, start, 3, 4)
 	v, ok := u.verdict(quarters)
-	if !ok || v.Missing > 0 {
+	if !ok || v.Missing > 0 || !known(months, start) {
 		return nil
 	}
 
 	lines := []widget.RichTextSegment{caption(v.text)}
-	if year, ok := wholeYear(quarters); ok {
+	if year, ok := wholeYear(quarters, months); ok {
 		lines = append(lines, caption(fmt.Sprintf(tr("Весь год: %s"), signed(year))))
 	}
 	said := widget.NewRichText(lines...)
@@ -315,6 +326,7 @@ func (u *ui) work() {
 
 // openQuarter shows the quarter from start among the trends.
 func (u *ui) openQuarter(start time.Time) {
+	u.newDay()                            // first, or the month that ended at midnight would be the one to come back to
 	u.scale, u.section = 1, sectionTrends // before the month, which fills them
 	u.showPage(1)
 	from := u.month
