@@ -55,6 +55,10 @@ func (s *Store) backup(now time.Time) error {
 	if es, err := s.Entries(); err != nil || len(es) == 0 {
 		return err
 	}
+	// A backup of a damaged database looks whole, and as the newest one it is what the family would come back from.
+	if f := damagedInside(s.db, filepath.Dir(s.path)); f != nil {
+		return f.Err
+	}
 	if err := s.snapshot(name); err != nil {
 		return err
 	}
@@ -455,10 +459,11 @@ func readThrough(path string) {
 	}
 }
 
-// quickCheck reads the whole database through. Its error is Damaged if a page is not as SQLite wrote it.
-func quickCheck(db rowQuerier) error {
+// checkWhole reads the whole database through. Its error is Damaged if it is not as SQLite wrote it. Not quick_check, which
+// takes a fifth of the time but does not compare the indexes with their table: a changed digit of a sum is whole to it.
+func checkWhole(db rowQuerier) error {
 	var found string
-	err := db.QueryRow(`PRAGMA quick_check(1)`).Scan(&found)
+	err := db.QueryRow(`PRAGMA integrity_check(1)`).Scan(&found)
 	if err == nil && found != "ok" {
 		err = sqlite3.ErrCorrupt
 	}
@@ -471,7 +476,7 @@ func openBackup(path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := quickCheck(db); err != nil {
+	if err := checkWhole(db); err != nil {
 		db.Close()
 		return nil, errors.Join(ErrBadBackup, err)
 	}

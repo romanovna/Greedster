@@ -116,17 +116,28 @@ func (h *Home) load(folder string) error {
 	case left != "":
 		h.left[s] = true
 	default:
-		if err := quickCheck(s.db); Damaged(err) { // any other error, as of a locked one, says nothing of its pages
-			f := &FailedLedger{err, folder}
-			if _, _, ok := f.LastBackup(context.Background()); ok {
-				s.Close()
-				h.Failed = append(h.Failed, f)
-				return nil
-			}
+		if f := damagedInside(s.db, folder); f != nil {
+			s.Close()
+			h.Failed = append(h.Failed, f)
+			return nil
 		}
 		h.Ledgers = append(h.Ledgers, s)
 	}
 	return nil
+}
+
+// damagedInside is the ledger in folder, whose database db is open, as one of Failed: nil unless it is damaged and has a backup
+// to come back from.
+func damagedInside(db rowQuerier, folder string) *FailedLedger {
+	err := checkWhole(db)
+	if !Damaged(err) { // any other error, as of a locked one, says nothing of its pages
+		return nil
+	}
+	f := &FailedLedger{err, folder}
+	if _, _, ok := f.LastBackup(context.Background()); !ok {
+		return nil
+	}
+	return f
 }
 
 // dropBlanks deletes blank ledgers beside others: an Add cut short, or a first run that went back to a ledger it had left.

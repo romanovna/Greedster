@@ -343,6 +343,87 @@ func TestDamagedInside(t *testing.T) {
 	}
 }
 
+// TestDamagedDigit: one digit changed in the file leaves its pages in order, so the sum would be wrong in silence, and no
+// sync would mend it. A start finds it, in the entry and in an index alike, and the family comes back with the right sum.
+// Until then no daily backup carries it on, unless there is no older one. A backup with such a digit is not whole either.
+func TestDamagedDigit(t *testing.T) {
+	yesterday := time.Now().AddDate(0, 0, -1)
+	dir, db, raw, _ := inside(t, func(_ *Home, s *Store) error { return s.backup(yesterday) })
+	backups := filepath.Join(filepath.Dir(db), "backups")
+	old := filepath.Join(backups, yesterday.Format(dailyName)+".db")
+	good := must(os.ReadFile(old))
+	sum := func(s *Store) (sum int64) {
+		for _, e := range must(s.Entries()) {
+			sum += e.Amount
+		}
+		return sum
+	}
+	put := func(path string, raw []byte, at int) {
+		t.Helper()
+		raw = slices.Clone(raw)
+		if at >= 0 {
+			raw[at] = '9'
+		}
+		if err := os.WriteFile(path, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	places := 0
+	for at := 0; ; at++ {
+		next := bytes.Index(raw[at:], []byte("1599")) // the sum of the last entry
+		if next < 0 {
+			break
+		}
+		at += next
+		places++
+		put(db, raw, at)
+		s := must(Open(db))
+		if err := s.Backup(); !Damaged(err) {
+			t.Errorf("byte %d: a daily backup of it says %v, want it damaged", at, err)
+		}
+		s.Close()
+		if n := len(must(filepath.Glob(filepath.Join(backups, "*")))); n != 1 {
+			t.Errorf("byte %d: %d backups, want only the old one", at, n)
+		}
+
+		h, f := reopen(t, dir)
+		if f == nil || !Damaged(f.Err) {
+			t.Fatalf("byte %d: failed %+v, want it damaged", at, f)
+		}
+		ready(t, f)
+		s, err := h.BringBack(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := sum(s); got != 1500*(100+1599)/2 {
+			t.Errorf("byte %d: back with %d in all", at, got)
+		}
+		h.Close()
+		for _, set := range must(filepath.Glob(filepath.Join(filepath.Dir(db), "damaged-*"))) {
+			if err := os.Remove(set); err != nil { // the next one goes aside within the same second
+				t.Fatal(err)
+			}
+		}
+	}
+	if places < 2 {
+		t.Errorf("the sum is at %d places, want it in the entry and in an index", places)
+	}
+
+	put(db, raw, -1)
+	s := must(Open(db))
+	put(old, good, bytes.Index(good, []byte("1599")))
+	if err := s.Restore(old); !errors.Is(err, ErrBadBackup) {
+		t.Errorf("a restore from a backup with a changed digit says %v", err)
+	}
+	s.Close()
+	put(db, raw, bytes.Index(raw, []byte("1599")))
+	s = must(Open(db))
+	defer s.Close()
+	if err := s.Backup(); err != nil { // better than none
+		t.Errorf("no whole backup, and a daily one says %v", err)
+	}
+}
+
 // TestDamagedInsideLeft: a family the device left is not offered back from a backup by itself: nobody misses it. It waits its
 // days as any, goes after them, and once the person comes back to it the next start offers its backup.
 func TestDamagedInsideLeft(t *testing.T) {
@@ -827,7 +908,7 @@ func TestBringBackRescues(t *testing.T) {
 		}
 		if f == nil {
 			_, _, ok := (&FailedLedger{nil, filepath.Dir(db)}).LastBackup(t.Context())
-			t.Fatalf("page %d opened as whole: the check says %v, a backup found %v", n, quickCheck(h.Ledgers[0].db), ok)
+			t.Fatalf("page %d opened as whole: the check says %v, a backup found %v", n, checkWhole(h.Ledgers[0].db), ok)
 		}
 		ready(t, f)
 		s, err := h.BringBack(f)
