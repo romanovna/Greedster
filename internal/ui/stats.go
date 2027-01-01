@@ -884,9 +884,6 @@ func newTapArea(body fyne.CanvasObject, onTap func()) fyne.CanvasObject {
 
 func (t *tapArea) Tapped(*fyne.PointEvent) { t.onTap() }
 
-// TappedSecondary takes a long press for a tap, a turn later: Fyne hands one that closed a window on to what is under it.
-func (t *tapArea) TappedSecondary(*fyne.PointEvent) { nextTurn(t.onTap) }
-
 func (t *tapArea) Cursor() desktop.Cursor { return desktop.PointerCursor }
 
 func (t *tapArea) CreateRenderer() fyne.WidgetRenderer { return widget.NewSimpleRenderer(t.body) }

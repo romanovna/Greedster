@@ -27,8 +27,8 @@ func TestE2ECategoryPicked(t *testing.T) {
 		return search
 	}
 	d.tap("Добавить")
-	save := func() *formButton {
-		return find(d.screen(), func(b *formButton) bool { return b.Text == "Сохранить" })
+	save := func() *widget.Button {
+		return find(d.screen(), func(b *widget.Button) bool { return b.Text == "Сохранить" })
 	}
 	d.set(d.item("Сумма"), "700")
 	if !save().Disabled() {
@@ -123,16 +123,6 @@ func TestE2ECategoryOpenedBySpace(t *testing.T) {
 	if search, ok := c.Focused().(*entry); !ok || search.Text != "" {
 		t.Errorf("the space bar left %T in focus, want the window's search, empty", c.Focused())
 	}
-}
-
-// TestE2ECategoryHeld: a finger that rests on the field or on a tile, which a phone takes for a long press, taps it.
-func TestE2ECategoryHeld(t *testing.T) {
-	test.NewTempApp(t)
-	d := install(t, "Папа", family, "Русский")
-	d.tap("Добавить")
-	test.TapSecondary(d.item("Категория").(fyne.SecondaryTappable))
-	test.TapSecondary(find(d.screen(), func(a *tapArea) bool { return tileText(a) == "Питомцы" }))
-	d.want(d.value("Категория"), "Питомцы")
 }
 
 // TestE2ECategoryWindowFits: on a small phone, with and without its keyboard, the search and Cancel stay on screen and

@@ -361,8 +361,8 @@ func TestE2EFormFitsAboveKeyboard(t *testing.T) {
 	if w := d.item("Заметка").Size().Width; w < 300 {
 		t.Errorf("the form keeps %.0f of width in a window 360 wide", w)
 	}
-	button := func(label string) *formButton { // itself, not the widget.Button inside, which has no place on screen
-		return find(d.screen(), func(b *formButton) bool { return b.Text == tr(label) })
+	button := func(label string) *widget.Button {
+		return find(d.screen(), func(b *widget.Button) bool { return b.Text == tr(label) })
 	}
 	inside(t, "Save, no keyboard", button("Сохранить"), 800)
 	for _, label := range []string{"Заметка", "Сумма"} {
@@ -696,62 +696,6 @@ func TestE2EDockRowStaysBlank(t *testing.T) {
 	d.u.list.TypedKey(&fyne.KeyEvent{Name: fyne.KeySpace})
 	if d.w.Canvas().Overlays().Top() == nil {
 		t.Error("Space after arrow Down does not open the last entry")
-	}
-}
-
-// TestE2ELongPressSaves: on a phone a slow finger makes a tap on Save a long press. It still saves, and the form's other
-// buttons do what they say too.
-func TestE2ELongPressSaves(t *testing.T) {
-	test.NewTempApp(t)
-	d := install(t, "Папа", family, "Русский")
-	button := func(label string) *formButton {
-		t.Helper()
-		b := find(d.screen(), func(b *formButton) bool { return b.Text == label })
-		if b == nil {
-			t.Fatalf("the form has no %q", label)
-		}
-		return b
-	}
-	press := func(label string) { t.Helper(); test.TapSecondary(button(label)) }
-	d.tap("Жильё")
-	press("Сохранить")
-	if d.w.Canvas().Overlays().Top() == nil {
-		t.Fatal("a long press on a disabled Save closed the form")
-	}
-	d.set(d.item("Сумма"), "300")
-	press("Сохранить")
-	d.wantRow("Жильё", "300,00 RUB")
-
-	d.tap("Добавить")
-	press("Отмена")
-	if d.w.Canvas().Overlays().Top() != nil {
-		t.Error("a long press on Cancel left the form open")
-	}
-
-	d.open("Жильё")
-	press("") // the trash has no words
-	d.want(strings.Join(d.screenTexts(), " "), "Удалить запись?")
-	d.tap("Нет")
-	press("Дублировать")
-	d.want(strings.Join(d.screenTexts(), " "), "Новая запись")
-	d.tap("Отмена")
-
-	// A busy app gets to more taps on Save before the turn of the long press comes: still one entry.
-	defer func(f func(func())) { nextTurn = f }(nextTurn)
-	var turns []func()
-	nextTurn = func(f func()) { turns = append(turns, f) }
-	d.tap("Добавить")
-	d.set(d.item("Категория"), "Кафе и рестораны")
-	d.set(d.item("Сумма"), "70")
-	save := button("Сохранить")
-	test.TapSecondary(save)
-	test.TapSecondary(save)
-	test.Tap(save)
-	for _, f := range turns {
-		f()
-	}
-	if n, err := d.u.store.Count(); n != 2 || err != nil {
-		t.Errorf("Save pressed three times left %d entries in all, %v; want 2", n, err)
 	}
 }
 
@@ -1856,7 +1800,7 @@ func TestE2EReceipt(t *testing.T) {
 	filled("85", "USD", "2026-12-19", false)
 
 	printed = nil
-	test.TapSecondary(find(d.screen(), func(b *formButton) bool { return b.Text == "Сканировать чек" }))
+	d.tap("Сканировать чек")
 	if printed == nil {
 		t.Fatal("a slow finger on the button does not open the camera")
 	}
@@ -4602,8 +4546,8 @@ func TestE2EDayFeed(t *testing.T) {
 
 	d.open("Транспорт")
 	d.set(d.item("Заметка"), "такси")
-	bin := func() *formButton {
-		return find(d.w.Canvas().Overlays().Top(), func(b *formButton) bool { return b.Icon != nil && strings.Contains(b.Icon.Name(), "delete") })
+	bin := func() *widget.Button {
+		return find(d.w.Canvas().Overlays().Top(), func(b *widget.Button) bool { return b.Icon != nil && strings.Contains(b.Icon.Name(), "delete") })
 	}
 	title := find(d.w.Canvas().Overlays().Top(), func(l *widget.Label) bool { return l.Text == "Изменить запись" })
 	if b := bin(); at(b).X < at(title).X+title.MinSize().Width || at(b).Y < at(title).Y || at(b).X+b.Size().Width > 360 {
@@ -5437,8 +5381,8 @@ func (d *device) set(o fyne.CanvasObject, value string) {
 }
 
 // create is the button that makes a category of the name searched for, nil if there is one already.
-func (d *device) create() *formButton {
-	return find(d.screen(), func(b *formButton) bool { return b.Icon != nil && b.Icon.Name() == theme.ContentAddIcon().Name() })
+func (d *device) create() *widget.Button {
+	return find(d.screen(), func(b *widget.Button) bool { return b.Icon != nil && b.Icon.Name() == theme.ContentAddIcon().Name() })
 }
 
 // offered are the categories in the open window to pick one from, in order, the one marked in brackets.
@@ -5780,14 +5724,9 @@ func (d *device) want(got string, parts ...string) {
 	}
 }
 
-// find returns the first T inside o, drawn or not, that matches (nil matches any). A form's button is a widget.Button too.
+// find returns the first T inside o, drawn or not, that matches (nil matches any).
 func find[T fyne.CanvasObject](o fyne.CanvasObject, match func(T) bool) (found T) {
 	walk(o, func(c fyne.CanvasObject) bool {
-		if b, ok := c.(*formButton); ok {
-			if _, own := any(found).(*formButton); !own {
-				c = &b.Button
-			}
-		}
 		v, ok := c.(T)
 		if ok && (match == nil || match(v)) {
 			found = v
