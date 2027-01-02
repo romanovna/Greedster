@@ -357,6 +357,12 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 				{"by-note-own", func(u *ui) { u.showPage(1); u.byNote(ledger.Expense, "Рыбалка") }},
 				{"edit-own", func(u *ui) { u.showPage(1); u.editCategory(ledger.Expense, "Рыбалка") }},
 				{"forget", func(u *ui) { u.showPage(2); u.familyList(); u.confirmForget(u.home.Left()[0], func() {}) }},
+				{"settings-lost", func(u *ui) {
+					_ = u.home.Set("lock", "on")
+					defer func() { _ = u.home.Set("lock", "") }()
+					u.home.SettingsLost = true
+					u.settingsLost()
+				}},
 				{"sync-status", func(u *ui) {
 					u.sync.on, u.sync.brought = true, time.Now()
 					u.onSync("192.168.1.7", nil)

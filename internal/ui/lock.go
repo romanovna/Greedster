@@ -36,6 +36,7 @@ func (u *ui) lock() {
 		u.asOwner(tr("Вход в Greedster"), func() {
 			u.w.unlock()
 			u.paintBars()
+			u.settingsLost()
 		})
 	}
 	button := widget.NewButton(tr("Открыть"), open) // the phone's question may be closed, or gone after a call

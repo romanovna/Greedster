@@ -137,7 +137,7 @@ func finishBackup(path string) error {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1) // the pragmas hold per connection
-	const wipe = `DELETE FROM meta WHERE key IN ('family', 'was', 'left');`
+	const wipe = `DELETE FROM meta WHERE key IN ('family', 'was', 'left', 'gone');`
 	// secure_delete zeroes the deleted bytes; no journal, so no file ever holds the old page (an unfinished backup is thrown away anyway).
 	_, err = db.Exec(`PRAGMA secure_delete = ON; PRAGMA journal_mode = OFF;` + wipe + `REINDEX;` + wipe)
 	if err == nil {

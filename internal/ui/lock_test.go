@@ -2,6 +2,8 @@ package ui
 
 import (
 	"image"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -311,6 +313,65 @@ func TestE2ELockAndSync(t *testing.T) {
 	}
 	papa.restart()
 	papa.wantRow("Продукты", "Папа")
+}
+
+// TestE2ESettingsLost: with the device's settings damaged the app opens on the entries and says what it started anew. On a
+// phone it asks for the owner first, as nobody knows whether it did before.
+func TestE2ESettingsLost(t *testing.T) {
+	test.NewTempApp(t)
+	d := install(t, "Папа", family, "Русский")
+	d.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
+	// Each starts the app in the system's language: the one chosen is lost too.
+	lose := func() (said, locks, enter string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(d.dir, "device.db"), []byte("garbage"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		d.restart()
+		return tr("Настройки этого устройства потерялись и начаты заново: язык, тема, адреса других устройств."),
+			tr("Вход по отпечатку или PIN включён на всякий случай. Выключить его можно в настройках."), tr("Вход в Greedster")
+	}
+	said, locks, _ := lose()
+	d.want(d.text(), said, tr("Записей это не касается."))
+	another := tr("Проверьте, какая семья на экране: могла открыться не та, что раньше.")
+	if s := d.text(); strings.Contains(s, locks) || strings.Contains(s, another) {
+		t.Errorf("a computer has no lock to speak of, and this one no other family: %s", s)
+	}
+	d.key(fyne.KeyEscape)
+	d.wantRow("Папа", tr("Продукты"))
+
+	if _, _, err := d.u.home.Add(ledger.NewFamilyCode()); err != nil {
+		t.Fatal(err)
+	}
+	phone := newPhoneOwner(t)
+	said, locks, enter := lose()
+	if s := d.text(); strings.Contains(s, "Папа") || strings.Contains(s, said) {
+		t.Errorf("open to anyone: %s", s)
+	}
+	d.w.Resize(fyne.NewSize(360, 640)) // a phone tells the size of the window only after the start
+	phone.answer(enter, IsOwner)
+	d.want(d.text(), said, locks, another)
+	fits := func() {
+		t.Helper()
+		d.screen().Refresh() // as the next frame does: a dialog moves to the middle then
+		msg := find(d.screen(), func(l *widget.Label) bool { return strings.Contains(l.Text, said) })
+		if x := fyne.CurrentApp().Driver().AbsolutePositionForObject(msg).X; x < 0 || x+msg.Size().Width > 360 || msg.Size().Width < 250 {
+			t.Errorf("the text is %v wide at %v, want it to fill a window of 360", msg.Size().Width, x)
+		}
+		d.key(mobile.KeyBack)
+	}
+	fits()
+	// A phone without a screen lock may answer before it tells the size.
+	d.w.Resize(fyne.NewSize(0, 0))
+	d.u.home.SettingsLost = true
+	d.u.settingsLost()
+	d.w.Resize(fyne.NewSize(360, 640))
+	fits()
+	d.restart()
+	phone.answer(enter, IsOwner)
+	if s := d.text(); strings.Contains(s, said) {
+		t.Errorf("said again at the next start: %s", s)
+	}
 }
 
 // TestE2ELockLooks: the lock looks the same whatever the family has, and behind it the window follows the system's theme.

@@ -26,7 +26,7 @@ const (
 	syncPath   = "/v4/sync"
 	ratesEvery = 10 * time.Minute
 	maxBody    = 64 << 20
-	// maxSyncs bounds syncs in each direction, but for those this device starts with typed addresses; a family has a handful of devices, a flood of strangers gets turned away.
+	// maxSyncs bounds syncs in each direction, but for those this device starts with typed addresses; a family has a handful of devices.
 	maxSyncs = 8
 )
 
@@ -77,6 +77,10 @@ var lanPort = Port
 
 // announceEvery is how often a device announces itself and syncs with the addresses typed in. Var so tests need not wait.
 var announceEvery = 10 * time.Second
+
+// exitGrace is how long serve, once told to stop, waits for a peer to send the rest of a sync step and take the answer. Var
+// so tests need not wait.
+var exitGrace = 2 * time.Second
 
 // listenRetry is how long Run waits before it tries for its port again. Var so tests need not wait.
 var listenRetry = 10 * time.Second
@@ -203,9 +207,17 @@ func (l *LAN) serve(ctx context.Context) error {
 	if l.OnListen != nil {
 		l.OnListen(nil)
 	}
-	// WriteTimeout bounds a sync whose peer stops reading the answer: Shutdown below waits for every sync.
+	// Open connections of peers, for hangUp. Not srv.Close: it forgets them, and Shutdown would not wait for a merge in one.
+	var conns sync.Map
 	srv := &http.Server{Handler: l, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
-		WriteTimeout: 2 * time.Minute, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8 << 10}
+		WriteTimeout: 2 * time.Minute, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8 << 10,
+		ConnState: func(c net.Conn, state http.ConnState) {
+			if state == http.StateClosed {
+				conns.Delete(c)
+			} else {
+				conns.Store(c, nil)
+			}
+		}}
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -215,6 +227,10 @@ func (l *LAN) serve(ctx context.Context) error {
 	wg.Go(func() {
 		<-ctx.Done()
 		udp.Close()
+		hangUp := time.AfterFunc(exitGrace, func() {
+			conns.Range(func(c, _ any) bool { c.(net.Conn).Close(); return true })
+		})
+		defer hangUp.Stop()
 		_ = srv.Shutdown(context.Background()) // waits: a merge under way finishes before the ledger may close
 	})
 	return l.listen(ctx, udp)
@@ -275,12 +291,6 @@ func (l *LAN) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if l.serving.Add(1) > maxSyncs {
-		l.serving.Add(-1)
-		http.Error(w, "busy", http.StatusServiceUnavailable)
-		return
-	}
-	defer l.serving.Add(-1)
 	// The header alone tells a family device from a stranger: up to 64 MiB of a stranger's body is never read.
 	in := http.MaxBytesReader(w, r.Body, maxBody)
 	header := make([]byte, headerSize)
@@ -292,6 +302,13 @@ func (l *LAN) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		l.refuse(w, r.RemoteAddr, header)
 		return
 	}
+	// Not sooner: strangers who connect and stay silent would take every place from the family.
+	if l.serving.Add(1) > maxSyncs {
+		l.serving.Add(-1)
+		http.Error(w, "busy", http.StatusServiceUnavailable)
+		return
+	}
+	defer l.serving.Add(-1)
 	rest, err := io.ReadAll(in)
 	if err != nil {
 		code := http.StatusBadRequest // a peer gets no internals
@@ -601,7 +618,7 @@ func (l *LAN) listen(ctx context.Context, udp *net.UDPConn) error {
 	syncs := make(chan struct{}, maxSyncs)
 	var nets []*net.IPNet
 	var netsAt time.Time
-	buf := make([]byte, 256)
+	buf := make([]byte, 64<<10) // as long as a packet gets: on Windows a longer one is an error, and would end serve
 	for {
 		nr, src, err := udp.ReadFromUDP(buf)
 		if err != nil {
@@ -873,23 +890,27 @@ type sourceClock struct{ then, at time.Time }
 
 var clock atomic.Pointer[sourceClock]
 
-// noteClock keeps the time in the Date header of the rate source's answer.
-func noteClock(h http.Header) {
-	if t, err := http.ParseTime(h.Get("Date")); err == nil {
+// noteClock keeps the time in the Date header of the rate source's answer, and reports whether it holds one.
+func noteClock(h http.Header) bool {
+	t, err := http.ParseTime(h.Get("Date"))
+	if err == nil {
 		clock.Store(&sourceClock{t, time.Now()})
 	}
+	return err == nil
 }
 
-// checkClock asks the rate source for its time. Unreached, it keeps the time last heard.
-func checkClock(ctx context.Context) {
+// checkClock asks the rate source for its time and reports whether it told. Unreached, it keeps the time last heard.
+func checkClock(ctx context.Context) bool {
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, fmt.Sprintf(ratesURL, "latest"), nil)
 	if err != nil {
-		return
+		return false
 	}
-	if resp, err := webClient.Do(req); err == nil {
-		resp.Body.Close()
-		noteClock(resp.Header)
+	resp, err := webClient.Do(req)
+	if err != nil {
+		return false
 	}
+	resp.Body.Close()
+	return noteClock(resp.Header)
 }
 
 // Today is today's date ("2006-01-02") in this device's time zone by the rate source's clock, which a wrong clock
@@ -900,6 +921,18 @@ func Today() (string, bool) {
 		return "", false
 	}
 	return c.then.Add(time.Since(c.at)).In(time.Local).Format(time.DateOnly), true
+}
+
+// WatchDay asks the rate source for today's date each hour, and when nudged, until ctx is done, and runs f with each
+// answer. Without one it waits: Today goes on from the last by a clock that stands still while a device sleeps, and is
+// behind then.
+func WatchDay(ctx context.Context, now *Nudge, f func(today string)) {
+	every(ctx, time.Hour, now, func() {
+		if checkClock(ctx) {
+			today, _ := Today()
+			f(today)
+		}
+	})
 }
 
 // RereadZone sets time.Local to the zone the device is in now. cmd/greedster gives it on Android, where a

@@ -614,7 +614,9 @@ func TestDamagedName(t *testing.T) {
 func TestDamagedInsideLeft(t *testing.T) {
 	for _, days := range []int{1, LeaveDays} {
 		dir, db, raw, page := inside(t, func(h *Home, s *Store) error {
-			return errors.Join(s.Backup(), s.Set("left", time.Now().AddDate(0, 0, -days).Format(time.DateOnly)))
+			left := time.Now().AddDate(0, 0, -days)
+			return errors.Join(s.Backup(), s.Set("left", left.Format(time.DateOnly)),
+				s.Set("gone", left.AddDate(0, 0, LeaveDays).Format(time.DateOnly)), h.Set("heard", time.Now().Format(time.DateOnly)))
 		})
 		spoil(t, db, raw, page, len(raw)/page/2)
 		h, f := reopen(t, dir)

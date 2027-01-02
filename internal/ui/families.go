@@ -46,6 +46,10 @@ var upkeep = func(ctx context.Context, s *ledger.Store, now *ledger.Nudge, chang
 	wg.Wait()
 }
 
+// watchDay is ledger.WatchDay, which the days of the families left are counted by. Tests swap it so none run out behind
+// their back.
+var watchDay = ledger.WatchDay
+
 // start runs s's family: its node on the LAN, syncing once s has a code, and its upkeep.
 func (u *ui) start(s *ledger.Store) error {
 	ctx, stop := context.WithCancel(u.ctx)
@@ -218,7 +222,7 @@ func (u *ui) leave(s *ledger.Store) {
 func (u *ui) leftRows(hide, refresh func()) []fyne.CanvasObject {
 	var rows []fyne.CanvasObject
 	for _, l := range u.home.Left() {
-		when := fmt.Sprintf(tr("Вы вышли · удалится %s"), shortDate(l.Gone))
+		when := fmt.Sprintf(tr("Вы вышли · хранится до %s"), shortDate(l.Gone))
 		text := widget.NewRichText(line(familyName(l.Store), "", "", true), caption(when))
 		text.Truncation = fyne.TextTruncateEllipsis // the buttons keep their place on a phone
 		back := widget.NewButton(tr("Вернуть"), func() {

@@ -228,7 +228,32 @@ func show(w fyne.Window, home *ledger.Home) *ui {
 	fyne.CurrentApp().Lifecycle().SetOnExitedForeground(u.offScreen)
 	u.readLost() // last: it draws on what is built by now
 	u.lock()     // but for this, which hides it all
+	if !u.w.locked {
+		u.settingsLost()
+	}
 	return u
+}
+
+// settingsLost says once what this start began anew, see Home.SettingsLost. Behind the lock it would miss the window's
+// size, which a phone tells only after the start.
+func (u *ui) settingsLost() {
+	if !u.home.SettingsLost {
+		return
+	}
+	u.home.SettingsLost = false
+	text := tr("Настройки этого устройства потерялись и начаты заново: язык, тема, адреса других устройств.")
+	if len(u.home.Failed) == 0 {
+		text += " " + tr("Записей это не касается.")
+	}
+	if len(u.home.Ledgers) > 1 {
+		text += "\n\n" + tr("Проверьте, какая семья на экране: могла открыться не та, что раньше.")
+	}
+	if u.locks() {
+		text += "\n\n" + tr("Вход по отпечатку или PIN включён на всякий случай. Выключить его можно в настройках.")
+	}
+	msg := widget.NewLabel(text)
+	msg.Wrapping = fyne.TextWrapWord
+	u.showFitted(dialog.NewCustom(tr("Настройки"), tr("Закрыть"), msg, u.w))
 }
 
 // offScreen runs each time the app leaves the screen.
@@ -335,6 +360,11 @@ func (u *ui) begin() {
 	if err != nil {
 		u.showError(err)
 	}
+	u.bg.Go(func() {
+		watchDay(u.ctx, &u.overdue, func(today string) {
+			fyne.Do(func() { _ = u.home.CountLeft(today) }) // on an error a family left only stays longer
+		})
+	})
 	if appVersion() != "" { // else there is nothing to compare a release with
 		u.bg.Go(func() { u.home.WatchReleases(u.ctx, &u.overdue, func() { fyne.Do(u.reload) }) })
 	}
@@ -1574,11 +1604,13 @@ func pageTitle(text string) *widget.Label {
 // showFitted shows d as wide as the window allows, up to a phone's width on a desktop.
 func (u *ui) showFitted(d dialog.Dialog) {
 	u.openDialog(d)
-	if cw := u.w.Canvas().Size().Width; cw > 0 { // zero on mobile before the first frame: keep the minimum size then
-		size := fyne.NewSize(min(cw-2*theme.Padding(), 440), 0)
-		d.Resize(size)
-		d.Resize(size) // again: wrapped text measured its height at the narrow first layout
+	cw := u.w.Canvas().Size().Width
+	if cw == 0 { // on mobile before the first frame
+		cw = 320 // fits any phone, and wrapped text alone would be as narrow as a button
 	}
+	size := fyne.NewSize(min(cw-2*theme.Padding(), 440), 0)
+	d.Resize(size)
+	d.Resize(size) // again: wrapped text measured its height at the narrow first layout
 }
 
 // readWeek takes the day the device's weeks start on from its settings: Sunday if set so, else Monday.
