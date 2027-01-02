@@ -1,8 +1,11 @@
 package ledger
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -216,6 +219,66 @@ func TestRunStopsMidSync(t *testing.T) {
 	within(t, "sync with the silent device", hung)
 	cancel()
 	within(t, "return of Run", done)
+}
+
+// Whoever holds a connection to this device open holds up its exit no longer than exitGrace, which a sync under way needs.
+func TestRunStopsWithPeersConnected(t *testing.T) {
+	takePort(t).Close()
+	papa := newNode(t, testKey())
+	lan := newLAN(papa)
+	listening := make(chan struct{})
+	lan.OnListen = func(error) { close(listening) }
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { lan.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	within(t, "listening", listening)
+
+	mama := newNode(t, testKey())
+	mustSave(t, mama.Store, expense("Продукты", 100))
+	cells, err := mama.Store.cellsUnder([]string{""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	box, err := mama.seal(syncMsg{Sent: []string{""}, Cells: cells})
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := fmt.Sprintf("POST %s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n", syncPath, len(box))
+	connect := func(sent string) net.Conn {
+		c, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(lanPort)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		if _, err := io.WriteString(c, sent); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	connect("")                                   // says nothing at all
+	connect(head)                                 // a stranger silent after the request's head
+	connect(head + string(box[:headerSize]))      // a device of the family fallen asleep, or a stranger who replays its header
+	c := connect(head + string(box[:len(box)-1])) // a device of the family about to finish
+	for lan.serving.Load() < 2 {
+		time.Sleep(time.Millisecond)
+	}
+	start := time.Now()
+	cancel()
+	time.Sleep(50 * time.Millisecond) // the exit is under way
+	if _, err := c.Write(box[len(box)-1:]); err != nil {
+		t.Fatal(err)
+	}
+	if resp, err := http.ReadResponse(bufio.NewReader(c), nil); err != nil || resp.StatusCode != http.StatusOK {
+		t.Errorf("a sync under way got %v, %v; want it to finish", resp, err)
+	}
+	<-done
+	if took := time.Since(start); took > 2*exitGrace {
+		t.Errorf("the exit took %v", took)
+	}
+	if es, err := papa.Store.Entries(); err != nil || len(es) != 1 {
+		t.Errorf("papa holds %v, %v; want mama's entry", es, err)
+	}
 }
 
 // A typed address that takes the connection and never answers, as a phone does with the app in the background,

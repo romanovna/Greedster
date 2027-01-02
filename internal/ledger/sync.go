@@ -28,6 +28,8 @@ const (
 	maxBody    = 64 << 20
 	// maxSyncs bounds syncs in each direction, but for those this device starts with typed addresses; a family has a handful of devices.
 	maxSyncs = 8
+	// exitGrace is how long the app's exit waits for peers to send the rest of a sync and take the answer.
+	exitGrace = 2 * time.Second
 )
 
 var (
@@ -203,9 +205,16 @@ func (l *LAN) serve(ctx context.Context) error {
 	if l.OnListen != nil {
 		l.OnListen(nil)
 	}
-	// WriteTimeout bounds a sync whose peer stops reading the answer: Shutdown below waits for every sync.
+	var conns sync.Map // open connections of peers
 	srv := &http.Server{Handler: l, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
-		WriteTimeout: 2 * time.Minute, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8 << 10}
+		WriteTimeout: 2 * time.Minute, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8 << 10,
+		ConnState: func(c net.Conn, state http.ConnState) {
+			if state == http.StateClosed {
+				conns.Delete(c)
+			} else {
+				conns.Store(c, nil)
+			}
+		}}
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -215,6 +224,10 @@ func (l *LAN) serve(ctx context.Context) error {
 	wg.Go(func() {
 		<-ctx.Done()
 		udp.Close()
+		hangUp := time.AfterFunc(exitGrace, func() {
+			conns.Range(func(c, _ any) bool { c.(net.Conn).Close(); return true })
+		})
+		defer hangUp.Stop()
 		_ = srv.Shutdown(context.Background()) // waits: a merge under way finishes before the ledger may close
 	})
 	return l.listen(ctx, udp)
