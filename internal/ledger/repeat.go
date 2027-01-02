@@ -28,12 +28,7 @@ const generatedTS = 1
 // They fall due by the rate source's clock, not this device's: a clock set ahead would add months early for the
 // whole family, and set behind it would hold them back.
 func (s *Store) KeepRepeating(ctx context.Context, now *Nudge, added func(), tried func(error)) {
-	every(ctx, time.Hour, now, func() {
-		checkClock(ctx)
-		today, ok := Today()
-		if !ok {
-			return // not heard from the source since the start: no date to go by yet
-		}
+	WatchDay(ctx, now, func(today string) {
 		n, err := s.Repeat(today)
 		if err == nil && n > 0 {
 			added()

@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -443,7 +444,7 @@ func TestDamagedFamilyLeavesTheRest(t *testing.T) {
 				mustSave(t, lost, expense("Еда", 100))
 				mustSave(t, whole, expense("Кафе", 200))
 				db, folder := lost.path, filepath.Dir(lost.path)
-				if err := errors.Join(lost.Backup(), h.SetOpened(lost), lost.Set("left", left), h.Close()); err != nil {
+				if err := errors.Join(lost.Backup(), h.SetOpened(lost), lost.Set("left", left), lost.Set("gone", left), h.Set("heard", left), h.Close()); err != nil {
 					t.Fatal(err)
 				}
 				good, err := os.ReadFile(db)
@@ -496,6 +497,132 @@ func TestDamagedFamilyLeavesTheRest(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestLeaveDaysByTheSourceClock: the days of a ledger left run by the rate source's clock from the first time it is heard
+// after leaving. Whatever this device's clock says, it stays with its backups until they are over.
+func TestLeaveDaysByTheSourceClock(t *testing.T) {
+	dir := t.TempDir()
+	h := must(OpenHome(dir))
+	s, _, err := h.Add(testCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustSave(t, s, expense("Еда", 100))
+	folder := filepath.Dir(s.path)
+	if err := errors.Join(s.Backup(), h.Leave(s), s.Set("left", "2001-01-01")); err != nil { // the battery of its clock is dead
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		today, gone string // "" gone: deleted at the next start
+		back        bool   // it came back and was left again before today
+	}{
+		{"", "2001-01-31", false}, // the source not heard yet
+		{"2027-01-10", "2027-02-09", false},
+		{"2027-02-08", "2027-02-09", false},
+		{"2027-02-09", "2027-02-09", true}, // over, and not deleted under the app that runs
+		{"2027-02-10", "2027-03-12", false},
+		{"2027-03-12", "", false},
+	} {
+		if c.today != "" {
+			if err := h.CountLeft(c.today); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if c.back {
+			if l := h.Left(); len(l) != 1 || l[0].Gone != c.gone {
+				t.Fatalf("on %s left %+v, want it until %s", c.today, l, c.gone)
+			}
+			if err := errors.Join(h.ComeBack(h.Left()[0].Store), h.Leave(h.Ledgers[0])); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := h.Close(); err != nil {
+			t.Fatal(err)
+		}
+		h = must(OpenHome(dir))
+		_, err := os.Stat(folder)
+		if c.gone == "" {
+			if !errors.Is(err, os.ErrNotExist) || len(h.Left()) != 0 {
+				t.Errorf("on %s its days are over, and it is still there: %v", c.today, err)
+			}
+			continue
+		}
+		if err != nil || len(h.Left()) != 1 || !c.back && h.Left()[0].Gone != c.gone {
+			t.Fatalf("after a start on %q left %+v (%v), want it until %s", c.today, h.Left(), err, c.gone)
+		}
+		if es, err := h.Left()[0].Store.Entries(); err != nil || len(es) != 1 {
+			t.Fatalf("it has %+v (%v)", es, err)
+		}
+	}
+	h.Close()
+}
+
+// TestDamagedSettings: device.db holds no entries, so without a whole one the families open all the same, on new settings.
+// After a damaged one the app asks for the phone's owner, as nobody knows whether it did before.
+func TestDamagedSettings(t *testing.T) {
+	for how, c := range map[string]struct {
+		damage      func(path string) error
+		lost, aside bool
+	}{
+		"garbage": {func(path string) error { return os.WriteFile(path, []byte("garbage"), 0o600) }, true, true},
+		"zeros":   {func(path string) error { return os.WriteFile(path, make([]byte, 4096), 0o600) }, true, true},
+		"a page": {func(path string) error {
+			raw, err := os.ReadFile(path)
+			if err == nil {
+				copy(raw[4096:], bytes.Repeat([]byte{0xAB}, 4096))
+				err = os.WriteFile(path, raw, 0o600)
+			}
+			return err
+		}, true, true},
+		"empty": {func(path string) error { return os.Truncate(path, 0) }, true, false},
+		"none":  {os.Remove, false, false}, // as where a person puts the ledgers in by hand
+	} {
+		t.Run(how, func(t *testing.T) {
+			dir := t.TempDir()
+			h := must(OpenHome(dir))
+			s, _, err := h.Add(testCode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mustSave(t, s, expense("Еда", 100))
+			if err := errors.Join(h.Set("lang", "en"), h.Close()); err != nil {
+				t.Fatal(err)
+			}
+			if h = must(OpenHome(dir)); h.SettingsLost || must(h.Get("lang")) != "en" {
+				t.Fatalf("whole settings: lost %v, language %q", h.SettingsLost, must(h.Get("lang")))
+			}
+			settings := filepath.Join(dir, "device.db")
+			if err := errors.Join(h.Close(), c.damage(settings)); err != nil {
+				t.Fatal(err)
+			}
+			lock := map[bool]string{true: "on"}[c.lost]
+			for start, lost := range []bool{c.lost, false} {
+				h, err := OpenHome(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				es, err := h.Opened().Entries()
+				if err != nil || len(h.Ledgers) != 1 || len(h.Failed) != 0 || len(es) != 1 || must(h.Opened().Family()) != testCode {
+					t.Errorf("start %d: %d ledgers, failed %v, entries %+v (%v)", start, len(h.Ledgers), h.Failed, es, err)
+				}
+				if h.SettingsLost != lost || must(h.Get("lang")) != "" || must(h.Get("lock")) != lock {
+					t.Errorf("start %d: lost %v, language %q, lock %q", start, h.SettingsLost, must(h.Get("lang")), must(h.Get("lock")))
+				}
+				if err := h.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := os.Stat(settings + ".damaged"); (err == nil) != c.aside {
+				t.Errorf("the damaged settings set aside: %v, want %v", err, c.aside)
+			}
+		})
+	}
+	if h := must(OpenHome(t.TempDir())); h.SettingsLost || must(h.Get("lock")) != "" {
+		t.Error("a new device takes its first start for lost settings")
+	} else {
+		h.Close()
 	}
 }
 

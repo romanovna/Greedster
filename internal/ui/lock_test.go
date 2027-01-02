@@ -2,6 +2,8 @@ package ui
 
 import (
 	"image"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -311,6 +313,46 @@ func TestE2ELockAndSync(t *testing.T) {
 	}
 	papa.restart()
 	papa.wantRow("Продукты", "Папа")
+}
+
+// TestE2ESettingsLost: with the device's settings damaged the app opens on the entries and says what it started anew. On a
+// phone it asks for the owner first, as nobody knows whether it did before.
+func TestE2ESettingsLost(t *testing.T) {
+	test.NewTempApp(t)
+	d := install(t, "Папа", family, "Русский")
+	d.add(field{"Категория", "Продукты"}, field{"Сумма", "1500"})
+	// Each starts the app in the system's language: the one chosen is lost too.
+	lose := func() (said, locks, enter string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(d.dir, "device.db"), []byte("garbage"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		d.restart()
+		return tr("Настройки этого устройства потерялись и начаты заново: язык, тема, адреса других устройств. Записей это не касается."),
+			tr("Вход по отпечатку или PIN включён на всякий случай. Выключить его можно в настройках."), tr("Вход в Greedster")
+	}
+	said, locks, _ := lose()
+	d.want(d.text(), said)
+	if strings.Contains(d.text(), locks) {
+		t.Error("a computer has no lock to speak of")
+	}
+	d.key(fyne.KeyEscape)
+	d.wantRow("Папа", tr("Продукты"))
+
+	phone := newPhoneOwner(t)
+	said, locks, enter := lose()
+	if s := d.text(); strings.Contains(s, "Папа") || strings.Contains(s, said) {
+		t.Errorf("open to anyone: %s", s)
+	}
+	phone.answer(enter, IsOwner)
+	d.want(d.text(), said, locks)
+	d.key(mobile.KeyBack)
+	d.wantRow("Папа", tr("Продукты"))
+	d.restart()
+	phone.answer(enter, IsOwner)
+	if top := d.w.Canvas().Overlays().Top(); top != nil {
+		t.Errorf("said again at the next start: %s", texts(top))
+	}
 }
 
 // TestE2ELockLooks: the lock looks the same whatever the family has, and behind it the window follows the system's theme.

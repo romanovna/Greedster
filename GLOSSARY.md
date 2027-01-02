@@ -110,7 +110,7 @@ A file with everything a family keeps, sealed with its family code. It carries e
 _Avoid_: sync file, export, backup
 
 **Leave**:
-To stop keeping a family on one device. Its entries stay on the family's other devices; on this one they can be brought back without the code for 30 days, and then they are deleted, or sooner if someone asks or another ledger of the same family here has taken them in.
+To stop keeping a family on one device. Its entries stay on the family's other devices; on this one they can be brought back without the code for at least 30 days, and then they are deleted, or sooner if someone asks or another ledger of the same family here has taken them in.
 _Avoid_: log out, delete
 
 ### Tabs

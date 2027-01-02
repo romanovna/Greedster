@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -117,11 +118,38 @@ func TestStrangerIsTurnedAwayUnread(t *testing.T) {
 		t.Fatalf("answered %d after reading %d bytes past the header; want 403 and none", w.Code, body.read.Load())
 	}
 
-	n.serving.Store(maxSyncs)
-	w = httptest.NewRecorder()
-	n.ServeHTTP(w, httptest.NewRequest(http.MethodPost, syncPath, body))
-	if w.Code != http.StatusServiceUnavailable {
-		t.Fatalf("answered %d with every slot taken; want 503", w.Code)
+}
+
+// silent is the body of a stranger who connects and sends nothing: a Read tells reading and waits for hangUp.
+type silent struct{ reading, hangUp chan struct{} }
+
+func (s silent) Read([]byte) (int, error) {
+	s.reading <- struct{}{}
+	<-s.hangUp
+	return 0, io.ErrUnexpectedEOF
+}
+
+// Strangers who stay silent take no place from the family; its own devices still get no more than maxSyncs.
+func TestSilentStrangersTakeNoPlace(t *testing.T) {
+	n := newNode(t, testKey())
+	l := newLAN(n)
+	s := silent{make(chan struct{}), make(chan struct{})}
+	var wg sync.WaitGroup
+	for range maxSyncs {
+		wg.Go(func() { l.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, syncPath, s)) })
+		<-s.reading
+	}
+	addr := serveLAN(t, l)
+	papa := newNode(t, testKey())
+	if err := papa.SyncWith(t.Context(), addr); err != nil {
+		t.Errorf("with silent strangers around: %v", err)
+	}
+	close(s.hangUp)
+	wg.Wait()
+
+	l.serving.Store(maxSyncs)
+	if err := papa.SyncWith(t.Context(), addr); err == nil || !strings.Contains(err.Error(), "503") {
+		t.Errorf("with every place taken by the family: %v, want 503", err)
 	}
 }
 

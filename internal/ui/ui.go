@@ -224,11 +224,25 @@ func show(w fyne.Window, home *ledger.Home) *ui {
 	if u.store != nil {
 		u.setUp()
 	}
+	if home.SettingsLost {
+		u.settingsLost()
+	}
 	fyne.CurrentApp().Lifecycle().SetOnEnteredForeground(u.wake)
 	fyne.CurrentApp().Lifecycle().SetOnExitedForeground(u.offScreen)
 	u.readLost() // last: it draws on what is built by now
 	u.lock()     // but for this, which hides it all
 	return u
+}
+
+// settingsLost says what this start began anew, see Home.SettingsLost.
+func (u *ui) settingsLost() {
+	text := tr("Настройки этого устройства потерялись и начаты заново: язык, тема, адреса других устройств. Записей это не касается.")
+	if u.locks() {
+		text += "\n\n" + tr("Вход по отпечатку или PIN включён на всякий случай. Выключить его можно в настройках.")
+	}
+	msg := widget.NewLabel(text)
+	msg.Wrapping = fyne.TextWrapWord
+	u.showFitted(dialog.NewCustom(tr("Настройки"), tr("Закрыть"), msg, u.w))
 }
 
 // offScreen runs each time the app leaves the screen.
@@ -335,6 +349,11 @@ func (u *ui) begin() {
 	if err != nil {
 		u.showError(err)
 	}
+	u.bg.Go(func() {
+		watchDay(u.ctx, &u.overdue, func(today string) {
+			fyne.Do(func() { _ = u.home.CountLeft(today) }) // on an error a family left only stays longer
+		})
+	})
 	if appVersion() != "" { // else there is nothing to compare a release with
 		u.bg.Go(func() { u.home.WatchReleases(u.ctx, &u.overdue, func() { fyne.Do(u.reload) }) })
 	}

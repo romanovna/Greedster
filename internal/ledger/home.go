@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// LeaveDays is how long a ledger stays on a device that left it, so joining again with its code brings it back whole.
+// LeaveDays is how long a ledger stays at least on a device that left it, so joining again with its code brings it back whole.
 const LeaveDays = 30
 
 // QuietDays is how long a family device may stay away before the family hears it has not synced for a while.
@@ -34,6 +34,8 @@ type Home struct {
 	Ledgers []*Store        // the ledgers the device is in, in folder order
 	left    map[*Store]bool // left within LeaveDays; Left has them in order
 	Failed  []*FailedLedger // the ledgers that did not open, or are damaged inside and have a backup to come back from
+	// SettingsLost: device.db was damaged or empty beside ledgers, and this start made a new one.
+	SettingsLost bool
 }
 
 // FailedLedger is a ledger that did not open, and why; one damaged inside counts as such, see load. Its folder, backups and
@@ -55,7 +57,8 @@ var dbEnds = []string{"", "-journal", "-wal", "-shm"}
 // rename is os.Rename; tests swap it to fail or end the app between two steps.
 var rename = os.Rename
 
-// OpenHome opens the device's settings and ledgers, and deletes ledgers left LeaveDays ago.
+// OpenHome opens the device's settings and ledgers, and deletes the ledgers whose LeaveDays are over, see CountLeft.
+// Damaged settings are set aside for new ones: they hold no entries, and must not keep the families from opening.
 // A device in no ledger gets a blank one, without a code, for its first-run settings.
 // A ledger that does not open is one of Failed. With no other to show, Ledgers is empty: a blank one, or only ones the
 // device left, would read as everything lost.
@@ -63,17 +66,22 @@ func OpenHome(dir string) (*Home, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "ledgers"), 0o700); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite3", filepath.Join(dir, "device.db"))
+	settings := filepath.Join(dir, "device.db")
+	_, none := os.Stat(settings) // a new device, or ledgers put in by hand
+	db, anew, err := openSettings(settings)
+	if Damaged(err) {
+		if err = setAside(settings); err == nil {
+			db, anew, err = openSettings(settings)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
 	h := &Home{dir: dir, db: db, left: map[*Store]bool{}}
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`); err != nil {
-		h.Close()
-		return nil, err
-	}
 	names, err := os.ReadDir(filepath.Join(dir, "ledgers"))
+	if h.SettingsLost = none == nil && anew && len(names) > 0; h.SettingsLost && err == nil {
+		err = h.Set("lock", "on") // nobody knows whether it was: better one question too many than the entries open to anyone
+	}
 	for _, n := range names {
 		if err == nil && n.IsDir() {
 			err = h.load(filepath.Join(dir, "ledgers", n.Name()))
@@ -92,7 +100,41 @@ func OpenHome(dir string) (*Home, error) {
 	return h, nil
 }
 
-// load opens the ledger in folder, or notes in Failed why it does not open. One left LeaveDays ago is deleted instead.
+// openSettings opens the device's settings at path and says whether it had to make them anew.
+func openSettings(path string) (db *sql.DB, anew bool, err error) {
+	db, err = sql.Open("sqlite3", path)
+	if err != nil {
+		return nil, false, err
+	}
+	db.SetMaxOpenConns(1)
+	err = db.QueryRow(`SELECT NOT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'meta')`).Scan(&anew)
+	if err == nil {
+		_, err = db.Exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`)
+	}
+	if err == nil {
+		if whole := checkWhole(db); Damaged(whole) { // any other error, as of a locked one, says nothing of its pages
+			err = whole
+		}
+	}
+	if err != nil {
+		db.Close()
+		return nil, false, err
+	}
+	return db, anew, nil
+}
+
+// setAside renames the damaged settings at path, over ones set aside before. The database goes last: cut short, the next
+// start finds it damaged again.
+func setAside(path string) error {
+	for _, end := range slices.Backward(dbEnds) {
+		if err := rename(path+end, path+".damaged"+end); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// load opens the ledger in folder, or notes in Failed why it does not open. One whose LeaveDays are over is deleted instead.
 // One that opens but is damaged inside is Failed only with a backup to come back from: without one, the entries that can
 // still be read are all there is. One the device left is not checked: nobody misses it, and the start after ComeBack does.
 func (h *Home) load(folder string) error {
@@ -108,11 +150,13 @@ func (h *Home) load(folder string) error {
 		return nil
 	}
 	left, err := s.Get("left")
+	gone, gerr := s.Get("gone")
+	heard, herr := h.Get("heard")
 	switch {
 	case err != nil:
 		s.Close()
 		h.Failed = append(h.Failed, &FailedLedger{err, folder})
-	case left != "" && left <= time.Now().AddDate(0, 0, -LeaveDays).Format(time.DateOnly):
+	case left != "" && errors.Join(gerr, herr) == nil && gone != "" && gone <= heard: // on an error it only stays longer
 		return h.drop(s)
 	case left != "":
 		h.left[s] = true
@@ -574,10 +618,13 @@ func finishSwap(folder string) error {
 	return err
 }
 
-// Leave takes the device out of s's ledger: it is gone from Ledgers now and from the device LeaveDays later,
+// Leave takes the device out of s's ledger: it is gone from Ledgers now and from the device after LeaveDays, see CountLeft,
 // unless ComeBack or Add brings it back. Leaving the last ledger leaves a blank one for the first-run settings.
 func (h *Home) Leave(s *Store) error {
-	err := s.Set("left", time.Now().Format(time.DateOnly))
+	err := s.Set("gone", "") // of an earlier time it was left, first: that day may be over
+	if err == nil {
+		err = s.Set("left", time.Now().Format(time.DateOnly))
+	}
 	if err != nil {
 		return err
 	}
@@ -589,7 +636,29 @@ func (h *Home) Leave(s *Store) error {
 	return err
 }
 
-// Forget deletes s, a ledger the device left, now rather than LeaveDays later: its code goes with it, so only the
+// CountLeft counts LeaveDays for the ledgers left, with today ("2006-01-02") by the rate source's clock, not the device's:
+// wrong once, that would take a family with its backups at once. They run from the first day the source tells after
+// leaving, and the first start after it told the last one deletes the ledger.
+func (h *Home) CountLeft(today string) error {
+	if len(h.left) == 0 {
+		return nil
+	}
+	t, err := time.Parse(time.DateOnly, today)
+	if err != nil {
+		return err
+	}
+	errs := []error{h.Set("heard", today)}
+	for s := range h.left {
+		gone, err := s.Get("gone")
+		if err == nil && gone == "" {
+			err = s.Set("gone", t.AddDate(0, 0, LeaveDays).Format(time.DateOnly))
+		}
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+// Forget deletes s, a ledger the device left, now rather than after LeaveDays: its code goes with it, so only the
 // family's other devices can bring its entries back.
 func (h *Home) Forget(s *Store) error {
 	if !h.left[s] {
@@ -599,7 +668,7 @@ func (h *Home) Forget(s *Store) error {
 	return h.drop(s)
 }
 
-// LeftLedger is a ledger the device left lately: on disk until the first start on Gone ("2006-01-02"), and ComeBack brings it back.
+// LeftLedger is a ledger the device left lately: on disk until Gone ("2006-01-02") at least, and ComeBack brings it back.
 type LeftLedger struct {
 	Store *Store
 	Gone  string
@@ -609,9 +678,13 @@ type LeftLedger struct {
 func (h *Home) Left() []LeftLedger {
 	var ls []LeftLedger
 	for s := range h.left {
-		day, _ := s.Get("left") // read when it was loaded or left
-		d, _ := time.ParseInLocation(time.DateOnly, day, time.Local)
-		ls = append(ls, LeftLedger{s, d.AddDate(0, 0, LeaveDays).Format(time.DateOnly)})
+		gone, _ := s.Get("gone")
+		if gone == "" { // not counted yet: by this device's clock
+			day, _ := s.Get("left") // read when it was loaded or left
+			d, _ := time.ParseInLocation(time.DateOnly, day, time.Local)
+			gone = d.AddDate(0, 0, LeaveDays).Format(time.DateOnly)
+		}
+		ls = append(ls, LeftLedger{s, gone})
 	}
 	slices.SortFunc(ls, func(a, b LeftLedger) int {
 		return cmp.Or(strings.Compare(b.Gone, a.Gone), strings.Compare(a.Store.path, b.Store.path))

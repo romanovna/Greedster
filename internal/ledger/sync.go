@@ -26,7 +26,7 @@ const (
 	syncPath   = "/v4/sync"
 	ratesEvery = 10 * time.Minute
 	maxBody    = 64 << 20
-	// maxSyncs bounds syncs in each direction, but for those this device starts with typed addresses; a family has a handful of devices, a flood of strangers gets turned away.
+	// maxSyncs bounds syncs in each direction, but for those this device starts with typed addresses; a family has a handful of devices.
 	maxSyncs = 8
 )
 
@@ -275,12 +275,6 @@ func (l *LAN) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if l.serving.Add(1) > maxSyncs {
-		l.serving.Add(-1)
-		http.Error(w, "busy", http.StatusServiceUnavailable)
-		return
-	}
-	defer l.serving.Add(-1)
 	// The header alone tells a family device from a stranger: up to 64 MiB of a stranger's body is never read.
 	in := http.MaxBytesReader(w, r.Body, maxBody)
 	header := make([]byte, headerSize)
@@ -292,6 +286,13 @@ func (l *LAN) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		l.refuse(w, r.RemoteAddr, header)
 		return
 	}
+	// Not sooner: strangers who connect and stay silent would take every place from the family.
+	if l.serving.Add(1) > maxSyncs {
+		l.serving.Add(-1)
+		http.Error(w, "busy", http.StatusServiceUnavailable)
+		return
+	}
+	defer l.serving.Add(-1)
 	rest, err := io.ReadAll(in)
 	if err != nil {
 		code := http.StatusBadRequest // a peer gets no internals
@@ -900,6 +901,17 @@ func Today() (string, bool) {
 		return "", false
 	}
 	return c.then.Add(time.Since(c.at)).In(time.Local).Format(time.DateOnly), true
+}
+
+// WatchDay runs f with Today each hour, and when nudged, until ctx is done. Before the source is heard from it waits:
+// there is no date to go by yet.
+func WatchDay(ctx context.Context, now *Nudge, f func(today string)) {
+	every(ctx, time.Hour, now, func() {
+		checkClock(ctx)
+		if today, ok := Today(); ok {
+			f(today)
+		}
+	})
 }
 
 // RereadZone sets time.Local to the zone the device is in now. cmd/greedster gives it on Android, where a
