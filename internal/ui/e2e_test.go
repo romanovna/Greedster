@@ -1494,7 +1494,8 @@ func TestE2EDamagedAllFamiliesBackDevice(t *testing.T) {
 }
 
 // TestE2EDamagedInsideDevice: the only family's database opens, but one page inside it is damaged. The window offers its
-// backup as for one that does not open, and the family from it syncs with its other device.
+// backup as for one that does not open, and the family from it syncs with its other device, under the code that the damaged
+// file still gives.
 func TestE2EDamagedInsideDevice(t *testing.T) {
 	test.NewTempApp(t)
 	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
@@ -1533,8 +1534,9 @@ func TestE2EDamagedInsideDevice(t *testing.T) {
 	papa.restart()
 	papa.want(texts(papa.screen()), "Не удалось открыть базу: файл повреждён", "Ивановы", "копия от "+dayYear(time.Now()))
 	papa.bringBackDamaged("Ивановы")
-	papa.set(papa.item("Код семьи"), family)
-	papa.tap("Начать")
+	if top := papa.w.Canvas().Overlays().Top(); top != nil {
+		t.Fatalf("a dialog over the family: %s", texts(top))
+	}
 	papa.wantRow("Продукты", "Папа", "1 500,00 RUB")
 	papa.wantRow("Кафе", "300,00 RUB") // read from the damaged file, before any sync
 	papa.add(field{"Категория", "Такси"}, field{"Сумма", "400"})

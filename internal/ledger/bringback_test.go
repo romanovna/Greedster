@@ -343,6 +343,272 @@ func TestDamagedInside(t *testing.T) {
 	}
 }
 
+// TestDamagedDigit: one digit changed in the file leaves its pages in order, so the sum would be wrong in silence, and no
+// sync would mend it. A start finds it, in the entry and in an index alike, and the family comes back with the right sum.
+// Until then no daily backup carries it on, unless there is no older one. A backup with such a digit is not whole either.
+func TestDamagedDigit(t *testing.T) {
+	yesterday := time.Now().AddDate(0, 0, -1)
+	dir, db, raw, _ := inside(t, func(_ *Home, s *Store) error { return s.backup(yesterday) })
+	backups := filepath.Join(filepath.Dir(db), "backups")
+	old := filepath.Join(backups, yesterday.Format(dailyName)+".db")
+	good := must(os.ReadFile(old))
+	sum := func(s *Store) (sum int64) {
+		for _, e := range must(s.Entries()) {
+			sum += e.Amount
+		}
+		return sum
+	}
+	put := func(path string, raw []byte, at int) {
+		t.Helper()
+		raw = slices.Clone(raw)
+		if at >= 0 {
+			raw[at] = '9'
+		}
+		if err := os.WriteFile(path, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	places := 0
+	for at := 0; ; at++ {
+		next := bytes.Index(raw[at:], []byte("1599")) // the sum of the last entry
+		if next < 0 {
+			break
+		}
+		at += next
+		places++
+		put(db, raw, at)
+		s := must(Open(db))
+		for what, err := range map[string]error{"a daily backup": s.Backup(), "a restore": s.Restore(old)} {
+			if !errors.Is(err, ErrRestart) || !Damaged(err) {
+				t.Errorf("byte %d: %s says %v, want it to ask for a start", at, what, err)
+			}
+		}
+		s.Close()
+		if n := len(must(filepath.Glob(filepath.Join(backups, "*")))); n != 1 {
+			t.Errorf("byte %d: %d backups, want only the old one", at, n)
+		}
+
+		h, f := reopen(t, dir)
+		if f == nil || !Damaged(f.Err) {
+			t.Fatalf("byte %d: failed %+v, want it damaged", at, f)
+		}
+		ready(t, f)
+		s, err := h.BringBack(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := sum(s); got != 1500*(100+1599)/2 || must(s.Family()) != testCode {
+			t.Errorf("byte %d: back with %d in all, code %q", at, got, must(s.Family()))
+		}
+		h.Close()
+		for _, set := range must(filepath.Glob(filepath.Join(filepath.Dir(db), "damaged-*"))) {
+			if err := os.Remove(set); err != nil { // the next one goes aside within the same second
+				t.Fatal(err)
+			}
+		}
+	}
+	if places < 2 {
+		t.Errorf("the sum is at %d places, want it in the entry and in an index", places)
+	}
+
+	put(db, raw, -1)
+	s := must(Open(db))
+	put(old, good, bytes.Index(good, []byte("1599")))
+	if err := s.Restore(old); !errors.Is(err, ErrBadBackup) {
+		t.Errorf("a restore from a backup with a changed digit says %v", err)
+	}
+	s.Close()
+	put(db, raw, bytes.Index(raw, []byte("1599")))
+	s = must(Open(db))
+	defer s.Close()
+	if err := s.Backup(); err != nil {
+		t.Fatalf("no whole backup, and a daily one says %v", err)
+	}
+	if bs := must(s.Backups(t.Context())); len(bs) != 1 || bs[0].Entries != 1500 {
+		t.Errorf("backups %+v, want one with all entries: with the changed digit it is better than none", bs)
+	}
+}
+
+// TestDamagedKeepsCode: a family back from a backup keeps its code if the damaged database still gives a whole one: not with a
+// letter of it changed, not if another ledger here has taken it since, as no two may share one, and not of a family the
+// device left, which takes the phone's owner to come back to.
+func TestDamagedKeepsCode(t *testing.T) {
+	sealing(t)
+	for name, c := range map[string]struct {
+		set  string // what else happens to meta before the damage
+		add  bool   // the family is added anew before it is brought back
+		cut  bool   // the app ends halfway through
+		want string
+	}{
+		"whole":     {want: testCode},
+		"in clear":  {set: `UPDATE meta SET value = '` + testCode + `' WHERE key = 'family'`, want: testCode},
+		"changed":   {set: `UPDATE meta SET value = 'B' || substr('` + testCode + `', 2) WHERE key = 'family'`},
+		"no seal":   {set: `UPDATE meta SET value = '` + foreign(testCode) + `' WHERE key = 'family'`},
+		"added":     {add: true},
+		"cut short": {cut: true, want: testCode},
+		"left":      {set: `INSERT INTO meta VALUES ('left', '2026-12-31')`},
+		"come back": {set: `INSERT INTO meta VALUES ('left', '')`, want: testCode},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, h, f := damaged(t)
+			db := filepath.Join(f.folder, dbName)
+			b, _, _ := f.LastBackup(t.Context())
+			if err := os.WriteFile(db, must(os.ReadFile(b.Path)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s := must(Open(db))
+			_, err := s.SetFamily(testCode)
+			if err == nil && c.set != "" {
+				_, err = s.db.Exec(c.set)
+			}
+			if err := errors.Join(err, s.Close()); err != nil {
+				t.Fatal(err)
+			}
+			if c.add {
+				if _, _, err := h.Add(testCode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ready(t, f)
+			if c.cut {
+				stopAfter(t, 1)
+			}
+			s, err = h.BringBack(f)
+			if c.cut {
+				h.Close()
+				rename = os.Rename
+				h, _ = reopen(t, dir)
+				i := slices.IndexFunc(h.Ledgers, func(s *Store) bool { return s.path == db })
+				if err == nil || i < 0 {
+					t.Fatalf("cut short: %v, %d ledgers after", err, len(h.Ledgers))
+				}
+				s, err = h.Ledgers[i], nil
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := must(s.Family()); got != c.want {
+				t.Errorf("back with the code %q, want %q", got, c.want)
+			}
+			if got := inClear(t, s.path, testCode); len(got) != 0 {
+				t.Error("the code is in the clear")
+			}
+			h.Close()
+			if h, f := reopen(t, dir); f != nil || len(h.Left()) != 0 {
+				t.Errorf("after a restart failed %v, left %v", f, h.Left())
+			}
+		})
+	}
+}
+
+// TestDamagedBackupForgets: no backup holds the family code, wherever the word it is kept under changed: in its row or in
+// the index, by which SQLite looks for the row to delete.
+func TestDamagedBackupForgets(t *testing.T) {
+	s := must(Open(filepath.Join(t.TempDir(), dbName)))
+	_, err := s.SetFamily(testCode)
+	mustSave(t, s, expense("Еда", 100))
+	if err := errors.Join(err, s.Close()); err != nil {
+		t.Fatal(err)
+	}
+	raw := must(os.ReadFile(s.path))
+	places := 0
+	for at := range raw {
+		if !bytes.HasPrefix(raw[at:], []byte("family")) {
+			continue
+		}
+		places++
+		spoilt := slices.Clone(raw)
+		spoilt[at] = 'g'
+		if err := errors.Join(os.RemoveAll(s.backupDir()), os.WriteFile(s.path, spoilt, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		s := must(Open(s.path))
+		if err := errors.Join(s.Backup(), s.Close()); err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range must(filepath.Glob(filepath.Join(s.backupDir(), "*"))) {
+			if len(inClear(t, b, testCode)) != 0 || bytes.Contains(must(os.ReadFile(b)), []byte(sealedMark)) {
+				t.Errorf("byte %d: a backup holds the family code", at)
+			}
+		}
+	}
+	if places < 2 {
+		t.Errorf("the word is at %d places, want it in the table and in the index", places)
+	}
+}
+
+// TestDamagedName: an entry newer than the last backup comes back whole if a byte of its ID or of a field's name changed in
+// one place: the app showed it, as the ID and the name are in the index too.
+func TestDamagedName(t *testing.T) {
+	yesterday := time.Now().AddDate(0, 0, -1)
+	late := expense("Такси", 777)
+	late.ID = "LATE" + idEncoding.EncodeToString([]byte("0123456789abcdef"))[:22]
+	dir, db, raw, _ := inside(t, func(_ *Home, s *Store) error {
+		if err := s.backup(yesterday); err != nil {
+			return err
+		}
+		_, err := s.Import([]Entry{late})
+		return err
+	})
+	places, row := 0, 0
+	for at := 0; ; at++ {
+		next := bytes.Index(raw[at:], []byte(late.ID))
+		if next < 0 {
+			break
+		}
+		at += next
+		if bytes.HasPrefix(raw[at-6:], []byte{6, 13 + 2*26}) { // the head of a row: its own length, then that of the ID
+			row = at - 5
+		}
+		for _, off := range []int{4, len(late.ID)} { // in the ID, and the first letter of the field after it
+			places++
+			spoilt := slices.Clone(raw)
+			spoilt[at+off] = 'X'
+			if err := os.WriteFile(db, spoilt, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			h, f := reopen(t, dir)
+			if f == nil {
+				t.Fatalf("byte %d opened as whole", at+off)
+			}
+			ready(t, f)
+			s, err := h.BringBack(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			es := must(s.Entries())
+			i := slices.IndexFunc(es, func(e Entry) bool { return e.ID == late.ID })
+			if len(es) != 1501 || i < 0 || es[i].Amount != late.Amount || es[i].Category != late.Category || es[i].Date != late.Date {
+				t.Errorf("byte %d: %d entries came back, the late one at %d", at+off, len(es), i)
+			}
+			h.Close()
+			for _, set := range must(filepath.Glob(filepath.Join(filepath.Dir(db), "damaged-*"))) {
+				if err := os.Remove(set); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	if places < 20 {
+		t.Errorf("the ID is at %d places, want it in the table and in the index for each field", places/2)
+	}
+
+	// A row without an ID stays one in a backup, which no restore would take: with no other backup, Backup must not call it done.
+	backups := filepath.Join(filepath.Dir(db), "backups")
+	raw[row] = 0
+	if err := errors.Join(os.RemoveAll(backups), os.WriteFile(db, raw, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	s := must(Open(db))
+	defer s.Close()
+	if err := s.Backup(); !Damaged(err) {
+		t.Errorf("a backup of a damaged row says %v", err)
+	}
+	if left := must(filepath.Glob(filepath.Join(backups, "*"))); len(left) != 0 {
+		t.Errorf("it left %v", left)
+	}
+}
+
 // TestDamagedInsideLeft: a family the device left is not offered back from a backup by itself: nobody misses it. It waits its
 // days as any, goes after them, and once the person comes back to it the next start offers its backup.
 func TestDamagedInsideLeft(t *testing.T) {
@@ -827,7 +1093,7 @@ func TestBringBackRescues(t *testing.T) {
 		}
 		if f == nil {
 			_, _, ok := (&FailedLedger{nil, filepath.Dir(db)}).LastBackup(t.Context())
-			t.Fatalf("page %d opened as whole: the check says %v, a backup found %v", n, quickCheck(h.Ledgers[0].db), ok)
+			t.Fatalf("page %d opened as whole: the check says %v, a backup found %v", n, checkWhole(h.Ledgers[0].db), ok)
 		}
 		ready(t, f)
 		s, err := h.BringBack(f)

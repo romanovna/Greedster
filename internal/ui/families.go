@@ -287,7 +287,7 @@ func (u *ui) lostRows() {
 
 // confirmBack asks before the damaged family f comes back from its backup c, and opens it then.
 func (u *ui) confirmBack(f *ledger.FailedLedger, c lastBackup) {
-	msg := widget.NewLabel(fmt.Sprintf(tr("Записи семьи «%s» вернутся из копии от %s вместе с теми, что ещё читаются в повреждённом файле. Остальные придут с других устройств семьи, когда вы введёте её код."), c.title, dayYear(c.Taken)))
+	msg := widget.NewLabel(fmt.Sprintf(tr("Записи семьи «%s» вернутся из копии от %s вместе с теми, что ещё читаются в повреждённом файле. Остальные придут с других устройств семьи."), c.title, dayYear(c.Taken)))
 	msg.Wrapping = fyne.TextWrapWord
 	d := dialog.NewCustomConfirm(tr("Вернуть семью?"), tr("Вернуть"), tr("Отмена"), msg, func(ok bool) {
 		if !ok {

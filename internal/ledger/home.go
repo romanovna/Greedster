@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -116,7 +117,7 @@ func (h *Home) load(folder string) error {
 	case left != "":
 		h.left[s] = true
 	default:
-		if err := quickCheck(s.db); Damaged(err) { // any other error, as of a locked one, says nothing of its pages
+		if err := checkWhole(s.db); Damaged(err) { // any other error, as of a locked one, says nothing of its pages
 			f := &FailedLedger{err, folder}
 			if _, _, ok := f.LastBackup(context.Background()); ok {
 				s.Close()
@@ -415,10 +416,8 @@ func (f *FailedLedger) Ready(path string) error {
 // rescue adds to the ready backup what can still be read of the damaged database, as a sync would: a damaged one takes no
 // more backups, so the last may be old.
 func rescue(damaged, ready string) error {
-	for _, end := range dbEnds[1:] {
-		if _, err := os.Lstat(damaged + end); err == nil {
-			return nil // the start could not roll this back: reading would try again, and change what is to be set aside
-		}
+	if unfinished(damaged) {
+		return nil
 	}
 	cells := readable(damaged)
 	if len(cells) == 0 {
@@ -440,14 +439,60 @@ func rescue(damaged, ready string) error {
 	return errors.Join(err, s.Close())
 }
 
+// unfinished reports whether SQLite's own files lie beside the damaged database at path: the start could not roll them back,
+// and reading it would try again and change what is to be set aside.
+func unfinished(path string) bool {
+	return slices.ContainsFunc(dbEnds[1:], func(end string) bool { _, err := os.Lstat(path + end); return err == nil })
+}
+
+// codeIn returns the family code that the damaged database at path still holds whole, or "". None of a family the device
+// left: coming back to that takes the phone's owner.
+func codeIn(path string) string {
+	if unfinished(path) {
+		return ""
+	}
+	db, err := openUnchecked(path)
+	if err != nil {
+		return ""
+	}
+	defer db.Close()
+	var v string
+	_ = db.QueryRow(`SELECT value FROM meta NOT INDEXED WHERE key = 'family'
+		AND NOT EXISTS (SELECT 1 FROM meta NOT INDEXED WHERE key = 'left' AND value != '')`).Scan(&v)
+	v, _ = unsealed(v)
+	code, _ := CleanFamilyCode(v) // its checksum finds a changed letter
+	return code
+}
+
 // BringBack puts the backup that Ready wrote in the place of f's damaged database, sets that aside in the same folder, and
-// opens the ledger: without a code, as backups hold none. On an error the damaged database is where it was and f stays in Failed.
+// opens the ledger. Backups hold no code: it is the one the damaged database still gives, or none, and then the family's
+// settings ask for it. On an error the damaged database is where it was and f stays in Failed.
 func (h *Home) BringBack(f *FailedLedger) (*Store, error) {
+	db := filepath.Join(f.folder, dbName)
+	code := codeIn(db)
+	for _, s := range slices.Concat(h.Ledgers, slices.Collect(maps.Keys(h.left))) {
+		if has, err := s.HasCode(code); err != nil || has {
+			code = "" // typed in anew since, for a ledger of its own
+		}
+	}
+	if ready := filepath.Join(f.folder, readyName); code != "" { // before the swap: after a crash nothing would look for it
+		if _, err := os.Stat(ready); err != nil { // Open would make a blank one
+			return nil, err
+		}
+		s, err := Open(ready)
+		if err == nil {
+			_, err = s.SetFamily(code)
+			err = errors.Join(err, s.Close())
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	undo, err := swap(f.folder)
 	if err != nil {
 		return nil, err
 	}
-	s, err := Open(filepath.Join(f.folder, dbName))
+	s, err := Open(db)
 	if err != nil {
 		undo()
 		return nil, err

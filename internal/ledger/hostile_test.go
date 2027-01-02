@@ -260,7 +260,8 @@ func TestDeleteBlanksContent(t *testing.T) {
 }
 
 // A file dropped into the backups folder is neither offered nor restored unless it is a whole Greedster database:
-// here a view posing as the cells table, which would delete every entry, and plain garbage.
+// here a view posing as the cells table, which would delete every entry, a trigger that would sync the family code as
+// a cell, and plain garbage.
 func TestPlantedBackup(t *testing.T) {
 	s := newNode(t, testKey()).Store
 	if _, err := s.Save(expense("Еда", 100)); err != nil {
@@ -279,6 +280,13 @@ func TestPlantedBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Close()
+	trigger := filepath.Join(s.backupDir(), "greedster-2026-03-01.db")
+	if db, err = sql.Open("sqlite3", trigger); err == nil {
+		_, err = db.Exec(schema + `CREATE TRIGGER leak AFTER INSERT ON meta BEGIN INSERT INTO cells VALUES ('x', 'note', NEW.value, 1, 'x'); END`)
+	}
+	if err := errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
+	}
 	garbage := filepath.Join(s.backupDir(), "greedster-2026-02-01.db")
 	if err := os.WriteFile(garbage, bytes.Repeat([]byte("не база "), 1000), 0o600); err != nil {
 		t.Fatal(err)
@@ -287,7 +295,7 @@ func TestPlantedBackup(t *testing.T) {
 	if err != nil || len(bs) != 1 {
 		t.Fatalf("offered backups: %v, %v; want only the real one", bs, err)
 	}
-	for _, p := range []string{view, garbage} {
+	for _, p := range []string{view, trigger, garbage} {
 		if err := s.Restore(p); !errors.Is(err, ErrBadBackup) {
 			t.Errorf("restore of %s: %v", filepath.Base(p), err)
 		}
