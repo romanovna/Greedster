@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -179,13 +178,6 @@ func TestStatusOrder(t *testing.T) {
 		for _, name := range []string{"Мама", "Сын"} {
 			d.lastSeen(2, name, day(0))
 		}
-		junk := filepath.Join(t.TempDir(), "junk.db")
-		if err := os.WriteFile(junk, []byte("no database, but longer than the head of one: "+strings.Repeat("junk", 200)), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		_, d.u.running[d.u.store].backupErr = ledger.Open(junk)
-		d.u.showStatus()
-		d.want(d.u.status.String(), "Сегодняшняя копия записей семьи «Новая семья» не сохранена: файл повреждён. Закройте Greedster и откройте снова")
 		d.u.running[d.u.store].backupErr = nil
 		d.u.onNets(nil)
 		d.u.onListen(nil)

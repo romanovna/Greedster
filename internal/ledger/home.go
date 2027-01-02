@@ -117,28 +117,17 @@ func (h *Home) load(folder string) error {
 	case left != "":
 		h.left[s] = true
 	default:
-		if f := damagedInside(s.db, folder); f != nil {
-			s.Close()
-			h.Failed = append(h.Failed, f)
-			return nil
+		if err := checkWhole(s.db); Damaged(err) { // any other error, as of a locked one, says nothing of its pages
+			f := &FailedLedger{err, folder}
+			if _, _, ok := f.LastBackup(context.Background()); ok {
+				s.Close()
+				h.Failed = append(h.Failed, f)
+				return nil
+			}
 		}
 		h.Ledgers = append(h.Ledgers, s)
 	}
 	return nil
-}
-
-// damagedInside is the ledger in folder, whose database db is open, as one of Failed: nil unless it is damaged and has a backup
-// to come back from.
-func damagedInside(db rowQuerier, folder string) *FailedLedger {
-	err := checkWhole(db)
-	if !Damaged(err) { // any other error, as of a locked one, says nothing of its pages
-		return nil
-	}
-	f := &FailedLedger{err, folder}
-	if _, _, ok := f.LastBackup(context.Background()); !ok {
-		return nil
-	}
-	return f
 }
 
 // dropBlanks deletes blank ledgers beside others: an Add cut short, or a first run that went back to a ledger it had left.
@@ -486,6 +475,19 @@ func (h *Home) BringBack(f *FailedLedger) (*Store, error) {
 			code = "" // typed in anew since, for a ledger of its own
 		}
 	}
+	if ready := filepath.Join(f.folder, readyName); code != "" { // before the swap: after a crash nothing would look for it
+		if _, err := os.Stat(ready); err != nil { // Open would make a blank one
+			return nil, err
+		}
+		s, err := Open(ready)
+		if err == nil {
+			_, err = s.SetFamily(code)
+			err = errors.Join(err, s.Close())
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	undo, err := swap(f.folder)
 	if err != nil {
 		return nil, err
@@ -494,9 +496,6 @@ func (h *Home) BringBack(f *FailedLedger) (*Store, error) {
 	if err != nil {
 		undo()
 		return nil, err
-	}
-	if code != "" {
-		_, _ = s.SetFamily(code) // best effort, as above
 	}
 	h.Failed = slices.DeleteFunc(h.Failed, func(x *FailedLedger) bool { return x == f })
 	h.Ledgers = append(h.Ledgers, s)

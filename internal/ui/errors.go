@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/url"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/storage"
 
 	"greedster/internal/ledger"
@@ -23,6 +24,11 @@ func plain(err error) error {
 		return errors.New(tr("нет доступа к файлу или папке, проверьте права и место на диске"))
 	case errors.Is(err, storage.ErrNotExists): // on Android any picked file that does not open
 		return errors.New(tr("файл не открывается. Если он в облаке, проверьте интернет"))
+	case errors.Is(err, ledger.ErrRestart):
+		if fyne.CurrentDevice().IsMobile() { // Back leaves the app running
+			return errors.New(tr("файл повреждён. Смахните Greedster из недавних приложений и откройте снова"))
+		}
+		return errors.New(tr("файл повреждён. Закройте Greedster и откройте снова"))
 	case errors.Is(err, ledger.ErrBadBackup):
 		return errors.New(tr("копия пропала или повреждена, выберите другую"))
 	case ledger.Damaged(err): // after ErrBadBackup, which may hold the same of a backup

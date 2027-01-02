@@ -44,6 +44,7 @@ func TestPlain(t *testing.T) {
 	}
 	_, damaged := ledger.Open(garbage)
 	check(damaged, "файл повреждён", "the file is damaged")
+	check(errors.Join(ledger.ErrRestart, damaged), "файл повреждён. Закройте Greedster и откройте снова", "the file is damaged. Close Greedster and open it again")
 	check(errors.Join(ledger.ErrBadBackup, damaged), "копия пропала или повреждена, выберите другую", "the backup is gone or damaged, choose another one")
 	check(errors.Join(storage.ErrNotExists), "файл не открывается. Если он в облаке, проверьте интернет", "the file does not open. If it is in a cloud, check the internet connection")
 	denied := syscall.EACCES

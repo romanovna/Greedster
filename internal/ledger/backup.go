@@ -34,6 +34,9 @@ type Backup struct {
 // ErrBadBackup is what a restore answers for a file that is gone or is not a whole Greedster database.
 var ErrBadBackup = errors.New("not a whole Greedster database")
 
+// ErrRestart: the database is damaged and there is a whole backup of it, which only the next start offers to come back from.
+var ErrRestart = errors.New("the database is damaged, the next start brings it back")
+
 // KeepBackups backs the database up once a day until ctx is done. It tells tried how each try went, nil when today's
 // backup is there or there is nothing to back up, and tries again an hour later or when nudged.
 func (s *Store) KeepBackups(ctx context.Context, now *Nudge, tried func(error)) {
@@ -51,13 +54,19 @@ func (s *Store) backup(now time.Time) error {
 	if _, err := os.Stat(name); err == nil {
 		return nil
 	}
+	// With its indexes built anew (finishBackup) a backup of a damaged database passes for whole with the damage in it, and as
+	// the newest it is what the family would come back from. Only with no other is it better than none.
+	if err := checkWhole(s.db); err != nil {
+		if _, _, ok := (&FailedLedger{err, filepath.Dir(s.path)}).LastBackup(context.Background()); ok {
+			return errors.Join(ErrRestart, err)
+		}
+		if !Damaged(err) { // says nothing of its pages
+			return err
+		}
+	}
 	// An empty backup is worth nothing, and kept as the month's backup for a year it would let a restore wipe the family.
 	if es, err := s.Entries(); err != nil || len(es) == 0 {
 		return err
-	}
-	// A backup of a damaged database looks whole, and as the newest one it is what the family would come back from.
-	if f := damagedInside(s.db, filepath.Dir(s.path)); f != nil {
-		return f.Err
 	}
 	if err := s.snapshot(name); err != nil {
 		return err
@@ -118,9 +127,9 @@ func syncDir(dir string) {
 
 // finishBackup wipes the family code, and the keys of those it replaced, from a fresh backup: backups pile up and travel
 // with the system's own, and any of them would let its finder sync with the family and open its files. One put back in
-// place asks for the code again. The day the device left goes too: a ledger put back with it would be deleted by it.
+// place by hand asks for the code again. The day the device left goes too: a ledger put back with it would be deleted by it.
 // VACUUM INTO copies damage as it is, and openBackup would refuse that backup when it is needed. So the indexes are built
-// anew, and with a damaged row the backup fails now.
+// anew, and with a damaged row the backup fails now. The wipe finds its rows by an index, so it goes before and after that.
 func finishBackup(path string) error {
 	db, err := sql.Open("sqlite3", path)
 	if err != nil {
@@ -128,8 +137,9 @@ func finishBackup(path string) error {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1) // the pragmas hold per connection
+	const wipe = `DELETE FROM meta WHERE key IN ('family', 'was', 'left');`
 	// secure_delete zeroes the deleted bytes; no journal, so no file ever holds the old page (an unfinished backup is thrown away anyway).
-	_, err = db.Exec(`PRAGMA secure_delete = ON; PRAGMA journal_mode = OFF; DELETE FROM meta WHERE key IN ('family', 'was', 'left'); REINDEX`)
+	_, err = db.Exec(`PRAGMA secure_delete = ON; PRAGMA journal_mode = OFF;` + wipe + `REINDEX;` + wipe)
 	if err == nil {
 		err = checkWhole(db)
 	}
@@ -247,10 +257,16 @@ func backupFilesIn(dir string) ([]Backup, error) {
 // their old values, and deleted entries come back under revived IDs, because a delete is permanent. Months the app added
 // to a series that runs in the backup stay, as the backup's entries have them. A category nobody chose, neither in the backup
 // nor since, stays nobody's choice (AutoFiled). Rates, the rules of monthly entries and entities of newer versions are left alone.
-// The state before is saved as an undo backup first, so a restore can itself be undone.
+// The state before is saved as an undo backup first, so a restore can itself be undone. None of a damaged database: the next
+// start brings that back, and would take the undo backup for its newest whole one (see backup).
 func (s *Store) Restore(path string) error {
 	was, err := readForRestore(path)
 	if err != nil {
+		return err
+	}
+	if err := checkWhole(s.db); Damaged(err) {
+		return errors.Join(ErrRestart, err)
+	} else if err != nil {
 		return err
 	}
 	old, oldAuto := was.cells, was.unchosen
@@ -501,8 +517,8 @@ func openUnchecked(path string) (*sql.DB, error) {
 	var kind string
 	_, err = db.Exec(`PRAGMA trusted_schema = OFF`) // no functions with side effects run from the backup's own schema
 	if err == nil {
-		// A view could hand Restore any rows, or endless ones.
-		err = db.QueryRow(`SELECT type FROM sqlite_schema WHERE name = 'cells'`).Scan(&kind)
+		// A view could hand Restore any rows, or endless ones, and a trigger copy the family code into a cell. The app makes neither.
+		err = db.QueryRow(`SELECT type FROM sqlite_schema WHERE name = 'cells' AND NOT EXISTS (SELECT 1 FROM sqlite_schema WHERE type IN ('view', 'trigger'))`).Scan(&kind)
 	}
 	if err == nil && kind != "table" {
 		err = ErrBadBackup
@@ -529,14 +545,14 @@ func readable(path string) []Cell {
 	}
 	// The app shows a cell under the entity and field its index has, so one changed in the table alone is still right there.
 	byIndex, _ := allCells(db, "INDEXED BY sqlite_autoindex_cells_1 ORDER BY entity, field")
-	entities, got := map[string]bool{}, map[[2]string]bool{}
+	known, got := map[string]bool{}, map[[2]string]bool{}
 	cells = slices.DeleteFunc(cells, notText)
 	for _, c := range cells {
-		entities[c.Entity], got[[2]string{c.Entity, c.Field}] = true, true
+		known[c.Entity], known[c.Field], got[[2]string{c.Entity, c.Field}] = true, true, true
 	}
 	for _, c := range slices.DeleteFunc(byIndex, notText) {
 		// Nothing else from there: if the index is what is damaged, it may name a cell that never was or point at another one.
-		if k := [2]string{c.Entity, c.Field}; entities[c.Entity] && !got[k] {
+		if k := [2]string{c.Entity, c.Field}; known[c.Entity] && known[c.Field] && !got[k] {
 			cells, got[k] = append(cells, c), true
 		}
 	}

@@ -378,8 +378,10 @@ func TestDamagedDigit(t *testing.T) {
 		places++
 		put(db, raw, at)
 		s := must(Open(db))
-		if err := s.Backup(); !Damaged(err) {
-			t.Errorf("byte %d: a daily backup of it says %v, want it damaged", at, err)
+		for what, err := range map[string]error{"a daily backup": s.Backup(), "a restore": s.Restore(old)} {
+			if !errors.Is(err, ErrRestart) || !Damaged(err) {
+				t.Errorf("byte %d: %s says %v, want it to ask for a start", at, what, err)
+			}
 		}
 		s.Close()
 		if n := len(must(filepath.Glob(filepath.Join(backups, "*")))); n != 1 {
@@ -419,19 +421,11 @@ func TestDamagedDigit(t *testing.T) {
 	put(db, raw, bytes.Index(raw, []byte("1599")))
 	s = must(Open(db))
 	defer s.Close()
-	// No whole backup: one with the changed digit is better than none, if a restore takes it. So is the one before a restore.
 	if err := s.Backup(); err != nil {
 		t.Fatalf("no whole backup, and a daily one says %v", err)
 	}
-	for _, undo := range []bool{false, true} {
-		bs := must(s.Backups(t.Context()))
-		i := slices.IndexFunc(bs, func(b Backup) bool { return b.Undo == undo })
-		if i < 0 || bs[i].Entries != 1500 {
-			t.Fatalf("backups %+v, want one with all entries, undo %v", bs, undo)
-		}
-		if err := s.Restore(bs[i].Path); err != nil {
-			t.Errorf("a restore from it, undo %v, says %v", undo, err)
-		}
+	if bs := must(s.Backups(t.Context())); len(bs) != 1 || bs[0].Entries != 1500 {
+		t.Errorf("backups %+v, want one with all entries: with the changed digit it is better than none", bs)
 	}
 }
 
@@ -443,6 +437,7 @@ func TestDamagedKeepsCode(t *testing.T) {
 	for name, c := range map[string]struct {
 		set  string // what else happens to meta before the damage
 		add  bool   // the family is added anew before it is brought back
+		cut  bool   // the app ends halfway through
 		want string
 	}{
 		"whole":     {want: testCode},
@@ -450,6 +445,7 @@ func TestDamagedKeepsCode(t *testing.T) {
 		"changed":   {set: `UPDATE meta SET value = 'B' || substr('` + testCode + `', 2) WHERE key = 'family'`},
 		"no seal":   {set: `UPDATE meta SET value = '` + foreign(testCode) + `' WHERE key = 'family'`},
 		"added":     {add: true},
+		"cut short": {cut: true, want: testCode},
 		"left":      {set: `INSERT INTO meta VALUES ('left', '2026-12-31')`},
 		"come back": {set: `INSERT INTO meta VALUES ('left', '')`, want: testCode},
 	} {
@@ -474,7 +470,20 @@ func TestDamagedKeepsCode(t *testing.T) {
 				}
 			}
 			ready(t, f)
+			if c.cut {
+				stopAfter(t, 1)
+			}
 			s, err = h.BringBack(f)
+			if c.cut {
+				h.Close()
+				rename = os.Rename
+				h, _ = reopen(t, dir)
+				i := slices.IndexFunc(h.Ledgers, func(s *Store) bool { return s.path == db })
+				if err == nil || i < 0 {
+					t.Fatalf("cut short: %v, %d ledgers after", err, len(h.Ledgers))
+				}
+				s, err = h.Ledgers[i], nil
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -489,6 +498,42 @@ func TestDamagedKeepsCode(t *testing.T) {
 				t.Errorf("after a restart failed %v, left %v", f, h.Left())
 			}
 		})
+	}
+}
+
+// TestDamagedBackupForgets: no backup holds the family code, wherever the word it is kept under changed: in its row or in
+// the index, by which SQLite looks for the row to delete.
+func TestDamagedBackupForgets(t *testing.T) {
+	s := must(Open(filepath.Join(t.TempDir(), dbName)))
+	_, err := s.SetFamily(testCode)
+	mustSave(t, s, expense("Еда", 100))
+	if err := errors.Join(err, s.Close()); err != nil {
+		t.Fatal(err)
+	}
+	raw := must(os.ReadFile(s.path))
+	places := 0
+	for at := range raw {
+		if !bytes.HasPrefix(raw[at:], []byte("family")) {
+			continue
+		}
+		places++
+		spoilt := slices.Clone(raw)
+		spoilt[at] = 'g'
+		if err := errors.Join(os.RemoveAll(s.backupDir()), os.WriteFile(s.path, spoilt, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		s := must(Open(s.path))
+		if err := errors.Join(s.Backup(), s.Close()); err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range must(filepath.Glob(filepath.Join(s.backupDir(), "*"))) {
+			if len(inClear(t, b, testCode)) != 0 || bytes.Contains(must(os.ReadFile(b)), []byte(sealedMark)) {
+				t.Errorf("byte %d: a backup holds the family code", at)
+			}
+		}
+	}
+	if places < 2 {
+		t.Errorf("the word is at %d places, want it in the table and in the index", places)
 	}
 }
 

@@ -1998,11 +1998,7 @@ func (u *ui) showStatus() {
 	}
 	for _, s := range u.home.Ledgers { // the ones not on screen too: their families lose as much
 		if r := u.running[s]; r != nil && r.backupErr != nil {
-			text := tr("Сегодняшняя копия записей семьи «%s» не сохранена, повторю в течение часа: %v")
-			if ledger.Damaged(r.backupErr) { // only a start offers to bring the family back
-				text = tr("Сегодняшняя копия записей семьи «%s» не сохранена: %v. Закройте Greedster и откройте снова")
-			}
-			families = append(families, fmt.Sprintf(text, familyName(s), reason(r.backupErr)))
+			families = append(families, fmt.Sprintf(tr("Сегодняшняя копия записей семьи «%s» не сохранена, повторю в течение часа: %v"), familyName(s), reason(r.backupErr)))
 		}
 		if r := u.running[s]; r != nil && r.monthlyErr != nil {
 			families = append(families, fmt.Sprintf(tr("Ежемесячные записи семьи «%s» не добавлены, повторю в течение часа: %v"), familyName(s), reason(r.monthlyErr)))

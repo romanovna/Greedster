@@ -77,7 +77,7 @@ func (s *Store) sealCodes() {
 	}
 }
 
-// code is Family for what goes on without the code: a lost one reads as none, as in a ledger back from a backup.
+// code is Family for what goes on without the code: a lost one reads as none, as in a ledger back from a backup without one.
 func (s *Store) code() (code string, lost bool, err error) {
 	code, err = s.Family()
 	if errors.Is(err, ErrCodeLost) {
