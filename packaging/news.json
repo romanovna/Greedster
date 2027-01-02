@@ -1,4 +1,22 @@
 {
+  "0.8.0": {
+    "ru": [
+      "Итог каждого квартала: закрыла его семья в плюсе или в минусе",
+      "Цель накоплений: семья сама выбирает, при какой доле дохода хомяк доволен",
+      "На телефоне проведите пальцем по шапке с балансом: откроется другой месяц",
+      "Кнопки на телефоне срабатывают и от долгого нажатия",
+      "Приложение замечает даже мелкое повреждение базы и предлагает копию",
+      "Карточка новой версии рассказывает, что в ней нового"
+    ],
+    "en": [
+      "How each quarter closed: in the black or in the red",
+      "Savings goal: your family picks the share of income that makes the hamster happy",
+      "On a phone, swipe across the header with the balance to open another month",
+      "Buttons on a phone take a slow tap too",
+      "The app notices even small damage to its database and offers a backup",
+      "The card of a new version says what is new in it"
+    ]
+  },
   "0.7.0": {
     "ru": [
       "Итоги можно считать в валюте, которую выберет семья",

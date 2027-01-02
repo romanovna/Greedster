@@ -2,5 +2,5 @@
 Icon = "packaging/Icon.png"
 Name = "Greedster"
 ID = "io.greedster.app"
-Version = "0.7.0"
-Build = 20
+Version = "0.8.0"
+Build = 21
