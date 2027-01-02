@@ -396,7 +396,7 @@ var en = map[string]string{
 	"копия от %s":            "backup of %s",
 	"Вернуть семью?":         "Bring back the family?",
 	"Возвращаю семью…":       "Bringing the family back…",
-	"Записи семьи «%s» вернутся из копии от %s вместе с теми, что ещё читаются в повреждённом файле. Остальные придут с других устройств семьи, когда вы введёте её код.": "The entries of the family “%s” come back from the backup of %s, with those that can still be read in the damaged file. The rest come from the family's other devices, once you enter its code.",
+	"Записи семьи «%s» вернутся из копии от %s вместе с теми, что ещё читаются в повреждённом файле. Остальные придут с других устройств семьи.": "The entries of the family “%s” come back from the backup of %s, with those that can still be read in the damaged file. The rest come from the family's other devices.",
 	"Удалить": "Delete",
 	"Удалить семью «%s» с устройства?":                             "Delete the family “%s” from this device?",
 	"На других устройствах семьи записи останутся.":                "The entries stay on the family's other devices.",

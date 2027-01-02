@@ -395,8 +395,8 @@ func TestDamagedDigit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := sum(s); got != 1500*(100+1599)/2 {
-			t.Errorf("byte %d: back with %d in all", at, got)
+		if got := sum(s); got != 1500*(100+1599)/2 || must(s.Family()) != testCode {
+			t.Errorf("byte %d: back with %d in all, code %q", at, got, must(s.Family()))
 		}
 		h.Close()
 		for _, set := range must(filepath.Glob(filepath.Join(filepath.Dir(db), "damaged-*"))) {
@@ -432,6 +432,63 @@ func TestDamagedDigit(t *testing.T) {
 		if err := s.Restore(bs[i].Path); err != nil {
 			t.Errorf("a restore from it, undo %v, says %v", undo, err)
 		}
+	}
+}
+
+// TestDamagedKeepsCode: a family back from a backup keeps its code if the damaged database still gives a whole one: not with a
+// letter of it changed, not if another ledger here has taken it since, as no two may share one, and not of a family the
+// device left, which takes the phone's owner to come back to.
+func TestDamagedKeepsCode(t *testing.T) {
+	sealing(t)
+	for name, c := range map[string]struct {
+		set  string // what else happens to meta before the damage
+		add  bool   // the family is added anew before it is brought back
+		want string
+	}{
+		"whole":     {want: testCode},
+		"in clear":  {set: `UPDATE meta SET value = '` + testCode + `' WHERE key = 'family'`, want: testCode},
+		"changed":   {set: `UPDATE meta SET value = 'B' || substr('` + testCode + `', 2) WHERE key = 'family'`},
+		"no seal":   {set: `UPDATE meta SET value = '` + foreign(testCode) + `' WHERE key = 'family'`},
+		"added":     {add: true},
+		"left":      {set: `INSERT INTO meta VALUES ('left', '2026-12-31')`},
+		"come back": {set: `INSERT INTO meta VALUES ('left', '')`, want: testCode},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, h, f := damaged(t)
+			db := filepath.Join(f.folder, dbName)
+			b, _, _ := f.LastBackup(t.Context())
+			if err := os.WriteFile(db, must(os.ReadFile(b.Path)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s := must(Open(db))
+			_, err := s.SetFamily(testCode)
+			if err == nil && c.set != "" {
+				_, err = s.db.Exec(c.set)
+			}
+			if err := errors.Join(err, s.Close()); err != nil {
+				t.Fatal(err)
+			}
+			if c.add {
+				if _, _, err := h.Add(testCode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ready(t, f)
+			s, err = h.BringBack(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := must(s.Family()); got != c.want {
+				t.Errorf("back with the code %q, want %q", got, c.want)
+			}
+			if got := inClear(t, s.path, testCode); len(got) != 0 {
+				t.Error("the code is in the clear")
+			}
+			h.Close()
+			if h, f := reopen(t, dir); f != nil || len(h.Left()) != 0 {
+				t.Errorf("after a restart failed %v, left %v", f, h.Left())
+			}
+		})
 	}
 }
 

@@ -42,9 +42,17 @@ func (s *Store) setSecret(key, value string) error {
 // secret reads what setSecret wrote, or a version before it. ErrCodeLost changes nothing here: the seal may open at the next start.
 func (s *Store) secret(key string) (string, error) {
 	v, err := s.Get(key)
+	if err != nil {
+		return "", err
+	}
+	return unsealed(v)
+}
+
+// unsealed opens v, a value of meta that setSecret wrote.
+func unsealed(v string) (string, error) {
 	sealed, ok := strings.CutPrefix(v, sealedMark)
-	if err != nil || !ok {
-		return v, err
+	if !ok {
+		return v, nil
 	}
 	if unprotect == nil {
 		return "", ErrCodeLost
