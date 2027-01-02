@@ -269,8 +269,10 @@ func TestRunStopsWithPeersConnected(t *testing.T) {
 	if _, err := c.Write(box[len(box)-1:]); err != nil {
 		t.Fatal(err)
 	}
-	if resp, err := http.ReadResponse(bufio.NewReader(c), nil); err != nil || resp.StatusCode != http.StatusOK {
-		t.Errorf("a sync under way got %v, %v; want it to finish", resp, err)
+	if resp, err := http.ReadResponse(bufio.NewReader(c), nil); err != nil {
+		t.Errorf("a sync under way was cut: %v", err)
+	} else if resp.Body.Close(); resp.StatusCode != http.StatusOK {
+		t.Errorf("a sync under way got %s", resp.Status)
 	}
 	<-done
 	if took := time.Since(start); took > 2*exitGrace {
