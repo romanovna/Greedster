@@ -596,38 +596,44 @@ func TestWatchDayWaitsForTheSource(t *testing.T) {
 	}
 }
 
-// TestLeftNotDeleted: a ledger left whose files cannot be deleted keeps no other from opening.
+// TestLeftNotDeleted: a ledger left whose files, or the emptied folder, cannot be deleted keeps no other from opening.
 func TestLeftNotDeleted(t *testing.T) {
-	dir := t.TempDir()
-	h := must(OpenHome(dir))
-	s, _, err := h.Add(testCode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mustSave(t, s, expense("Еда", 100))
-	stays, _, err := h.Add(otherCode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mustSave(t, stays, expense("Кафе", 200))
-	backups := s.backupDir()
-	if err := errors.Join(s.Backup(), h.Leave(s), h.CountLeft("2027-01-01"), h.CountLeft("2027-02-01"), h.Close(), os.Chmod(backups, 0o500)); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = os.Chmod(backups, 0o700) }() // or the temporary folder stays
-	for _, start := range []string{"cannot delete", "can again"} {
-		h, err = OpenHome(dir)
-		if err != nil {
-			t.Fatalf("%s: %v", start, err)
-		}
-		if es, err := h.Opened().Entries(); err != nil || len(es) != 1 || es[0].Category != "Кафе" || len(h.Ledgers) != 1 {
-			t.Errorf("%s: %d families, the one open has %+v (%v)", start, len(h.Ledgers), es, err)
-		}
-		h.Close()
-		_ = os.Chmod(backups, 0o700) // on Windows it is deleted by now
-	}
-	if _, err := os.Stat(filepath.Dir(s.path)); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the family left is still on the device: %v", err)
+	for _, stuck := range []string{"backups", "folder"} {
+		t.Run(stuck, func(t *testing.T) {
+			dir := t.TempDir()
+			h := must(OpenHome(dir))
+			s, _, err := h.Add(testCode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mustSave(t, s, expense("Еда", 100))
+			stays, _, err := h.Add(otherCode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mustSave(t, stays, expense("Кафе", 200))
+			held := map[string]string{"backups": s.backupDir(), "folder": filepath.Join(dir, "ledgers")}[stuck] // nothing in it can be deleted
+			if err := errors.Join(s.Backup(), h.Leave(s), h.CountLeft("2027-01-01"), h.CountLeft("2027-02-01"), h.Close(), os.Chmod(held, 0o500)); err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = os.Chmod(held, 0o700) }() // or the temporary folder stays
+			for start := range 3 {
+				if start == 2 {
+					_ = os.Chmod(held, 0o700) // on Windows it is deleted by now
+				}
+				h, err = OpenHome(dir)
+				if err != nil {
+					t.Fatalf("start %d: %v", start, err)
+				}
+				if es, err := h.Opened().Entries(); err != nil || len(es) != 1 || es[0].Category != "Кафе" || len(h.Ledgers) != 1 {
+					t.Errorf("start %d: %d families, the one open has %+v (%v)", start, len(h.Ledgers), es, err)
+				}
+				h.Close()
+			}
+			if _, err := os.Stat(filepath.Dir(s.path)); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("the family left is still on the device: %v", err)
+			}
+		})
 	}
 }
 

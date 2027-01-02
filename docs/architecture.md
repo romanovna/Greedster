@@ -238,7 +238,7 @@ The HKDF labels keep their `greedster/3` names: greedster/4 changed what a sync 
 | Redirects, proxies | none | A stranger answering a sync cannot point the client elsewhere |
 | Family file | Same box and 64 MiB body limit as a sync step | A copy that cannot be read back is never written: a ledger past the limit fails before the save picker can overwrite an older file |
 | Answering a sync, read and write | 1 min, 2 min | A peer that stops sending or reading cannot hold a sync slot |
-| The app's exit, waiting for peers | 2 s (`exitGrace`) | A sync under way can finish, and a peer that stays silent does not hold up the exit: its connection is closed. A merge under way always finishes |
+| The app's exit, waiting for peers | 2 s (`exitGrace`) | A step of a sync under way can finish, and the next sync makes up for the rest. A peer that stays silent does not hold up the exit: its connection is closed. A merge under way always finishes. The same when the network fails under the server |
 
 Only a wrong key answers 403. A payload that does not parse answers 400, so nobody is sent retyping a code that was right.
 

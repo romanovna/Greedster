@@ -1604,11 +1604,13 @@ func pageTitle(text string) *widget.Label {
 // showFitted shows d as wide as the window allows, up to a phone's width on a desktop.
 func (u *ui) showFitted(d dialog.Dialog) {
 	u.openDialog(d)
-	if cw := u.w.Canvas().Size().Width; cw > 0 { // zero on mobile before the first frame: keep the minimum size then
-		size := fyne.NewSize(min(cw-2*theme.Padding(), 440), 0)
-		d.Resize(size)
-		d.Resize(size) // again: wrapped text measured its height at the narrow first layout
+	cw := u.w.Canvas().Size().Width
+	if cw == 0 { // on mobile before the first frame
+		cw = 320 // fits any phone, and wrapped text alone would be as narrow as a button
 	}
+	size := fyne.NewSize(min(cw-2*theme.Padding(), 440), 0)
+	d.Resize(size)
+	d.Resize(size) // again: wrapped text measured its height at the narrow first layout
 }
 
 // readWeek takes the day the device's weeks start on from its settings: Sunday if set so, else Monday.

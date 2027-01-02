@@ -199,9 +199,7 @@ func (h *Home) dropBlanks(keep *Store) error {
 	}
 	for _, b := range blanks {
 		h.Ledgers = slices.DeleteFunc(h.Ledgers, func(x *Store) bool { return x == b })
-		if err := h.drop(b); err != nil {
-			return err
-		}
+		_ = h.drop(b) // or the next start does, as in load
 	}
 	return nil
 }

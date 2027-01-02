@@ -351,12 +351,22 @@ func TestE2ESettingsLost(t *testing.T) {
 	d.w.Resize(fyne.NewSize(360, 640)) // a phone tells the size of the window only after the start
 	phone.answer(enter, IsOwner)
 	d.want(d.text(), said, locks, another)
-	d.screen().Refresh() // as the next frame does: a dialog moves to the middle then
-	msg := find(d.screen(), func(l *widget.Label) bool { return strings.Contains(l.Text, said) })
-	if x := fyne.CurrentApp().Driver().AbsolutePositionForObject(msg).X; x < 0 || x+msg.Size().Width > 360 || msg.Size().Width < 250 {
-		t.Errorf("the text is %v wide at %v, want it to fill a window of 360", msg.Size().Width, x)
+	fits := func() {
+		t.Helper()
+		d.screen().Refresh() // as the next frame does: a dialog moves to the middle then
+		msg := find(d.screen(), func(l *widget.Label) bool { return strings.Contains(l.Text, said) })
+		if x := fyne.CurrentApp().Driver().AbsolutePositionForObject(msg).X; x < 0 || x+msg.Size().Width > 360 || msg.Size().Width < 250 {
+			t.Errorf("the text is %v wide at %v, want it to fill a window of 360", msg.Size().Width, x)
+		}
+		d.key(mobile.KeyBack)
 	}
-	d.key(mobile.KeyBack)
+	fits()
+	// A phone without a screen lock may answer before it tells the size.
+	d.w.Resize(fyne.NewSize(0, 0))
+	d.u.home.SettingsLost = true
+	d.u.settingsLost()
+	d.w.Resize(fyne.NewSize(360, 640))
+	fits()
 	d.restart()
 	phone.answer(enter, IsOwner)
 	if s := d.text(); strings.Contains(s, said) {

@@ -28,8 +28,6 @@ const (
 	maxBody    = 64 << 20
 	// maxSyncs bounds syncs in each direction, but for those this device starts with typed addresses; a family has a handful of devices.
 	maxSyncs = 8
-	// exitGrace is how long the app's exit waits for peers to send the rest of a sync and take the answer.
-	exitGrace = 2 * time.Second
 )
 
 var (
@@ -79,6 +77,10 @@ var lanPort = Port
 
 // announceEvery is how often a device announces itself and syncs with the addresses typed in. Var so tests need not wait.
 var announceEvery = 10 * time.Second
+
+// exitGrace is how long serve, once told to stop, waits for a peer to send the rest of a sync step and take the answer. Var
+// so tests need not wait.
+var exitGrace = 2 * time.Second
 
 // listenRetry is how long Run waits before it tries for its port again. Var so tests need not wait.
 var listenRetry = 10 * time.Second
@@ -205,7 +207,8 @@ func (l *LAN) serve(ctx context.Context) error {
 	if l.OnListen != nil {
 		l.OnListen(nil)
 	}
-	var conns sync.Map // open connections of peers
+	// Open connections of peers, for hangUp. Not srv.Close: it forgets them, and Shutdown would not wait for a merge in one.
+	var conns sync.Map
 	srv := &http.Server{Handler: l, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
 		WriteTimeout: 2 * time.Minute, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8 << 10,
 		ConnState: func(c net.Conn, state http.ConnState) {
@@ -615,7 +618,7 @@ func (l *LAN) listen(ctx context.Context, udp *net.UDPConn) error {
 	syncs := make(chan struct{}, maxSyncs)
 	var nets []*net.IPNet
 	var netsAt time.Time
-	buf := make([]byte, 256)
+	buf := make([]byte, 64<<10) // as long as a packet gets: on Windows a longer one is an error, and would end serve
 	for {
 		nr, src, err := udp.ReadFromUDP(buf)
 		if err != nil {
