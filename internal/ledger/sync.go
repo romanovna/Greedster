@@ -874,23 +874,27 @@ type sourceClock struct{ then, at time.Time }
 
 var clock atomic.Pointer[sourceClock]
 
-// noteClock keeps the time in the Date header of the rate source's answer.
-func noteClock(h http.Header) {
-	if t, err := http.ParseTime(h.Get("Date")); err == nil {
+// noteClock keeps the time in the Date header of the rate source's answer, and reports whether it holds one.
+func noteClock(h http.Header) bool {
+	t, err := http.ParseTime(h.Get("Date"))
+	if err == nil {
 		clock.Store(&sourceClock{t, time.Now()})
 	}
+	return err == nil
 }
 
-// checkClock asks the rate source for its time. Unreached, it keeps the time last heard.
-func checkClock(ctx context.Context) {
+// checkClock asks the rate source for its time and reports whether it told. Unreached, it keeps the time last heard.
+func checkClock(ctx context.Context) bool {
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, fmt.Sprintf(ratesURL, "latest"), nil)
 	if err != nil {
-		return
+		return false
 	}
-	if resp, err := webClient.Do(req); err == nil {
-		resp.Body.Close()
-		noteClock(resp.Header)
+	resp, err := webClient.Do(req)
+	if err != nil {
+		return false
 	}
+	resp.Body.Close()
+	return noteClock(resp.Header)
 }
 
 // Today is today's date ("2006-01-02") in this device's time zone by the rate source's clock, which a wrong clock
@@ -903,12 +907,13 @@ func Today() (string, bool) {
 	return c.then.Add(time.Since(c.at)).In(time.Local).Format(time.DateOnly), true
 }
 
-// WatchDay runs f with Today each hour, and when nudged, until ctx is done. Before the source is heard from it waits:
-// there is no date to go by yet.
+// WatchDay asks the rate source for today's date each hour, and when nudged, until ctx is done, and runs f with each
+// answer. Without one it waits: Today goes on from the last by a clock that stands still while a device sleeps, and is
+// behind then.
 func WatchDay(ctx context.Context, now *Nudge, f func(today string)) {
 	every(ctx, time.Hour, now, func() {
-		checkClock(ctx)
-		if today, ok := Today(); ok {
+		if checkClock(ctx) {
+			today, _ := Today()
 			f(today)
 		}
 	})

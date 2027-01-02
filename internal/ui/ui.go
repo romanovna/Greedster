@@ -224,19 +224,30 @@ func show(w fyne.Window, home *ledger.Home) *ui {
 	if u.store != nil {
 		u.setUp()
 	}
-	if home.SettingsLost {
-		u.settingsLost()
-	}
 	fyne.CurrentApp().Lifecycle().SetOnEnteredForeground(u.wake)
 	fyne.CurrentApp().Lifecycle().SetOnExitedForeground(u.offScreen)
 	u.readLost() // last: it draws on what is built by now
 	u.lock()     // but for this, which hides it all
+	if !u.w.locked {
+		u.settingsLost()
+	}
 	return u
 }
 
-// settingsLost says what this start began anew, see Home.SettingsLost.
+// settingsLost says once what this start began anew, see Home.SettingsLost. Behind the lock it would miss the window's
+// size, which a phone tells only after the start.
 func (u *ui) settingsLost() {
-	text := tr("Настройки этого устройства потерялись и начаты заново: язык, тема, адреса других устройств. Записей это не касается.")
+	if !u.home.SettingsLost {
+		return
+	}
+	u.home.SettingsLost = false
+	text := tr("Настройки этого устройства потерялись и начаты заново: язык, тема, адреса других устройств.")
+	if len(u.home.Failed) == 0 {
+		text += " " + tr("Записей это не касается.")
+	}
+	if len(u.home.Ledgers) > 1 {
+		text += "\n\n" + tr("Проверьте, какая семья на экране: могла открыться не та, что раньше.")
+	}
 	if u.locks() {
 		text += "\n\n" + tr("Вход по отпечатку или PIN включён на всякий случай. Выключить его можно в настройках.")
 	}

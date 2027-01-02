@@ -328,30 +328,39 @@ func TestE2ESettingsLost(t *testing.T) {
 			t.Fatal(err)
 		}
 		d.restart()
-		return tr("Настройки этого устройства потерялись и начаты заново: язык, тема, адреса других устройств. Записей это не касается."),
+		return tr("Настройки этого устройства потерялись и начаты заново: язык, тема, адреса других устройств."),
 			tr("Вход по отпечатку или PIN включён на всякий случай. Выключить его можно в настройках."), tr("Вход в Greedster")
 	}
 	said, locks, _ := lose()
-	d.want(d.text(), said)
-	if strings.Contains(d.text(), locks) {
-		t.Error("a computer has no lock to speak of")
+	d.want(d.text(), said, tr("Записей это не касается."))
+	another := tr("Проверьте, какая семья на экране: могла открыться не та, что раньше.")
+	if s := d.text(); strings.Contains(s, locks) || strings.Contains(s, another) {
+		t.Errorf("a computer has no lock to speak of, and this one no other family: %s", s)
 	}
 	d.key(fyne.KeyEscape)
 	d.wantRow("Папа", tr("Продукты"))
 
+	if _, _, err := d.u.home.Add(ledger.NewFamilyCode()); err != nil {
+		t.Fatal(err)
+	}
 	phone := newPhoneOwner(t)
 	said, locks, enter := lose()
 	if s := d.text(); strings.Contains(s, "Папа") || strings.Contains(s, said) {
 		t.Errorf("open to anyone: %s", s)
 	}
+	d.w.Resize(fyne.NewSize(360, 640)) // a phone tells the size of the window only after the start
 	phone.answer(enter, IsOwner)
-	d.want(d.text(), said, locks)
+	d.want(d.text(), said, locks, another)
+	d.screen().Refresh() // as the next frame does: a dialog moves to the middle then
+	msg := find(d.screen(), func(l *widget.Label) bool { return strings.Contains(l.Text, said) })
+	if x := fyne.CurrentApp().Driver().AbsolutePositionForObject(msg).X; x < 0 || x+msg.Size().Width > 360 || msg.Size().Width < 250 {
+		t.Errorf("the text is %v wide at %v, want it to fill a window of 360", msg.Size().Width, x)
+	}
 	d.key(mobile.KeyBack)
-	d.wantRow("Папа", tr("Продукты"))
 	d.restart()
 	phone.answer(enter, IsOwner)
-	if top := d.w.Canvas().Overlays().Top(); top != nil {
-		t.Errorf("said again at the next start: %s", texts(top))
+	if s := d.text(); strings.Contains(s, said) {
+		t.Errorf("said again at the next start: %s", s)
 	}
 }
 

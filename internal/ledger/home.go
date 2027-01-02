@@ -49,6 +49,7 @@ const (
 	dbName      = "greedster.db"
 	readyName   = dbName + ".new"             // a backup about to take the place of a damaged database, whole under this name
 	damagedName = "damaged-2006-01-02-150405" // a damaged database set aside
+	damagedEnd  = ".damaged"                  // damaged settings set aside
 )
 
 // dbEnds are what SQLite adds to a database's name for the files it keeps beside it; the first is the database itself.
@@ -66,22 +67,23 @@ func OpenHome(dir string) (*Home, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "ledgers"), 0o700); err != nil {
 		return nil, err
 	}
+	names, err := os.ReadDir(filepath.Join(dir, "ledgers"))
+	if err != nil {
+		return nil, err
+	}
 	settings := filepath.Join(dir, "device.db")
-	_, none := os.Stat(settings) // a new device, or ledgers put in by hand
-	db, anew, err := openSettings(settings)
+	// Else it is a new device, or ledgers put in by hand. Only the one set aside is there if a start was cut short.
+	had := len(names) > 0 && slices.ContainsFunc([]string{settings, settings + damagedEnd}, func(path string) bool { _, err := os.Stat(path); return err == nil })
+	db, anew, err := openSettings(settings, had)
 	if Damaged(err) {
 		if err = setAside(settings); err == nil {
-			db, anew, err = openSettings(settings)
+			db, anew, err = openSettings(settings, had)
 		}
 	}
 	if err != nil {
 		return nil, err
 	}
-	h := &Home{dir: dir, db: db, left: map[*Store]bool{}}
-	names, err := os.ReadDir(filepath.Join(dir, "ledgers"))
-	if h.SettingsLost = none == nil && anew && len(names) > 0; h.SettingsLost && err == nil {
-		err = h.Set("lock", "on") // nobody knows whether it was: better one question too many than the entries open to anyone
-	}
+	h := &Home{dir: dir, db: db, left: map[*Store]bool{}, SettingsLost: had && anew}
 	for _, n := range names {
 		if err == nil && n.IsDir() {
 			err = h.load(filepath.Join(dir, "ledgers", n.Name()))
@@ -100,16 +102,19 @@ func OpenHome(dir string) (*Home, error) {
 	return h, nil
 }
 
-// openSettings opens the device's settings at path and says whether it had to make them anew.
-func openSettings(path string) (db *sql.DB, anew bool, err error) {
+// openSettings opens the device's settings at path and says whether it had to make them anew. In place of lost ones (had)
+// the app's lock is on from the first: nobody knows whether it was, and one question too many is better than the entries
+// open to anyone.
+func openSettings(path string, had bool) (db *sql.DB, anew bool, err error) {
 	db, err = sql.Open("sqlite3", path)
 	if err != nil {
 		return nil, false, err
 	}
 	db.SetMaxOpenConns(1)
 	err = db.QueryRow(`SELECT NOT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'meta')`).Scan(&anew)
-	if err == nil {
-		_, err = db.Exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`)
+	if err == nil && anew {
+		lock := map[bool]string{true: `INSERT OR IGNORE INTO meta VALUES ('lock', 'on');`}[had]
+		_, err = db.Exec(`BEGIN; CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); ` + lock + ` COMMIT`)
 	}
 	if err == nil {
 		if whole := checkWhole(db); Damaged(whole) { // any other error, as of a locked one, says nothing of its pages
@@ -127,7 +132,7 @@ func openSettings(path string) (db *sql.DB, anew bool, err error) {
 // start finds it damaged again.
 func setAside(path string) error {
 	for _, end := range slices.Backward(dbEnds) {
-		if err := rename(path+end, path+".damaged"+end); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := rename(path+end, path+damagedEnd+end); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
@@ -157,7 +162,7 @@ func (h *Home) load(folder string) error {
 		s.Close()
 		h.Failed = append(h.Failed, &FailedLedger{err, folder})
 	case left != "" && errors.Join(gerr, herr) == nil && gone != "" && gone <= heard: // on an error it only stays longer
-		return h.drop(s)
+		_ = h.drop(s) // or the next start does: it must not keep the others from opening
 	case left != "":
 		h.left[s] = true
 	default:
@@ -201,10 +206,23 @@ func (h *Home) dropBlanks(keep *Store) error {
 	return nil
 }
 
-// drop closes s and deletes its folder, backups and all.
+// drop closes s and deletes its folder, backups and all. The database goes last: if the rest cannot be deleted, it still
+// says that the device left.
 func (h *Home) drop(s *Store) error {
 	s.Close()
-	return os.RemoveAll(filepath.Dir(s.path))
+	folder := filepath.Dir(s.path)
+	des, err := os.ReadDir(folder)
+	if err != nil {
+		return err
+	}
+	for _, de := range des {
+		if !strings.HasPrefix(de.Name(), dbName) {
+			if err := os.RemoveAll(filepath.Join(folder, de.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return os.RemoveAll(folder)
 }
 
 // blank reports whether s has neither a code, even a lost one, nor cells, nor files beside it: a ledger nobody has written to yet.
@@ -305,7 +323,7 @@ func (h *Home) ComeBack(s *Store) error {
 		}
 	}
 	if err == nil {
-		err = s.Set("left", "")
+		err = errors.Join(s.Set("gone", ""), s.Set("left", ""))
 	}
 	if err != nil {
 		return err
@@ -621,7 +639,7 @@ func finishSwap(folder string) error {
 // Leave takes the device out of s's ledger: it is gone from Ledgers now and from the device after LeaveDays, see CountLeft,
 // unless ComeBack or Add brings it back. Leaving the last ledger leaves a blank one for the first-run settings.
 func (h *Home) Leave(s *Store) error {
-	err := s.Set("gone", "") // of an earlier time it was left, first: that day may be over
+	err := s.Set("gone", "") // first: an older version of the app comes back without it, and that day may be over
 	if err == nil {
 		err = s.Set("left", time.Now().Format(time.DateOnly))
 	}

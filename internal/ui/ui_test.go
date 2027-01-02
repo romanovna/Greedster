@@ -360,6 +360,7 @@ func shoot(t *testing.T, home *ledger.Home, dir, lang string, wantEntries int) {
 				{"settings-lost", func(u *ui) {
 					_ = u.home.Set("lock", "on")
 					defer func() { _ = u.home.Set("lock", "") }()
+					u.home.SettingsLost = true
 					u.settingsLost()
 				}},
 				{"sync-status", func(u *ui) {

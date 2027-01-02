@@ -2,14 +2,18 @@ package ledger
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -534,7 +538,11 @@ func TestLeaveDaysByTheSourceClock(t *testing.T) {
 			if l := h.Left(); len(l) != 1 || l[0].Gone != c.gone {
 				t.Fatalf("on %s left %+v, want it until %s", c.today, l, c.gone)
 			}
-			if err := errors.Join(h.ComeBack(h.Left()[0].Store), h.Leave(h.Ledgers[0])); err != nil {
+			s := h.Left()[0].Store
+			if err := h.ComeBack(s); err != nil || must(s.Get("gone")) != "" {
+				t.Fatalf("came back: %v, and its day is still %q", err, must(s.Get("gone")))
+			}
+			if err := errors.Join(s.Set("gone", c.gone), h.Leave(s)); err != nil { // as if an older version had come back
 				t.Fatal(err)
 			}
 		}
@@ -559,6 +567,70 @@ func TestLeaveDaysByTheSourceClock(t *testing.T) {
 	h.Close()
 }
 
+// TestWatchDayWaitsForTheSource: the days of a ledger left start with an answer that came after leaving. The clock kept
+// from an earlier one stands still while the device sleeps, and would start them in the past.
+func TestWatchDayWaitsForTheSource(t *testing.T) {
+	noteClock(http.Header{"Date": {"Tue, 15 Dec 2026 12:00:00 GMT"}})
+	var up atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if !up.Load() {
+			panic(http.ErrAbortHandler) // no answer
+		}
+		w.Header().Set("Date", "Sat, 02 Jan 2027 12:00:00 GMT")
+	}))
+	defer srv.Close()
+	defer func(u string) { ratesURL = u }(ratesURL)
+	ratesURL = srv.URL + "/%s"
+	ctx, cancel := context.WithCancel(t.Context())
+	var heard []string
+	once, stop := context.WithTimeout(ctx, 200*time.Millisecond)
+	defer stop()
+	WatchDay(once, nil, func(today string) { heard = append(heard, today) })
+	if len(heard) != 0 {
+		t.Fatalf("with the source silent the day is %v", heard)
+	}
+	up.Store(true)
+	WatchDay(ctx, nil, func(today string) { heard = append(heard, today); cancel() })
+	if len(heard) != 1 || heard[0] < "2027-01-02" || heard[0] > "2027-01-03" { // by time zone
+		t.Errorf("the day is %v, want the source's", heard)
+	}
+}
+
+// TestLeftNotDeleted: a ledger left whose files cannot be deleted keeps no other from opening.
+func TestLeftNotDeleted(t *testing.T) {
+	dir := t.TempDir()
+	h := must(OpenHome(dir))
+	s, _, err := h.Add(testCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustSave(t, s, expense("Еда", 100))
+	stays, _, err := h.Add(otherCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustSave(t, stays, expense("Кафе", 200))
+	backups := s.backupDir()
+	if err := errors.Join(s.Backup(), h.Leave(s), h.CountLeft("2027-01-01"), h.CountLeft("2027-02-01"), h.Close(), os.Chmod(backups, 0o500)); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(backups, 0o700) }() // or the temporary folder stays
+	for _, start := range []string{"cannot delete", "can again"} {
+		h, err = OpenHome(dir)
+		if err != nil {
+			t.Fatalf("%s: %v", start, err)
+		}
+		if es, err := h.Opened().Entries(); err != nil || len(es) != 1 || es[0].Category != "Кафе" || len(h.Ledgers) != 1 {
+			t.Errorf("%s: %d families, the one open has %+v (%v)", start, len(h.Ledgers), es, err)
+		}
+		h.Close()
+		_ = os.Chmod(backups, 0o700) // on Windows it is deleted by now
+	}
+	if _, err := os.Stat(filepath.Dir(s.path)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the family left is still on the device: %v", err)
+	}
+}
+
 // TestDamagedSettings: device.db holds no entries, so without a whole one the families open all the same, on new settings.
 // After a damaged one the app asks for the phone's owner, as nobody knows whether it did before.
 func TestDamagedSettings(t *testing.T) {
@@ -576,8 +648,9 @@ func TestDamagedSettings(t *testing.T) {
 			}
 			return err
 		}, true, true},
-		"empty": {func(path string) error { return os.Truncate(path, 0) }, true, false},
-		"none":  {os.Remove, false, false}, // as where a person puts the ledgers in by hand
+		"empty":     {func(path string) error { return os.Truncate(path, 0) }, true, false},
+		"cut short": {func(path string) error { return os.Rename(path, path+damagedEnd) }, true, true}, // right after it was set aside
+		"none":      {os.Remove, false, false},                                                         // as where a person puts the ledgers in by hand
 	} {
 		t.Run(how, func(t *testing.T) {
 			dir := t.TempDir()

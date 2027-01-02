@@ -1953,8 +1953,7 @@ func TestE2EAnotherFamilysCode(t *testing.T) {
 }
 
 // TestE2EFamilies: mama keeps grandma's family beside her own on one device; each syncs only with its own
-// devices. She leaves grandma's and can come back whole within ledger.LeaveDays by the rate source's clock, whatever
-// her device's says; later it is gone from her device.
+// devices. She leaves grandma's and can come back whole, or forget it.
 func TestE2EFamilies(t *testing.T) {
 	test.NewTempApp(t)
 	papa, mama := install(t, "Папа", family, "Русский"), install(t, "Мама", family, "Русский")
@@ -2049,8 +2048,22 @@ func TestE2EFamilies(t *testing.T) {
 	mama.wantNoRow("Здоровье")
 	exchange(mama, granny)
 	mama.wantRow("Здоровье", "Бабушка")
+}
 
-	// Left ledger.LeaveDays ago, it is gone at the next start: adding it again starts empty, then syncs.
+// TestE2ELeftFamilyGoesFromDevice: a family left ledger.LeaveDays ago by the rate source's clock, whatever the device's
+// says, is gone at the next start: adding it again starts empty, then syncs.
+func TestE2ELeftFamilyGoesFromDevice(t *testing.T) {
+	test.NewTempApp(t)
+	mama, granny := install(t, "Мама", family, "Русский"), install(t, "Бабушка", "", "Русский")
+	granny.add(field{"Категория", "Здоровье"}, field{"Сумма", "450"})
+	grannys := granny.code()
+	mama.allFamilies()
+	mama.tap("Добавить семью")
+	mama.way(grannys)
+	mama.tap("Добавить")
+	exchange(mama, granny)
+	mama.wantRow("Здоровье", "Бабушка")
+
 	left := mama.u.store
 	mama.leave("")
 	if err := left.Set("left", "2001-01-01"); err != nil { // the clock of her device is years behind
@@ -2067,7 +2080,7 @@ func TestE2EFamilies(t *testing.T) {
 		close(built)
 		mama.u.bg.Wait()
 		mama.allFamilies()
-		gone := "Вы вышли · удалится " + shortDate(time.Now().AddDate(0, 0, ledger.LeaveDays).Format(time.DateOnly))
+		gone := "Вы вышли · хранится до " + shortDate(time.Now().AddDate(0, 0, ledger.LeaveDays).Format(time.DateOnly))
 		mama.want(texts(mama.screen()), gone)
 	}
 	mama.restart()
@@ -5522,7 +5535,7 @@ func (d *device) forget(name, warn string) {
 // leftRow is the row of the family left named name on screen, wanting the day its entries go, a month on.
 func (d *device) leftRow(name string) fyne.CanvasObject {
 	d.t.Helper()
-	gone := "Вы вышли · удалится " + shortDate(time.Now().AddDate(0, 0, ledger.LeaveDays).Format(time.DateOnly))
+	gone := "Вы вышли · хранится до " + shortDate(time.Now().AddDate(0, 0, ledger.LeaveDays).Format(time.DateOnly))
 	row := find(d.screen(), func(c *fyne.Container) bool {
 		if len(c.Objects) == 0 {
 			return false

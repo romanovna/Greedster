@@ -222,7 +222,7 @@ func (u *ui) leave(s *ledger.Store) {
 func (u *ui) leftRows(hide, refresh func()) []fyne.CanvasObject {
 	var rows []fyne.CanvasObject
 	for _, l := range u.home.Left() {
-		when := fmt.Sprintf(tr("Вы вышли · удалится %s"), shortDate(l.Gone))
+		when := fmt.Sprintf(tr("Вы вышли · хранится до %s"), shortDate(l.Gone))
 		text := widget.NewRichText(line(familyName(l.Store), "", "", true), caption(when))
 		text.Truncation = fyne.TextTruncateEllipsis // the buttons keep their place on a phone
 		back := widget.NewButton(tr("Вернуть"), func() {

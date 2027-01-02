@@ -117,7 +117,6 @@ func TestStrangerIsTurnedAwayUnread(t *testing.T) {
 	if w.Code != http.StatusForbidden || body.read.Load() > 0 {
 		t.Fatalf("answered %d after reading %d bytes past the header; want 403 and none", w.Code, body.read.Load())
 	}
-
 }
 
 // silent is the body of a stranger who connects and sends nothing: a Read tells reading and waits for hangUp.
