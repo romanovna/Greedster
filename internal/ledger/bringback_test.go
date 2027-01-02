@@ -419,8 +419,91 @@ func TestDamagedDigit(t *testing.T) {
 	put(db, raw, bytes.Index(raw, []byte("1599")))
 	s = must(Open(db))
 	defer s.Close()
-	if err := s.Backup(); err != nil { // better than none
-		t.Errorf("no whole backup, and a daily one says %v", err)
+	// No whole backup: one with the changed digit is better than none, if a restore takes it. So is the one before a restore.
+	if err := s.Backup(); err != nil {
+		t.Fatalf("no whole backup, and a daily one says %v", err)
+	}
+	for _, undo := range []bool{false, true} {
+		bs := must(s.Backups(t.Context()))
+		i := slices.IndexFunc(bs, func(b Backup) bool { return b.Undo == undo })
+		if i < 0 || bs[i].Entries != 1500 {
+			t.Fatalf("backups %+v, want one with all entries, undo %v", bs, undo)
+		}
+		if err := s.Restore(bs[i].Path); err != nil {
+			t.Errorf("a restore from it, undo %v, says %v", undo, err)
+		}
+	}
+}
+
+// TestDamagedName: an entry newer than the last backup comes back whole if a byte of its ID or of a field's name changed in
+// one place: the app showed it, as the ID and the name are in the index too.
+func TestDamagedName(t *testing.T) {
+	yesterday := time.Now().AddDate(0, 0, -1)
+	late := expense("Такси", 777)
+	late.ID = "LATE" + idEncoding.EncodeToString([]byte("0123456789abcdef"))[:22]
+	dir, db, raw, _ := inside(t, func(_ *Home, s *Store) error {
+		if err := s.backup(yesterday); err != nil {
+			return err
+		}
+		_, err := s.Import([]Entry{late})
+		return err
+	})
+	places, row := 0, 0
+	for at := 0; ; at++ {
+		next := bytes.Index(raw[at:], []byte(late.ID))
+		if next < 0 {
+			break
+		}
+		at += next
+		if bytes.HasPrefix(raw[at-6:], []byte{6, 13 + 2*26}) { // the head of a row: its own length, then that of the ID
+			row = at - 5
+		}
+		for _, off := range []int{4, len(late.ID)} { // in the ID, and the first letter of the field after it
+			places++
+			spoilt := slices.Clone(raw)
+			spoilt[at+off] = 'X'
+			if err := os.WriteFile(db, spoilt, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			h, f := reopen(t, dir)
+			if f == nil {
+				t.Fatalf("byte %d opened as whole", at+off)
+			}
+			ready(t, f)
+			s, err := h.BringBack(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			es := must(s.Entries())
+			i := slices.IndexFunc(es, func(e Entry) bool { return e.ID == late.ID })
+			if len(es) != 1501 || i < 0 || es[i].Amount != late.Amount || es[i].Category != late.Category || es[i].Date != late.Date {
+				t.Errorf("byte %d: %d entries came back, the late one at %d", at+off, len(es), i)
+			}
+			h.Close()
+			for _, set := range must(filepath.Glob(filepath.Join(filepath.Dir(db), "damaged-*"))) {
+				if err := os.Remove(set); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	if places < 20 {
+		t.Errorf("the ID is at %d places, want it in the table and in the index for each field", places/2)
+	}
+
+	// A row without an ID stays one in a backup, which no restore would take: with no other backup, Backup must not call it done.
+	backups := filepath.Join(filepath.Dir(db), "backups")
+	raw[row] = 0
+	if err := errors.Join(os.RemoveAll(backups), os.WriteFile(db, raw, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	s := must(Open(db))
+	defer s.Close()
+	if err := s.Backup(); !Damaged(err) {
+		t.Errorf("a backup of a damaged row says %v", err)
+	}
+	if left := must(filepath.Glob(filepath.Join(backups, "*"))); len(left) != 0 {
+		t.Errorf("it left %v", left)
 	}
 }
 

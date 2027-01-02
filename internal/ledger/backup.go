@@ -88,7 +88,7 @@ func snapshot(db execer, name string) error {
 	if _, err := db.ExecContext(context.Background(), "VACUUM INTO ?", tmp); err != nil {
 		return err
 	}
-	if err := forgetFamily(tmp); err != nil {
+	if err := finishBackup(tmp); err != nil {
 		return err
 	}
 	// VACUUM INTO does not fsync, and a dated name must only ever point at a whole file. Windows syncs only a file open for writing.
@@ -116,10 +116,12 @@ func syncDir(dir string) {
 	}
 }
 
-// forgetFamily wipes the family code, and the keys of those it replaced, from a fresh backup: backups pile up and travel
+// finishBackup wipes the family code, and the keys of those it replaced, from a fresh backup: backups pile up and travel
 // with the system's own, and any of them would let its finder sync with the family and open its files. One put back in
 // place asks for the code again. The day the device left goes too: a ledger put back with it would be deleted by it.
-func forgetFamily(path string) error {
+// VACUUM INTO copies damage as it is, and openBackup would refuse that backup when it is needed. So the indexes are built
+// anew, and with a damaged row the backup fails now.
+func finishBackup(path string) error {
 	db, err := sql.Open("sqlite3", path)
 	if err != nil {
 		return err
@@ -127,7 +129,10 @@ func forgetFamily(path string) error {
 	defer db.Close()
 	db.SetMaxOpenConns(1) // the pragmas hold per connection
 	// secure_delete zeroes the deleted bytes; no journal, so no file ever holds the old page (an unfinished backup is thrown away anyway).
-	_, err = db.Exec(`PRAGMA secure_delete = ON; PRAGMA journal_mode = OFF; DELETE FROM meta WHERE key IN ('family', 'was', 'left')`)
+	_, err = db.Exec(`PRAGMA secure_delete = ON; PRAGMA journal_mode = OFF; DELETE FROM meta WHERE key IN ('family', 'was', 'left'); REINDEX`)
+	if err == nil {
+		err = checkWhole(db)
+	}
 	return err
 }
 
@@ -460,7 +465,7 @@ func readThrough(path string) {
 }
 
 // checkWhole reads the whole database through. Its error is Damaged if it is not as SQLite wrote it. Not quick_check, which
-// takes a fifth of the time but does not compare the indexes with their table: a changed digit of a sum is whole to it.
+// takes half the time but does not compare the indexes with their table: a changed digit of a sum is whole to it.
 func checkWhole(db rowQuerier) error {
 	var found string
 	err := db.QueryRow(`PRAGMA integrity_check(1)`).Scan(&found)
@@ -522,12 +527,18 @@ func readable(path string) []Cell {
 		more, _ := allCells(db, "NOT INDEXED ORDER BY rowid DESC")
 		cells = append(cells, more...)
 	}
-	cells = slices.DeleteFunc(cells, func(c Cell) bool { // JSON would send another value than is kept here
-		return !utf8.ValidString(c.Entity + c.Field + c.Value + c.Device)
-	})
-	got := map[[2]string]bool{}
+	// The app shows a cell under the entity and field its index has, so one changed in the table alone is still right there.
+	byIndex, _ := allCells(db, "INDEXED BY sqlite_autoindex_cells_1 ORDER BY entity, field")
+	entities, got := map[string]bool{}, map[[2]string]bool{}
+	cells = slices.DeleteFunc(cells, notText)
 	for _, c := range cells {
-		got[[2]string{c.Entity, c.Field}] = true
+		entities[c.Entity], got[[2]string{c.Entity, c.Field}] = true, true
+	}
+	for _, c := range slices.DeleteFunc(byIndex, notText) {
+		// Nothing else from there: if the index is what is damaged, it may name a cell that never was or point at another one.
+		if k := [2]string{c.Entity, c.Field}; entities[c.Entity] && !got[k] {
+			cells, got[k] = append(cells, c), true
+		}
 	}
 	return slices.DeleteFunc(cells, func(c Cell) bool {
 		return slices.ContainsFunc(pairs, func(p [2]string) bool {
@@ -536,6 +547,9 @@ func readable(path string) []Cell {
 		})
 	})
 }
+
+// notText reports a cell that JSON would send with another value than is kept here.
+func notText(c Cell) bool { return !utf8.ValidString(c.Entity + c.Field + c.Value + c.Device) }
 
 // countBackup is Store.Count of a backup.
 func countBackup(path string) (int, error) {

@@ -316,6 +316,7 @@ var en = map[string]string{
 	"Не удалось узнать сети устройства, синхронизация только по адресам устройств из настроек: %v": "Cannot tell this device's networks, syncing only with the device addresses in settings: %v",
 	"Порт %d недоступен, синхронизация только по адресам устройств из настроек: %v":                "Port %d is unavailable, syncing only with the device addresses in settings: %v",
 	"Сегодняшняя копия записей семьи «%s» не сохранена, повторю в течение часа: %v":                "No backup of the family “%s” today, trying again within the hour: %v",
+	"Сегодняшняя копия записей семьи «%s» не сохранена: %v. Закройте Greedster и откройте снова":   "No backup of the family “%s” today: %v. Close Greedster and open it again",
 	"Одна из семей не открылась, её файлы остались на месте: %v":                                   "One of the families did not open, its files are where they were: %v",
 	"Семья «%s» не открылась: %v. Вернуть её из копии можно в настройках, «Все семьи»":             "The family “%s” did not open: %v. You can bring it back from a backup in the settings, “All families”",
 	"Ежемесячные записи семьи «%s» не добавлены, повторю в течение часа: %v":                       "Monthly entries of the family “%s” were not added, trying again within the hour: %v",
